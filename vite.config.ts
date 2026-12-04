@@ -4,10 +4,10 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
   return {
-    // Relative base so the build works on GitHub Pages sub-paths and any static host.
-    base: './',
+    // GitHub Pages serves this repo at /Hamid-ravanplus/. Dev server stays at "/".
+    base: command === 'build' ? '/Hamid-ravanplus/' : '/',
     plugins: [
       react(),
       tailwindcss(),
