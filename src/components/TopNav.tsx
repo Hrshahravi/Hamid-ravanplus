@@ -1,0 +1,130 @@
+import { Compass, Languages, Layers, Orbit, Users, Wind } from 'lucide-react';
+import { UI_STRINGS } from '../i18n/translations';
+import { LocaleCode, ScreenId } from '../types/mindsync';
+
+interface TopNavProps {
+  lang: LocaleCode;
+  onToggleLang: () => void;
+  activeScreen: Exclude<ScreenId, 'storyboard' | 'companion'>;
+  onSelectScreen: (screen: Exclude<ScreenId, 'storyboard' | 'companion'>) => void;
+  onOpenStoryboard: () => void;
+}
+
+export function TopNav({
+  lang,
+  onToggleLang,
+  activeScreen,
+  onSelectScreen,
+  onOpenStoryboard,
+}: TopNavProps) {
+  const t = UI_STRINGS[lang];
+
+  const navItems: {
+    id: Exclude<ScreenId, 'storyboard' | 'companion'>;
+    label: string;
+    Icon: typeof Wind;
+  }[] = [
+    { id: 'today', label: t.nav.calmHub, Icon: Wind },
+    { id: 'pathways', label: t.nav.pathways, Icon: Compass },
+    { id: 'community', label: t.nav.social, Icon: Users },
+  ];
+
+  return (
+    <>
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#070b14]/75 backdrop-blur-2xl">
+        <div className="mx-auto flex h-16 max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          {/* Zone 1: Brand with icon */}
+          <button
+            type="button"
+            onClick={() => onSelectScreen('today')}
+            className="inline-flex items-center gap-2.5 font-display text-base font-semibold tracking-tight text-slate-50 transition-colors hover:text-sky-200 whitespace-nowrap shrink-0"
+          >
+            <Orbit aria-hidden="true" className="h-5 w-5 text-sky-300" />
+            <span>{t.brandName}</span>
+          </button>
+
+          {/* Zone 2: Clean single-line tabs with icons */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-3"
+          >
+            {navItems.map(({ id, label, Icon }) => {
+              const active = activeScreen === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onSelectScreen(id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-all whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'liquid-pill text-slate-50'
+                      : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
+                  }`}
+                >
+                  <Icon aria-hidden="true" className="h-4 w-4 text-sky-300" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: Language Switcher (EN / فارسی) + Storyboard trigger */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onToggleLang}
+              aria-label={t.nav.languageButtonLabel}
+              data-testid="language-toggle-button"
+              className="liquid-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-sky-200 transition-all hover:bg-white/15 whitespace-nowrap shrink-0"
+            >
+              <Languages aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+              <span>{t.nav.languageShort}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenStoryboard}
+              className="liquid-pill inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-100 transition-all hover:bg-white/15 whitespace-nowrap shrink-0"
+            >
+              <Layers aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+              <span>{t.nav.storyboard}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile bottom bar (< 15% mobile viewport height) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-white/10 bg-[#070b14]/90 backdrop-blur-2xl md:hidden"
+      >
+        {navItems.map(({ id, label, Icon }) => {
+          const active = activeScreen === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onSelectScreen(id)}
+              aria-current={active ? 'page' : undefined}
+              className={`flex min-h-[52px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors ${
+                active ? 'text-sky-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Icon aria-hidden="true" className="h-4 w-4" />
+              <span className="truncate max-w-full">{label}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={onOpenStoryboard}
+          className="flex min-h-[52px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium text-slate-300 hover:text-sky-200"
+        >
+          <Layers aria-hidden="true" className="h-4 w-4" />
+          <span className="truncate max-w-full">{t.nav.journeyMobile}</span>
+        </button>
+      </nav>
+    </>
+  );
+}

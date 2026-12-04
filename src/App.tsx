@@ -1,0 +1,398 @@
+import { Layers } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AmbientBackdrop } from './components/AmbientBackdrop';
+import { CalmHub } from './components/CalmHub';
+import { CommunityCircles } from './components/CommunityCircles';
+import { PathwaysExplorer } from './components/PathwaysExplorer';
+import { StoryboardDrawer } from './components/StoryboardDrawer';
+import { TopNav } from './components/TopNav';
+import {
+  INITIAL_AUDIO_ROOMS,
+  INITIAL_GRATITUDE_WALL,
+  INITIAL_PEERS,
+  INITIAL_SOCIAL_FEED,
+} from './data/platformsData';
+import { localizePathway, UI_STRINGS } from './i18n/translations';
+import {
+  AudioRoom,
+  ChatMessage,
+  ClinicalPathway,
+  GratitudePost,
+  LocaleCode,
+  MoodId,
+  PeerRole,
+  ScheduleItem,
+  ScreenId,
+  SocialPost,
+  SocialPostCategory,
+  SoundscapeId,
+  SpatialDirection,
+  StoryboardStep,
+  SupportPeer,
+} from './types/mindsync';
+import {
+  addGratitudeNote,
+  addSocialComment,
+  applyScheduleAction,
+  createAudioRoom,
+  createSocialPost,
+  generateCompanionReply,
+  nextFriendStatus,
+} from './utils/companionEngine';
+
+const INITIAL_MESSAGES: ChatMessage[] = [
+  {
+    id: 'msg-welcome',
+    sender: 'companion',
+    text: 'Welcome to a quiet space. Tap any feeling below or share a quick thought—no pressure to explain everything.',
+    timestamp: '09:00',
+  },
+];
+
+const INITIAL_SCHEDULE: ScheduleItem[] = [
+  {
+    id: 'sched-prop-1',
+    title: 'Evening Unwind',
+    timeSlot: 'Today · 9:30 PM',
+    cadence: 'Daily',
+    category: 'Routine',
+    status: 'proposed',
+    source: 'ai-agent',
+  },
+  {
+    id: 'sched-prop-2',
+    title: 'Breath Reset',
+    timeSlot: 'Tomorrow · 10:00 AM',
+    cadence: 'Daily',
+    category: 'Breathing',
+    status: 'proposed',
+    source: 'ai-agent',
+  },
+];
+
+export default function App() {
+  const [lang, setLang] = useState<LocaleCode>('en');
+  const [activeScreen, setActiveScreen] =
+    useState<Exclude<ScreenId, 'storyboard' | 'companion'>>('today');
+  const [storyboardOpen, setStoryboardOpen] = useState(false);
+
+  // Sync HTML lang and dir attributes for full RTL/LTR support
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
+  }, [lang]);
+
+  // Calm Hub state
+  const [selectedMood, setSelectedMood] = useState<MoodId>('calm');
+  const [breathingActive, setBreathingActive] = useState(false);
+  const [activeSoundscapeId, setActiveSoundscapeId] = useState<SoundscapeId>('forest-rain');
+  const [spatialDirection, setSpatialDirection] = useState<SpatialDirection>('front');
+  const [azimuthDeg, setAzimuthDeg] = useState<number>(0);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [volume, setVolume] = useState<number>(0.65);
+  const [autoOrbit, setAutoOrbit] = useState<boolean>(false);
+
+  // Pathways state
+  const [selectedPathwayId, setSelectedPathwayId] = useState<string>('anxiety-panic');
+  const [companionContextPathway, setCompanionContextPathway] = useState<ClinicalPathway | null>(
+    null,
+  );
+
+  // Companion & Scheduler state
+  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
+  const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>(INITIAL_SCHEDULE);
+
+  // Social & Warmth state
+  const [audioRooms, setAudioRooms] = useState<AudioRoom[]>(INITIAL_AUDIO_ROOMS);
+  const [joinedRoomId, setJoinedRoomId] = useState<string | null>(null);
+  const [peers, setPeers] = useState<SupportPeer[]>(INITIAL_PEERS);
+  const [socialPosts, setSocialPosts] = useState<SocialPost[]>(INITIAL_SOCIAL_FEED);
+  const [gratitudePosts, setGratitudePosts] = useState<GratitudePost[]>(INITIAL_GRATITUDE_WALL);
+
+  useEffect(() => {
+    if (!autoOrbit) return;
+    const interval = window.setInterval(() => {
+      setAzimuthDeg((prev) => (prev + 6) % 360);
+    }, 180);
+    return () => window.clearInterval(interval);
+  }, [autoOrbit]);
+
+  const handleSendCompanionMessage = (text: string, pathwayOverride?: ClinicalPathway) => {
+    const nowLabel = new Date().toLocaleTimeString(lang === 'fa' ? 'fa-IR' : [], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const userMsg: ChatMessage = {
+      id: `msg-u-${Date.now()}`,
+      sender: 'user',
+      text,
+      timestamp: nowLabel,
+    };
+    const replyPayload = generateCompanionReply(
+      text,
+      selectedMood,
+      pathwayOverride ?? companionContextPathway,
+      lang,
+    );
+    const companionMsg: ChatMessage = {
+      id: `msg-c-${Date.now() + 1}`,
+      timestamp: nowLabel,
+      ...replyPayload,
+    };
+    setMessages((prev) => [...prev, userMsg, companionMsg]);
+  };
+
+  const handleQuickReliefFromPathway = (pathway: ClinicalPathway) => {
+    setCompanionContextPathway(pathway);
+    setBreathingActive(true);
+    setActiveScreen('today');
+  };
+
+  const handleStartWithCompanion = (pathway: ClinicalPathway) => {
+    const localized = localizePathway(pathway, lang);
+    setCompanionContextPathway(localized);
+    setActiveScreen('today');
+    handleSendCompanionMessage(localized.companionStarterPrompt, localized);
+  };
+
+  const handleSchedulePathwayPractice = (pathway: ClinicalPathway) => {
+    const localized = localizePathway(pathway, lang);
+    const shortName = localized.title.split('&')[0].split('و')[0].trim();
+    setScheduleItems((prev) =>
+      applyScheduleAction(prev, {
+        type: 'add',
+        title: lang === 'fa' ? `تمرین ${shortName}` : `${shortName} Practice`,
+        timeSlot: lang === 'fa' ? 'فردا · ۱۸:۰۰' : 'Tomorrow · 6:00 PM',
+        cadence: lang === 'fa' ? '۳ بار در هفته' : '3x Weekly',
+        category: 'Routine',
+        source: 'ai-agent',
+        status: 'accepted',
+      }),
+    );
+  };
+
+  const handleCreateSocialPost = (
+    content: string,
+    category: SocialPostCategory,
+    role: PeerRole,
+  ): string | undefined => {
+    const result = createSocialPost(socialPosts, content, category, role, lang);
+    if (result.error) return result.error;
+    setSocialPosts(result.posts);
+    return undefined;
+  };
+
+  const handleToggleLikePost = (postId: string) => {
+    setSocialPosts((prev) =>
+      prev.map((post) => {
+        if (post.id !== postId) return post;
+        const nextLiked = !post.likedByMe;
+        return {
+          ...post,
+          likedByMe: nextLiked,
+          likes: nextLiked ? post.likes + 1 : Math.max(0, post.likes - 1),
+        };
+      }),
+    );
+  };
+
+  const handleToggleHugPost = (postId: string) => {
+    setSocialPosts((prev) =>
+      prev.map((post) => {
+        if (post.id !== postId) return post;
+        const nextHugged = !post.huggedByMe;
+        return {
+          ...post,
+          huggedByMe: nextHugged,
+          hugs: nextHugged ? post.hugs + 1 : Math.max(0, post.hugs - 1),
+        };
+      }),
+    );
+  };
+
+  const handleAddComment = (postId: string, text: string) => {
+    setSocialPosts((prev) => addSocialComment(prev, postId, text, lang));
+  };
+
+  const handleCreateAudioRoom = (
+    title: string,
+    topic: string,
+    category: AudioRoom['category'],
+  ): string | undefined => {
+    const result = createAudioRoom(audioRooms, title, topic, category, lang);
+    if (result.error) return result.error;
+    setAudioRooms(result.rooms);
+    return undefined;
+  };
+
+  const handlePostGratitude = (
+    message: string,
+    theme: GratitudePost['theme'],
+    region: string,
+  ): string | undefined => {
+    const result = addGratitudeNote(gratitudePosts, message, theme, region, lang);
+    if (result.error) return result.error;
+    setGratitudePosts(result.posts);
+    return undefined;
+  };
+
+  const handleHeartGratitude = (id: string) => {
+    setGratitudePosts((prev) =>
+      prev.map((post) => {
+        if (post.id !== id) return post;
+        const nextHearted = !post.heartedByMe;
+        return {
+          ...post,
+          heartedByMe: nextHearted,
+          hearts: nextHearted ? post.hearts + 1 : Math.max(0, post.hearts - 1),
+        };
+      }),
+    );
+  };
+
+  const handleJumpToStoryboardStep = (step: StoryboardStep) => {
+    if (step.presetMood) setSelectedMood(step.presetMood);
+    if (step.presetSoundscape) {
+      setActiveSoundscapeId(step.presetSoundscape);
+      setSpatialDirection('left');
+      setAzimuthDeg(270);
+    }
+    if (step.presetPathwayId) setSelectedPathwayId(step.presetPathwayId);
+
+    if (step.targetScreen === 'pathways') {
+      setActiveScreen('pathways');
+    } else if (step.targetScreen === 'community') {
+      setActiveScreen('community');
+    } else {
+      setActiveScreen('today');
+      if (step.stageNumber === 1) setBreathingActive(true);
+    }
+  };
+
+  const footerStrings = UI_STRINGS[lang].footer;
+
+  return (
+    <div className="spatial-canvas relative min-h-screen text-slate-100 pb-20 md:pb-12">
+      <AmbientBackdrop />
+
+      <TopNav
+        lang={lang}
+        onToggleLang={() => setLang((prev) => (prev === 'en' ? 'fa' : 'en'))}
+        activeScreen={activeScreen}
+        onSelectScreen={setActiveScreen}
+        onOpenStoryboard={() => setStoryboardOpen(true)}
+      />
+
+      <main className="relative z-10 mx-auto max-w-[1360px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {activeScreen === 'today' && (
+          <CalmHub
+            lang={lang}
+            selectedMood={selectedMood}
+            onSelectMood={setSelectedMood}
+            activeSoundscapeId={activeSoundscapeId}
+            onSelectSoundscape={setActiveSoundscapeId}
+            spatialDirection={spatialDirection}
+            onSelectDirection={setSpatialDirection}
+            azimuthDeg={azimuthDeg}
+            onChangeAzimuth={setAzimuthDeg}
+            isPlaying={isPlaying}
+            onTogglePlay={() => setIsPlaying((prev) => !prev)}
+            volume={volume}
+            onChangeVolume={setVolume}
+            autoOrbit={autoOrbit}
+            onToggleAutoOrbit={() => setAutoOrbit((prev) => !prev)}
+            messages={messages}
+            onSendMessage={(text) => handleSendCompanionMessage(text)}
+            scheduleItems={scheduleItems}
+            onAcceptSchedule={(id) =>
+              setScheduleItems((prev) => applyScheduleAction(prev, { type: 'accept', id }))
+            }
+            onSnoozeSchedule={(id) =>
+              setScheduleItems((prev) => applyScheduleAction(prev, { type: 'snooze', id }))
+            }
+            onRescheduleItem={(id, nextTimeSlot) =>
+              setScheduleItems((prev) =>
+                applyScheduleAction(prev, { type: 'reschedule', id, nextTimeSlot }),
+              )
+            }
+            onToggleCompleteItem={(id) =>
+              setScheduleItems((prev) => applyScheduleAction(prev, { type: 'complete', id }))
+            }
+            onRemoveScheduleItem={(id) =>
+              setScheduleItems((prev) => applyScheduleAction(prev, { type: 'remove', id }))
+            }
+            onAddScheduleItem={(item) =>
+              setScheduleItems((prev) =>
+                applyScheduleAction(prev, { type: 'add', ...item }),
+              )
+            }
+            breathingActive={breathingActive}
+            onToggleBreathing={() => setBreathingActive((prev) => !prev)}
+          />
+        )}
+
+        {activeScreen === 'pathways' && (
+          <PathwaysExplorer
+            lang={lang}
+            selectedPathwayId={selectedPathwayId}
+            onSelectPathway={setSelectedPathwayId}
+            onQuickRelief={handleQuickReliefFromPathway}
+            onStartWithCompanion={handleStartWithCompanion}
+            onSchedulePathwayPractice={handleSchedulePathwayPractice}
+          />
+        )}
+
+        {activeScreen === 'community' && (
+          <CommunityCircles
+            lang={lang}
+            audioRooms={audioRooms}
+            joinedRoomId={joinedRoomId}
+            onToggleJoinRoom={(roomId) =>
+              setJoinedRoomId((prev) => (prev === roomId ? null : roomId))
+            }
+            onCreateAudioRoom={handleCreateAudioRoom}
+            peers={peers}
+            onCycleFriendStatus={(peerId) =>
+              setPeers((prev) =>
+                prev.map((peer) =>
+                  peer.id === peerId
+                    ? { ...peer, friendStatus: nextFriendStatus(peer.friendStatus) }
+                    : peer,
+                ),
+              )
+            }
+            socialPosts={socialPosts}
+            onCreateSocialPost={handleCreateSocialPost}
+            onToggleLikePost={handleToggleLikePost}
+            onToggleHugPost={handleToggleHugPost}
+            onAddComment={handleAddComment}
+            gratitudePosts={gratitudePosts}
+            onPostGratitude={handlePostGratitude}
+            onHeartGratitude={handleHeartGratitude}
+          />
+        )}
+      </main>
+
+      <footer className="relative z-10 mx-auto max-w-[1360px] border-t border-white/10 px-4 py-5 text-xs text-slate-400 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p>{footerStrings.tagline}</p>
+          <button
+            type="button"
+            onClick={() => setStoryboardOpen(true)}
+            className="liquid-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/15"
+          >
+            <Layers aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+            <span>{footerStrings.openStoryboard}</span>
+          </button>
+        </div>
+      </footer>
+
+      <StoryboardDrawer
+        lang={lang}
+        open={storyboardOpen}
+        onClose={() => setStoryboardOpen(false)}
+        onJumpToStep={handleJumpToStoryboardStep}
+      />
+    </div>
+  );
+}
