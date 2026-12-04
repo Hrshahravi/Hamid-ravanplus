@@ -9,7 +9,13 @@ import {
   SupportPeer,
 } from '../types/mindsync';
 
-export const HERO_SANCTUARY_IMAGE = '/src/assets/images/hero_spatial_sanctuary_1796400518398.jpg';
+import heroSanctuaryImage from '../assets/images/hero_spatial_sanctuary_1796400518398.jpg';
+import forestRainImage from '../assets/images/soundscape_forest_rain_1796400516302.jpg';
+import deepOceanImage from '../assets/images/soundscape_deep_ocean_1796400516819.jpg';
+import nightBreezeImage from '../assets/images/soundscape_night_breeze_1796400517220.jpg';
+import solfeggioFocusImage from '../assets/images/soundscape_solfeggio_focus_1796400517523.jpg';
+
+export const HERO_SANCTUARY_IMAGE = heroSanctuaryImage;
 
 export const MOOD_PRESETS: MoodPreset[] = [
   {
@@ -81,7 +87,7 @@ export const SOUNDSCAPE_TRACKS: SoundscapeTrack[] = [
     subtitle: 'Cedar canopy rainfall over volcanic slate',
     frequencyLabel: '432 Hz · Pink Rain Wash',
     durationLabel: 'Continuous Spatial Loop',
-    imagePath: '/src/assets/images/soundscape_forest_rain_1796400516302.jpg',
+    imagePath: forestRainImage,
     baseFrequencyHz: 174,
     harmonicHz: 261.63,
     noiseType: 'pink',
@@ -92,7 +98,7 @@ export const SOUNDSCAPE_TRACKS: SoundscapeTrack[] = [
     subtitle: 'Sub-surface twilight tide & resonant swell',
     frequencyLabel: '136.1 Hz · Low Brown Tide',
     durationLabel: 'Continuous Spatial Loop',
-    imagePath: '/src/assets/images/soundscape_deep_ocean_1796400516819.jpg',
+    imagePath: deepOceanImage,
     baseFrequencyHz: 136.1,
     harmonicHz: 204.15,
     noiseType: 'brown',
@@ -103,7 +109,7 @@ export const SOUNDSCAPE_TRACKS: SoundscapeTrack[] = [
     subtitle: 'High-altitude alpine air across frosted glass',
     frequencyLabel: '285 Hz · Soft Air Drift',
     durationLabel: 'Continuous Spatial Loop',
-    imagePath: '/src/assets/images/soundscape_night_breeze_1796400517220.jpg',
+    imagePath: nightBreezeImage,
     baseFrequencyHz: 285,
     harmonicHz: 427.5,
     noiseType: 'pink',
@@ -114,7 +120,7 @@ export const SOUNDSCAPE_TRACKS: SoundscapeTrack[] = [
     subtitle: 'Smoked-quartz harmonic rings for quiet clarity',
     frequencyLabel: '528 Hz · Pure Harmonic Field',
     durationLabel: 'Continuous Spatial Loop',
-    imagePath: '/src/assets/images/soundscape_solfeggio_focus_1796400517523.jpg',
+    imagePath: solfeggioFocusImage,
     baseFrequencyHz: 528,
     harmonicHz: 264,
     noiseType: 'sine',

@@ -9,7 +9,19 @@ class SpatialAudioEngine {
   private oscPrimary: OscillatorNode | null = null;
   private oscHarmonic: OscillatorNode | null = null;
   private noiseSource: AudioBufferSourceNode | null = null;
+  private analyser: AnalyserNode | null = null;
   private isPlaying = false;
+
+  /** Fills `out` with 0-255 frequency magnitudes. Returns false when nothing is playing. */
+  public readSpectrum(out: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.analyser || !this.isPlaying) return false;
+    this.analyser.getByteFrequencyData(out);
+    return true;
+  }
+
+  public get binCount(): number {
+    return this.analyser?.frequencyBinCount ?? 64;
+  }
 
   private ensureContext(): boolean {
     if (typeof window === 'undefined') return false;
@@ -82,6 +94,10 @@ class SpatialAudioEngine {
 
     this.filter.connect(this.panner);
     this.panner.connect(this.masterGain);
+    this.analyser = ctx.createAnalyser();
+    this.analyser.fftSize = 128;
+    this.analyser.smoothingTimeConstant = 0.82;
+    this.masterGain.connect(this.analyser);
     this.masterGain.connect(ctx.destination);
 
     this.oscPrimary = ctx.createOscillator();
@@ -139,6 +155,8 @@ class SpatialAudioEngine {
     this.filter?.disconnect();
     this.panner?.disconnect();
     this.masterGain?.disconnect();
+    this.analyser?.disconnect();
+    this.analyser = null;
     this.oscPrimary = null;
     this.oscHarmonic = null;
     this.noiseSource = null;

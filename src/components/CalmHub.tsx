@@ -51,6 +51,7 @@ import {
   getMoodRecommendation,
 } from '../utils/companionEngine';
 import { spatialAudioEngine } from '../utils/spatialAudioEngine';
+import { AudioVisualizer } from './AudioVisualizer';
 import { BreathingOrb } from './BreathingOrb';
 
 interface CalmHubProps {
@@ -805,27 +806,7 @@ export function CalmHub({
                 })}
               </div>
 
-              <div dir="ltr" className="relative h-7 w-full overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
-                <svg
-                  viewBox="0 0 400 32"
-                  preserveAspectRatio="none"
-                  className={`h-full w-[200%] ${isPlaying || autoOrbit ? 'animate-wave-drift' : ''}`}
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M0,16 Q25,4 50,16 T100,16 T150,16 T200,16 T250,16 T300,16 T350,16 T400,16"
-                    fill="none"
-                    stroke="rgba(125,211,252,0.55)"
-                    strokeWidth="1.5"
-                  />
-                  <path
-                    d="M0,16 Q25,26 50,16 T100,16 T150,16 T200,16 T250,16 T300,16 T350,16 T400,16"
-                    fill="none"
-                    stroke="rgba(167,243,208,0.35)"
-                    strokeWidth="1"
-                  />
-                </svg>
-              </div>
+              <AudioVisualizer playing={isPlaying} drifting={autoOrbit} />
 
               <label className="flex items-center gap-3 text-xs text-slate-300">
                 <Volume2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-sky-300" />
