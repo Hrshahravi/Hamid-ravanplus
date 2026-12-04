@@ -9,6 +9,7 @@ import {
   Smile,
   X,
 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { STORYBOARD_STEPS } from '../data/platformsData';
 import { localizeStoryboardStep, UI_STRINGS } from '../i18n/translations';
 import { LocaleCode, StoryboardStep } from '../types/mindsync';
@@ -28,12 +29,55 @@ const STAGE_ICONS: Record<number, typeof Smile> = {
   5: Heart,
 };
 
+const FOCUSABLE =
+  'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
+
 export function StoryboardDrawer({
   lang,
   open,
   onClose,
   onJumpToStep,
 }: StoryboardDrawerProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Escape to close, Tab trapped inside, page scroll locked, focus restored on close.
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    closeRef.current?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== 'Tab' || !panelRef.current) return;
+      const nodes = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (nodes.length === 0) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previouslyFocused?.focus?.();
+    };
+  }, [open]);
+
   if (!open) return null;
 
   const t = UI_STRINGS[lang].storyboard;
@@ -44,9 +88,16 @@ export function StoryboardDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="storyboard-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#04070e]/75 p-4 backdrop-blur-md"
+      data-testid="storyboard-dialog"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#04070e]/75 backdrop-blur-md sm:items-center sm:p-4"
     >
-      <div className="spatial-glass max-h-[88vh] w-full max-w-5xl overflow-y-auto rounded-3xl p-6 sm:p-7">
+      <div
+        ref={panelRef}
+        className="spatial-glass max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-t-3xl p-5 sm:max-h-[88vh] sm:rounded-3xl sm:p-7"
+      >
         <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
           <div className="flex items-center gap-2.5">
             <span className="liquid-pill flex h-10 w-10 items-center justify-center rounded-xl text-sky-300">
@@ -61,10 +112,11 @@ export function StoryboardDrawer({
           </div>
 
           <button
+            ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label={t.close}
-            className="liquid-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/15"
+            className="liquid-pill inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-200 hover:bg-white/15"
           >
             <X aria-hidden="true" className="h-4 w-4" />
             <span>{t.close}</span>
@@ -106,7 +158,7 @@ export function StoryboardDrawer({
                     onJumpToStep(rawStep);
                     onClose();
                   }}
-                  className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-sky-200 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-100"
+                  className="mt-4 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-sky-200 px-3 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-100"
                 >
                   <span>{t.jump}</span>
                   <JumpArrow aria-hidden="true" className="h-3.5 w-3.5" />

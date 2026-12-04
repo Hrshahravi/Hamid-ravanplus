@@ -1,0 +1,325 @@
+import { FriendAction, LocaleCode, PathwayCategoryGroup } from '../types/mindsync';
+
+/**
+ * Strings for the check-in, professional-support, audio-mute and friend-request
+ * features. Kept next to (not inside) translations.ts so the large dictionary
+ * stays untouched.
+ */
+export interface ExtraStrings {
+  nav: { urgentHelp: string };
+  hub: {
+    muteAudio: string;
+    unmuteAudio: string;
+    audioUnsupported: string;
+    audioStartFailed: string;
+    breathLegend: string;
+    breathCycles: (n: number) => string;
+    openUrgentHelp: string;
+  };
+  checkIn: {
+    heading: string;
+    subheading: string;
+    moodGroup: string;
+    noteLabel: string;
+    notePlaceholder: string;
+    saveBtn: string;
+    updateBtn: string;
+    savedMsg: string;
+    todayDone: string;
+    todayPending: string;
+    streak: (n: number) => string;
+    historyHeading: string;
+    emptyHistory: string;
+    noEntryDay: string;
+    reminderHeading: string;
+    reminderToggle: string;
+    reminderTime: string;
+    reminderOn: (time: string) => string;
+    reminderOff: string;
+    reminderBanner: string;
+    reminderDismiss: string;
+    notifGranted: string;
+    notifDenied: string;
+    notifUnsupported: string;
+    notifTitle: string;
+    notifBody: string;
+    clearHistory: string;
+    clearConfirm: string;
+    cleared: string;
+    storageError: string;
+    privacy: string;
+  };
+  support: {
+    heading: string;
+    intro: string;
+    wellnessBadge: string;
+    clinicalBadge: string;
+    wellnessNote: string;
+    clinicalNote: string;
+    urgentTitle: string;
+    urgentBody: string;
+    urgentSteps: string[];
+    urgentFind: string;
+    levelsHeading: string;
+    levels: { title: string; body: string }[];
+    whoLabel: string;
+    professional: Record<Exclude<PathwayCategoryGroup, 'all'>, string>;
+    detailHeading: string;
+    prepToggle: string;
+    prepQuestions: string[];
+    prepCopy: string;
+    prepCopied: string;
+    prepCopyFailed: string;
+    prepTitle: (pathway: string) => string;
+    disclaimer: string;
+  };
+  social: {
+    empty: string;
+    privacyNote: string;
+    roomsNote: string;
+    friendIncoming: string;
+    friendRequestSent: string;
+    friendCancel: string;
+    friendAccept: string;
+    friendDecline: string;
+    friendRemove: string;
+    notice: Record<FriendAction, (name: string) => string>;
+    narrationOn: string;
+    narrationOff: string;
+  };
+}
+
+export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
+  en: {
+    nav: { urgentHelp: 'Urgent help' },
+    hub: {
+      muteAudio: 'Mute',
+      unmuteAudio: 'Unmute',
+      audioUnsupported: 'Audio is not supported in this browser.',
+      audioStartFailed: 'Audio could not start. Check your device volume and browser permissions, then try again.',
+      breathLegend: 'Inhale 4s · Hold 2s · Exhale 6s',
+      breathCycles: (n) => `${n} full ${n === 1 ? 'cycle' : 'cycles'}`,
+      openUrgentHelp: 'Open urgent help',
+    },
+    checkIn: {
+      heading: 'Daily check-in',
+      subheading: 'Pick the feeling closest to now. Entries are saved only in this browser.',
+      moodGroup: "Today's mood",
+      noteLabel: 'Optional note',
+      notePlaceholder: 'A few words about today (optional)...',
+      saveBtn: 'Save check-in',
+      updateBtn: "Update today's check-in",
+      savedMsg: 'Saved for today. Thank you for checking in.',
+      todayDone: "Today's check-in is done",
+      todayPending: 'Not checked in yet today',
+      streak: (n) => (n === 0 ? 'Start a streak today' : `${n}-day streak`),
+      historyHeading: 'Last 7 days',
+      emptyHistory: 'No check-ins yet. Your first one takes ten seconds.',
+      noEntryDay: 'no check-in',
+      reminderHeading: 'Daily reminder',
+      reminderToggle: 'Remind me to check in',
+      reminderTime: 'Reminder time',
+      reminderOn: (time) => `Reminder set for ${time} each day while this page is open.`,
+      reminderOff: 'Reminder is off.',
+      reminderBanner: 'Time for your daily check-in',
+      reminderDismiss: 'Dismiss',
+      notifGranted: 'Browser notifications are on.',
+      notifDenied: 'Browser notifications are blocked, so you will see an in-page reminder instead.',
+      notifUnsupported: 'Browser notifications are not supported, so you will see an in-page reminder instead.',
+      notifTitle: 'Daily check-in',
+      notifBody: 'Take a moment to check in with yourself.',
+      clearHistory: 'Delete history',
+      clearConfirm: 'Delete all check-in history from this device?',
+      cleared: 'Check-in history deleted from this device.',
+      storageError: 'Your browser blocked saving. This check-in will be lost when you close the page.',
+      privacy: 'Private by design: nothing here is uploaded.',
+    },
+    support: {
+      heading: 'Professional & clinical support',
+      intro: 'Know which kind of help you are looking at: everyday wellness guidance or care from a licensed professional.',
+      wellnessBadge: 'General wellness guidance',
+      clinicalBadge: 'Professional clinical support',
+      wellnessNote: 'Self-guided tools, breathing and routines. They support everyday wellbeing and do not diagnose or treat any condition.',
+      clinicalNote: 'Assessment, diagnosis, therapy and medication come from licensed professionals such as psychiatrists, psychologists and physicians.',
+      urgentTitle: 'In immediate danger, or thinking about harming yourself?',
+      urgentBody: 'This app is not an emergency service. Please reach a real person right now.',
+      urgentSteps: [
+        'Call your local emergency number, or go to the nearest emergency department.',
+        'Contact a crisis line in your country. Many are free and open around the clock.',
+        'Stay with someone you trust and tell them how you feel.',
+      ],
+      urgentFind: 'Find a crisis helpline in your country (findahelpline.com)',
+      levelsHeading: 'How quickly should I reach a professional?',
+      levels: [
+        {
+          title: 'Emergency · right now',
+          body: 'Immediate danger, thoughts of ending your life, or harming yourself or others. Call your local emergency number.',
+        },
+        {
+          title: 'Urgent · within 24-48 hours',
+          body: 'Symptoms getting worse, panic that keeps returning, several nights without sleep, or you cannot cope at work or home. Contact a doctor, psychiatrist or mental health service.',
+        },
+        {
+          title: 'Routine · within weeks',
+          body: 'Low mood, worry, sleep or focus difficulties lasting more than two weeks, or patterns you want to understand. Book a licensed psychologist, therapist or your family doctor.',
+        },
+      ],
+      whoLabel: 'Who can help',
+      professional: {
+        emotional: 'Psychiatrist (diagnosis and medication) or clinical psychologist (therapy).',
+        'nervous-system': 'Clinical psychologist or trauma-informed therapist; a psychiatrist if panic or flashbacks are frequent.',
+        'cognitive-sleep': 'Family doctor or sleep clinic for sleep; psychiatrist or psychologist for ADHD, OCD and thinking patterns.',
+        'connection-identity': 'Licensed counselor, couples or family therapist, or a grief counselor.',
+      },
+      detailHeading: 'Professional clinical support',
+      prepToggle: 'Prepare for an appointment',
+      prepQuestions: [
+        'What have I noticed, and since when?',
+        'How does it affect my sleep, work and relationships?',
+        'What have I already tried, and did it help?',
+        'What medicines or supplements do I take?',
+      ],
+      prepCopy: 'Copy notes template',
+      prepCopied: 'Copied. Paste it into your notes app.',
+      prepCopyFailed: 'Copy was blocked by your browser. Select the questions above instead.',
+      prepTitle: (pathway) => `Appointment notes: ${pathway}`,
+      disclaimer: 'This app is not a medical device and does not replace professional care.',
+    },
+    social: {
+      empty: 'Nothing here yet.',
+      privacyNote: 'Demo community: posts, replies and notes stay in this browser session and are not uploaded. Please do not share personal or identifying details.',
+      roomsNote: 'Practice rooms: they are simulated on this device. No microphone is used and no audio is sent.',
+      friendIncoming: 'Wants to connect',
+      friendRequestSent: 'Request sent',
+      friendCancel: 'Cancel request',
+      friendAccept: 'Accept',
+      friendDecline: 'Decline',
+      friendRemove: 'Remove',
+      notice: {
+        send: (n) => `Friend request sent to ${n}.`,
+        cancel: (n) => `Request to ${n} cancelled.`,
+        accept: (n) => `You are now connected with ${n}.`,
+        decline: (n) => `Request from ${n} declined.`,
+        remove: (n) => `${n} removed from your connections.`,
+      },
+      narrationOn: 'Episodes play as a spoken narration of each summary, using your device voice.',
+      narrationOff: 'Spoken narration is not supported in this browser, so only the progress timeline plays.',
+    },
+  },
+  fa: {
+    nav: { urgentHelp: 'کمک فوری' },
+    hub: {
+      muteAudio: 'بی‌صدا',
+      unmuteAudio: 'پخش صدا',
+      audioUnsupported: 'این مرورگر از پخش صدا پشتیبانی نمی‌کند.',
+      audioStartFailed: 'پخش صدا شروع نشد. صدای دستگاه و مجوزهای مرورگر را بررسی کنید و دوباره تلاش کنید.',
+      breathLegend: 'دم ۴ ثانیه · نگه‌داشتن ۲ ثانیه · بازدم ۶ ثانیه',
+      breathCycles: (n) => `${n} چرخه کامل`,
+      openUrgentHelp: 'باز کردن کمک فوری',
+    },
+    checkIn: {
+      heading: 'چک‌این روزانه',
+      subheading: 'حسی را که الان به شما نزدیک‌تر است انتخاب کنید. داده‌ها فقط در همین مرورگر ذخیره می‌شوند.',
+      moodGroup: 'حال امروز',
+      noteLabel: 'یادداشت اختیاری',
+      notePlaceholder: 'چند کلمه درباره امروز (اختیاری)...',
+      saveBtn: 'ذخیره چک‌این',
+      updateBtn: 'به‌روزرسانی چک‌این امروز',
+      savedMsg: 'برای امروز ذخیره شد. ممنون که به خودتان سر زدید.',
+      todayDone: 'چک‌این امروز انجام شده است',
+      todayPending: 'امروز هنوز چک‌این نکرده‌اید',
+      streak: (n) => (n === 0 ? 'امروز یک رشته را شروع کنید' : `رشته ${n} روزه`),
+      historyHeading: '۷ روز اخیر',
+      emptyHistory: 'هنوز چک‌اینی ثبت نشده است. اولین بار فقط ده ثانیه طول می‌کشد.',
+      noEntryDay: 'بدون چک‌این',
+      reminderHeading: 'یادآور روزانه',
+      reminderToggle: 'برای چک‌این به من یادآوری کن',
+      reminderTime: 'زمان یادآور',
+      reminderOn: (time) => `یادآور هر روز ساعت ${time}، تا وقتی این صفحه باز است، فعال است.`,
+      reminderOff: 'یادآور خاموش است.',
+      reminderBanner: 'وقت چک‌این روزانه شماست',
+      reminderDismiss: 'بستن',
+      notifGranted: 'اعلان‌های مرورگر روشن است.',
+      notifDenied: 'اعلان‌های مرورگر مسدود است، بنابراین یادآور درون صفحه نمایش داده می‌شود.',
+      notifUnsupported: 'اعلان‌های مرورگر پشتیبانی نمی‌شود، بنابراین یادآور درون صفحه نمایش داده می‌شود.',
+      notifTitle: 'چک‌این روزانه',
+      notifBody: 'لحظه‌ای به حال خودتان سر بزنید.',
+      clearHistory: 'حذف تاریخچه',
+      clearConfirm: 'همه تاریخچه چک‌این از این دستگاه حذف شود؟',
+      cleared: 'تاریخچه چک‌این از این دستگاه حذف شد.',
+      storageError: 'مرورگر شما ذخیره‌سازی را مسدود کرد. این چک‌این با بستن صفحه از بین می‌رود.',
+      privacy: 'محرمانه از پایه: هیچ چیزی در اینجا بارگذاری نمی‌شود.',
+    },
+    support: {
+      heading: 'پشتیبانی تخصصی و بالینی',
+      intro: 'بدانید با چه نوع کمکی روبه‌رو هستید: راهنمایی سلامت روزمره یا مراقبت از یک متخصص دارای مجوز.',
+      wellnessBadge: 'راهنمایی عمومی سلامت',
+      clinicalBadge: 'پشتیبانی تخصصی بالینی',
+      wellnessNote: 'ابزارهای خودیار، تنفس و روتین‌ها. این‌ها از آرامش روزمره پشتیبانی می‌کنند و هیچ اختلالی را تشخیص یا درمان نمی‌کنند.',
+      clinicalNote: 'ارزیابی، تشخیص، روان‌درمانی و دارو را متخصصان دارای مجوز مانند روان‌پزشک، روان‌شناس و پزشک انجام می‌دهند.',
+      urgentTitle: 'در خطر فوری هستید یا به آسیب زدن به خودتان فکر می‌کنید؟',
+      urgentBody: 'این برنامه خدمات اورژانس نیست. همین الان با یک انسان واقعی تماس بگیرید.',
+      urgentSteps: [
+        'با شماره اورژانس محل زندگی‌تان تماس بگیرید یا به نزدیک‌ترین اورژانس بروید.',
+        'با یک خط بحران در کشورتان تماس بگیرید. بسیاری رایگان و شبانه‌روزی هستند.',
+        'کنار فردی که به او اعتماد دارید بمانید و حالتان را به او بگویید.',
+      ],
+      urgentFind: 'پیدا کردن خط بحران در کشور شما (findahelpline.com)',
+      levelsHeading: 'چقدر سریع باید به متخصص مراجعه کنم؟',
+      levels: [
+        {
+          title: 'اورژانسی · همین الان',
+          body: 'خطر فوری، فکر پایان دادن به زندگی، یا آسیب زدن به خود یا دیگران. با شماره اورژانس محل زندگی‌تان تماس بگیرید.',
+        },
+        {
+          title: 'فوری · ظرف ۲۴ تا ۴۸ ساعت',
+          body: 'بدتر شدن علائم، پانیک‌های مکرر، چند شب بی‌خوابی، یا ناتوانی در کار و زندگی. با پزشک، روان‌پزشک یا مرکز سلامت روان تماس بگیرید.',
+        },
+        {
+          title: 'عادی · ظرف چند هفته',
+          body: 'خلق پایین، نگرانی، مشکل خواب یا تمرکز بیش از دو هفته، یا الگوهایی که می‌خواهید بهتر بشناسید. از روان‌شناس، درمانگر یا پزشک خانوادگی وقت بگیرید.',
+        },
+      ],
+      whoLabel: 'چه کسی می‌تواند کمک کند',
+      professional: {
+        emotional: 'روان‌پزشک (تشخیص و دارو) یا روان‌شناس بالینی (روان‌درمانی).',
+        'nervous-system': 'روان‌شناس بالینی یا درمانگر آشنا با تروما؛ در پانیک یا فلاش‌بک مکرر، روان‌پزشک.',
+        'cognitive-sleep': 'پزشک خانوادگی یا کلینیک خواب برای خواب؛ روان‌پزشک یا روان‌شناس برای بیش‌فعالی، وسواس و الگوهای فکری.',
+        'connection-identity': 'مشاور دارای مجوز، درمانگر زوج یا خانواده، یا مشاور سوگ.',
+      },
+      detailHeading: 'پشتیبانی تخصصی بالینی',
+      prepToggle: 'آماده‌سازی برای جلسه مراجعه',
+      prepQuestions: [
+        'چه چیزی را از چه زمانی متوجه شده‌ام؟',
+        'این موضوع چه تاثیری بر خواب، کار و روابطم دارد؟',
+        'چه کارهایی را امتحان کرده‌ام و آیا کمک کرد؟',
+        'چه دارو یا مکملی مصرف می‌کنم؟',
+      ],
+      prepCopy: 'کپی قالب یادداشت',
+      prepCopied: 'کپی شد. آن را در برنامه یادداشت‌تان بچسبانید.',
+      prepCopyFailed: 'مرورگر کپی را مسدود کرد. به‌جای آن، پرسش‌های بالا را انتخاب کنید.',
+      prepTitle: (pathway) => `یادداشت‌های جلسه: ${pathway}`,
+      disclaimer: 'این برنامه یک وسیله پزشکی نیست و جایگزین مراقبت تخصصی نمی‌شود.',
+    },
+    social: {
+      empty: 'هنوز چیزی اینجا نیست.',
+      privacyNote: 'جامعه نمایشی: پست‌ها، پاسخ‌ها و یادداشت‌ها فقط در همین نشست مرورگر می‌مانند و بارگذاری نمی‌شوند. لطفاً اطلاعات شخصی یا شناسایی‌کننده منتشر نکنید.',
+      roomsNote: 'اتاق‌های تمرینی: روی همین دستگاه شبیه‌سازی می‌شوند. از میکروفون استفاده نمی‌شود و صدایی ارسال نمی‌شود.',
+      friendIncoming: 'می‌خواهد ارتباط بگیرد',
+      friendRequestSent: 'درخواست ارسال شد',
+      friendCancel: 'لغو درخواست',
+      friendAccept: 'پذیرفتن',
+      friendDecline: 'رد کردن',
+      friendRemove: 'حذف',
+      notice: {
+        send: (n) => `درخواست دوستی برای ${n} ارسال شد.`,
+        cancel: (n) => `درخواست برای ${n} لغو شد.`,
+        accept: (n) => `اکنون با ${n} در ارتباط هستید.`,
+        decline: (n) => `درخواست ${n} رد شد.`,
+        remove: (n) => `${n} از ارتباطات شما حذف شد.`,
+      },
+      narrationOn: 'قسمت‌ها به‌صورت روایت گفتاری خلاصه هر قسمت با صدای دستگاه شما پخش می‌شوند.',
+      narrationOff: 'روایت گفتاری در این مرورگر پشتیبانی نمی‌شود، بنابراین فقط خط زمانی پیشرفت پخش می‌شود.',
+    },
+  },
+};

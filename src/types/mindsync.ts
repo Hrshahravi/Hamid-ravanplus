@@ -59,6 +59,8 @@ export interface ChatMessage {
   sender: 'user' | 'companion';
   text: string;
   timestamp: string;
+  /** Set when the message points the user to emergency / professional help. */
+  urgent?: boolean;
   suggestedSchedule?: {
     title: string;
     timeSlot: string;
@@ -86,7 +88,9 @@ export type PeerRole =
   | 'Storyteller'
   | 'Advocate';
 
-export type FriendStatus = 'none' | 'pending' | 'connected';
+export type FriendStatus = 'none' | 'pending' | 'incoming' | 'connected';
+
+export type FriendAction = 'send' | 'cancel' | 'accept' | 'decline' | 'remove';
 
 export interface AudioRoom {
   id: string;

@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Search,
   Shield,
+  Sparkles,
   Sun,
   Users,
   Wind,
@@ -23,9 +24,11 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CLINICAL_PATHWAYS } from '../data/platformsData';
+import { EXTRA_STRINGS } from '../i18n/extra';
 import { localizePathway, UI_STRINGS } from '../i18n/translations';
 import { ClinicalPathway, LocaleCode, PathwayCategoryGroup } from '../types/mindsync';
 import { filterPathways } from '../utils/companionEngine';
+import { CareLevels, ClinicalSupportCard, SupportDistinction, UrgentHelpBanner } from './ProfessionalSupport';
 
 interface PathwaysExplorerProps {
   lang: LocaleCode;
@@ -94,6 +97,9 @@ export function PathwaysExplorer({
 
   return (
     <div className="space-y-6">
+      <UrgentHelpBanner lang={lang} />
+      <SupportDistinction lang={lang} />
+
       {/* Compact Search & Filter Bar */}
       <section className="spatial-glass rounded-3xl p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -134,7 +140,7 @@ export function PathwaysExplorer({
         </div>
 
         <div
-          role="tablist"
+          role="group"
           aria-label="Category filters"
           className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-4"
         >
@@ -144,8 +150,7 @@ export function PathwaysExplorer({
               <button
                 key={id}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => setGroup(id)}
                 className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                   active
@@ -239,8 +244,12 @@ export function PathwaysExplorer({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-              <p className="text-xs font-semibold text-sky-200">{t.quickReliefLabel}</p>
+            <div className="rounded-2xl border border-sky-300/25 bg-sky-300/[0.05] p-4">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-200">
+                <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+                {EXTRA_STRINGS[lang].support.wellnessBadge}
+              </p>
+              <p className="mt-1 text-xs font-semibold text-sky-200/80">{t.quickReliefLabel}</p>
               <p className="mt-1 text-sm leading-relaxed text-slate-100">
                 {activePathway.immediateReset}
               </p>
@@ -310,9 +319,13 @@ export function PathwaysExplorer({
                 )}
               </button>
             </div>
+
+            <ClinicalSupportCard lang={lang} pathway={activePathway} />
           </aside>
         )}
       </div>
+
+      <CareLevels lang={lang} />
     </div>
   );
 }

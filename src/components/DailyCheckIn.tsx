@@ -1,0 +1,347 @@
+import {
+  Anchor,
+  Bell,
+  BellOff,
+  CalendarCheck,
+  CheckCircle2,
+  CloudRain,
+  Flame,
+  Sun,
+  Trash2,
+  Waves,
+  Wind,
+  X,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { MOOD_PRESETS } from '../data/platformsData';
+import { CheckInApi } from '../hooks/useCheckIn';
+import { EXTRA_STRINGS } from '../i18n/extra';
+import { localizeMood } from '../i18n/translations';
+import { LocaleCode, MoodId } from '../types/mindsync';
+import { CHECKIN_NOTE_MAX, computeStreak, lastNDays, toDateKey, parseDateKey } from '../utils/checkIn';
+
+const MOOD_ICONS: Record<MoodId, typeof Sun> = {
+  radiant: Sun,
+  calm: Waves,
+  anxious: Wind,
+  sad: CloudRain,
+  overwhelmed: Anchor,
+};
+
+interface DailyCheckInProps {
+  lang: LocaleCode;
+  selectedMood: MoodId;
+  onSelectMood: (mood: MoodId) => void;
+  checkIn: CheckInApi;
+}
+
+export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: DailyCheckInProps) {
+  const t = EXTRA_STRINGS[lang].checkIn;
+  const locale = lang === 'fa' ? 'fa-IR' : undefined;
+  const { entries, reminder, storageError, notif } = checkIn;
+
+  const [note, setNote] = useState('');
+  const [justSaved, setJustSaved] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+
+  const now = new Date();
+  const todayKey = toDateKey(now);
+  const todayEntry = entries.find((e) => e.date === todayKey);
+  const days = lastNDays(entries, now, 7);
+  const streak = computeStreak(entries, now);
+
+  useEffect(() => {
+    if (todayEntry) setNote(todayEntry.note);
+    // Prefill once per saved entry, never while the user is typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todayEntry?.savedAt]);
+
+  const moodLabel = (id: MoodId) =>
+    localizeMood(id, lang, MOOD_PRESETS.find((p) => p.id === id) ?? MOOD_PRESETS[0]).label;
+
+  const handleSave = () => {
+    checkIn.saveToday(selectedMood, note);
+    setJustSaved(true);
+    setDeleted(false);
+  };
+
+  const handleDelete = () => {
+    checkIn.clearAll();
+    setConfirmDelete(false);
+    setJustSaved(false);
+    setNote('');
+    setDeleted(true);
+  };
+
+  const notifMessage = !reminder.enabled
+    ? ''
+    : notif === 'granted'
+      ? t.notifGranted
+      : notif === 'denied'
+        ? t.notifDenied
+        : notif === 'unsupported'
+          ? t.notifUnsupported
+          : '';
+
+  return (
+    <section
+      id="daily-check-in"
+      tabIndex={-1}
+      aria-labelledby="daily-check-in-title"
+      className="spatial-glass space-y-5 rounded-3xl p-6 focus:outline-none"
+      data-testid="daily-check-in"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
+        <div className="flex items-center gap-2.5">
+          <span className="liquid-pill flex h-9 w-9 items-center justify-center rounded-xl text-sky-300">
+            <CalendarCheck aria-hidden="true" className="h-5 w-5" />
+          </span>
+          <div>
+            <h2 id="daily-check-in-title" className="font-display text-base font-semibold text-slate-50">
+              {t.heading}
+            </h2>
+            <p className="text-xs text-slate-400">{t.subheading}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium ${
+              todayEntry
+                ? 'border border-emerald-300/40 bg-emerald-300/15 text-emerald-100'
+                : 'liquid-pill text-slate-300'
+            }`}
+          >
+            <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
+            {todayEntry ? t.todayDone : t.todayPending}
+          </span>
+          <span className="liquid-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium text-amber-100">
+            <Flame aria-hidden="true" className="h-3.5 w-3.5 text-amber-300" />
+            {t.streak(streak)}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Log today */}
+        <div className="space-y-3 lg:col-span-5">
+          <div role="group" aria-label={t.moodGroup} className="flex flex-wrap gap-2">
+            {MOOD_PRESETS.map((preset) => {
+              const active = preset.id === selectedMood;
+              const Icon = MOOD_ICONS[preset.id];
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    onSelectMood(preset.id);
+                    setJustSaved(false);
+                  }}
+                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                    active
+                      ? 'bg-sky-200 text-slate-950 shadow-md shadow-sky-400/20'
+                      : 'liquid-pill text-slate-200 hover:bg-white/15'
+                  }`}
+                >
+                  <Icon aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>{moodLabel(preset.id)}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="check-in-note" className="text-xs font-medium text-slate-300">
+              {t.noteLabel}
+            </label>
+            <textarea
+              id="check-in-note"
+              rows={2}
+              maxLength={CHECKIN_NOTE_MAX}
+              value={note}
+              onChange={(e) => {
+                setNote(e.target.value);
+                setJustSaved(false);
+              }}
+              placeholder={t.notePlaceholder}
+              className="w-full rounded-2xl border border-white/15 bg-white/5 p-3 text-xs text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
+            />
+            <p className="text-end font-mono text-[11px] text-slate-500 tabular-nums" dir="ltr">
+              {note.length}/{CHECKIN_NOTE_MAX}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSave}
+            data-testid="check-in-save"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-sky-200 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-100"
+          >
+            <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>{todayEntry ? t.updateBtn : t.saveBtn}</span>
+          </button>
+
+          <div aria-live="polite" className="min-h-[1.25rem] text-xs">
+            {justSaved && !storageError && <p className="text-emerald-300">{t.savedMsg}</p>}
+            {storageError && (
+              <p role="alert" className="text-amber-300">
+                {t.storageError}
+              </p>
+            )}
+            {deleted && <p className="text-slate-300">{t.cleared}</p>}
+          </div>
+        </div>
+
+        {/* History */}
+        <div className="space-y-3 lg:col-span-4">
+          <h3 className="text-xs font-semibold text-sky-200">{t.historyHeading}</h3>
+          {entries.length === 0 ? (
+            <p className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-xs text-slate-400">
+              {t.emptyHistory}
+            </p>
+          ) : (
+            <ul className="grid grid-cols-7 gap-1.5" data-testid="check-in-history">
+              {days.map(({ date, entry }) => {
+                const preset = entry ? MOOD_PRESETS.find((p) => p.id === entry.mood) : undefined;
+                const weekday = parseDateKey(date).toLocaleDateString(locale, { weekday: 'short' });
+                const label = entry ? moodLabel(entry.mood) : t.noEntryDay;
+                return (
+                  <li
+                    key={date}
+                    aria-label={`${weekday}: ${label}`}
+                    title={entry?.note ? `${label} — ${entry.note}` : label}
+                    className="flex flex-col items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-1 py-2"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-6 w-6 rounded-full border border-white/15"
+                      style={{
+                        background: preset ? preset.accentHex : 'transparent',
+                        opacity: preset ? 0.9 : 0.4,
+                      }}
+                    />
+                    <span aria-hidden="true" className="text-[10px] text-slate-400">
+                      {weekday}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          {entries.length > 0 &&
+            (confirmDelete ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-300/30 bg-amber-300/10 p-3 text-xs text-amber-100">
+                <span className="flex-1">{t.clearConfirm}</span>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  className="inline-flex items-center gap-1 rounded-lg bg-amber-200 px-2.5 py-1 font-semibold text-slate-950"
+                >
+                  <Trash2 aria-hidden="true" className="h-3 w-3" />
+                  {t.clearHistory}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="liquid-pill rounded-lg px-2.5 py-1"
+                >
+                  {t.reminderDismiss}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="liquid-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs text-slate-300 hover:bg-white/15"
+              >
+                <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                {t.clearHistory}
+              </button>
+            ))}
+          <p className="text-[11px] text-slate-500">{t.privacy}</p>
+        </div>
+
+        {/* Reminder */}
+        <div className="space-y-3 lg:col-span-3">
+          <h3 className="text-xs font-semibold text-sky-200">{t.reminderHeading}</h3>
+          <label className="flex items-center gap-2.5 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={reminder.enabled}
+              onChange={(e) => checkIn.setReminderEnabled(e.target.checked)}
+              data-testid="reminder-toggle"
+              className="h-4 w-4 cursor-pointer accent-sky-300"
+            />
+            {reminder.enabled ? (
+              <Bell aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+            ) : (
+              <BellOff aria-hidden="true" className="h-3.5 w-3.5 text-slate-400" />
+            )}
+            <span>{t.reminderToggle}</span>
+          </label>
+          <div className="space-y-1.5">
+            <label htmlFor="reminder-time" className="text-xs text-slate-300">
+              {t.reminderTime}
+            </label>
+            <input
+              id="reminder-time"
+              type="time"
+              value={reminder.time}
+              onChange={(e) => checkIn.setReminderTime(e.target.value)}
+              dir="ltr"
+              className="h-10 w-full rounded-xl border border-white/15 bg-slate-950/60 px-3 text-xs text-slate-100 focus:border-sky-300/60 focus:outline-none"
+            />
+          </div>
+          <p className="text-xs text-slate-400" aria-live="polite">
+            {reminder.enabled ? t.reminderOn(reminder.time) : t.reminderOff}
+          </p>
+          {notifMessage && <p className="text-[11px] text-slate-500">{notifMessage}</p>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+interface ReminderBannerProps {
+  lang: LocaleCode;
+  visible: boolean;
+  onOpen: () => void;
+  onDismiss: () => void;
+}
+
+export function ReminderBanner({ lang, visible, onOpen, onDismiss }: ReminderBannerProps) {
+  const t = EXTRA_STRINGS[lang].checkIn;
+  if (!visible) return null;
+  return (
+    <div
+      role="status"
+      data-testid="reminder-banner"
+      className="relative z-20 mx-auto mt-4 flex max-w-[1360px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-300/40 bg-sky-300/15 px-4 py-3 text-sm text-sky-50 backdrop-blur-xl"
+    >
+      <span className="inline-flex items-center gap-2 font-medium">
+        <Bell aria-hidden="true" className="h-4 w-4 text-sky-200" />
+        {t.reminderBanner}
+      </span>
+      <span className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="rounded-xl bg-sky-200 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-100"
+        >
+          {t.saveBtn}
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label={t.reminderDismiss}
+          className="liquid-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs"
+        >
+          <X aria-hidden="true" className="h-3.5 w-3.5" />
+          {t.reminderDismiss}
+        </button>
+      </span>
+    </div>
+  );
+}

@@ -4,6 +4,7 @@ import {
   AudioRoom,
   ChatMessage,
   ClinicalPathway,
+  FriendAction,
   FriendStatus,
   GratitudePost,
   LocaleCode,
@@ -84,6 +85,38 @@ export function filterPathways(
   });
 }
 
+const CRISIS_PHRASES = [
+  'suicide',
+  'suicidal',
+  'kill myself',
+  'end my life',
+  'ending my life',
+  'want to die',
+  'wanna die',
+  'self-harm',
+  'self harm',
+  'hurt myself',
+  'harm myself',
+  "don't want to live",
+  'dont want to live',
+  'no reason to live',
+  'خودکشی',
+  'خودکشي',
+  'بمیرم',
+  'خودم را بکشم',
+  'خودم رو بکشم',
+  'آسیب به خودم',
+  'به خودم آسیب',
+  'نمی‌خواهم زنده',
+  'نمیخواهم زنده',
+  'دلیلی برای زنده',
+];
+
+export function isCrisisText(input: string): boolean {
+  const lower = input.toLowerCase();
+  return CRISIS_PHRASES.some((phrase) => lower.includes(phrase));
+}
+
 export function generateCompanionReply(
   userInput: string,
   moodId: MoodId,
@@ -93,6 +126,17 @@ export function generateCompanionReply(
   const lower = userInput.toLowerCase();
   const moodPreset = getMoodRecommendation(moodId);
   const isFa = lang === 'fa';
+
+  // Safety first: never answer thoughts of self-harm with a wellness routine.
+  if (isCrisisText(userInput)) {
+    return {
+      sender: 'companion',
+      urgent: true,
+      text: isFa
+        ? 'خوشحالم که این را گفتید. آنچه حس می‌کنید مهم است و همین الان شایسته حمایت یک انسان واقعی هستید. اگر ممکن است طبق این افکار عمل کنید یا در خطرید، لطفاً همین الان با شماره اورژانس محل زندگی‌تان تماس بگیرید. می‌توانید با یک خط بحران در کشورتان (findahelpline.com) یا فردی که به او اعتماد دارید هم صحبت کنید و کنارش بمانید. من یک برنامه هستم، نه متخصص و نه خدمات اورژانس.'
+        : 'I am really glad you told me. What you feel matters, and you deserve support from a real person right now. If you might act on these thoughts or you are in danger, please call your local emergency number now. You can also reach a crisis line in your country (findahelpline.com) or someone you trust, and stay with them. I am an app, not a clinician or an emergency service.',
+    };
+  }
 
   const isSleep =
     lower.includes('sleep') ||
@@ -506,6 +550,25 @@ export function nextFriendStatus(current: FriendStatus): FriendStatus {
   if (current === 'none') return 'pending';
   if (current === 'pending') return 'connected';
   return 'none';
+}
+
+/**
+ * Explicit friend-request state machine. Actions that do not apply to the
+ * current state leave it unchanged, so a stray click can never disconnect anyone.
+ */
+export function applyFriendAction(current: FriendStatus, action: FriendAction): FriendStatus {
+  switch (action) {
+    case 'send':
+      return current === 'none' ? 'pending' : current;
+    case 'cancel':
+      return current === 'pending' ? 'none' : current;
+    case 'accept':
+      return current === 'incoming' ? 'connected' : current;
+    case 'decline':
+      return current === 'incoming' ? 'none' : current;
+    case 'remove':
+      return current === 'connected' ? 'none' : current;
+  }
 }
 
 export function createAudioRoom(

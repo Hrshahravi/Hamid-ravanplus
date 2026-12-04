@@ -15,6 +15,7 @@ import {
   CloudRain,
   Disc3,
   Feather,
+  LifeBuoy,
   MessageCircleHeart,
   Moon,
   Orbit,
@@ -26,11 +27,14 @@ import {
   Trash2,
   Trees,
   Volume2,
+  VolumeX,
   Waves,
   Wind,
 } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { MOOD_PRESETS, SOUNDSCAPE_TRACKS } from '../data/platformsData';
+import { CheckInApi } from '../hooks/useCheckIn';
+import { EXTRA_STRINGS } from '../i18n/extra';
 import {
   localizeMood,
   localizeScheduleItem,
@@ -53,9 +57,14 @@ import {
 import { spatialAudioEngine } from '../utils/spatialAudioEngine';
 import { AudioVisualizer } from './AudioVisualizer';
 import { BreathingOrb } from './BreathingOrb';
+import { DailyCheckIn } from './DailyCheckIn';
 
 interface CalmHubProps {
   lang: LocaleCode;
+  checkIn: CheckInApi;
+  onOpenUrgent: () => void;
+  muted: boolean;
+  onToggleMute: () => void;
   selectedMood: MoodId;
   onSelectMood: (mood: MoodId) => void;
   activeSoundscapeId: SoundscapeId;
@@ -123,6 +132,10 @@ const QUICK_SCHEDULE_ICONS = [Wind, Moon, Sun];
 
 export function CalmHub({
   lang,
+  checkIn,
+  onOpenUrgent,
+  muted,
+  onToggleMute,
   selectedMood,
   onSelectMood,
   activeSoundscapeId,
@@ -151,7 +164,9 @@ export function CalmHub({
 }: CalmHubProps) {
   const dict = UI_STRINGS[lang];
   const t = dict.calmHub;
+  const x = EXTRA_STRINGS[lang].hub;
 
+  const [audioError, setAudioError] = useState('');
   const [draft, setDraft] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [reschedulingId, setReschedulingId] = useState<string | null>(null);
@@ -198,14 +213,27 @@ export function CalmHub({
 
   useEffect(() => {
     if (isPlaying) {
-      spatialAudioEngine.start({
-        baseFrequencyHz: activeTrack.baseFrequencyHz,
-        harmonicHz: activeTrack.harmonicHz,
-        noiseType: activeTrack.noiseType,
-        volume,
-        direction: spatialDirection,
-        azimuthDeg,
-      });
+      let started = false;
+      try {
+        started = spatialAudioEngine.start({
+          baseFrequencyHz: activeTrack.baseFrequencyHz,
+          harmonicHz: activeTrack.harmonicHz,
+          noiseType: activeTrack.noiseType,
+          volume,
+          direction: spatialDirection,
+          azimuthDeg,
+        });
+      } catch {
+        started = false;
+      }
+      if (started) {
+        setAudioError('');
+        // Apply mute / volume immediately, overriding the fade-in ramp.
+        spatialAudioEngine.updateSpatial(spatialDirection, azimuthDeg, volume, muted);
+      } else {
+        setAudioError(spatialAudioEngine.supported ? x.audioStartFailed : x.audioUnsupported);
+        onTogglePlay();
+      }
     } else {
       spatialAudioEngine.stop();
     }
@@ -217,9 +245,9 @@ export function CalmHub({
 
   useEffect(() => {
     if (isPlaying) {
-      spatialAudioEngine.updateSpatial(spatialDirection, azimuthDeg, volume);
+      spatialAudioEngine.updateSpatial(spatialDirection, azimuthDeg, volume, muted);
     }
-  }, [isPlaying, spatialDirection, azimuthDeg, volume]);
+  }, [isPlaying, spatialDirection, azimuthDeg, volume, muted]);
 
   const sendWithPulse = (text: string) => {
     setIsTyping(true);
@@ -310,6 +338,9 @@ export function CalmHub({
           {/* Live Conversation Stream */}
           <div
             ref={messagesStreamRef}
+            role="log"
+            aria-live="polite"
+            aria-label={t.companionHeading}
             className="max-h-[260px] min-h-[190px] space-y-3 overflow-y-auto pe-1"
             data-testid="companion-messages"
           >
@@ -329,10 +360,23 @@ export function CalmHub({
                     className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                       msg.sender === 'user'
                         ? 'bg-sky-200 text-slate-950'
-                        : 'border border-white/10 bg-white/[0.045] text-slate-100'
+                        : msg.urgent
+                          ? 'border border-rose-300/50 bg-rose-400/15 text-rose-50'
+                          : 'border border-white/10 bg-white/[0.045] text-slate-100'
                     }`}
                   >
                     <p>{displayText}</p>
+                    {msg.urgent && (
+                      <button
+                        type="button"
+                        onClick={onOpenUrgent}
+                        data-testid="companion-urgent-help"
+                        className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-rose-100 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-white"
+                      >
+                        <LifeBuoy aria-hidden="true" className="h-3.5 w-3.5" />
+                        <span>{x.openUrgentHelp}</span>
+                      </button>
+                    )}
                     {msg.suggestedSchedule && (
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
                         <span className="text-xs text-sky-200">
@@ -635,6 +679,14 @@ export function CalmHub({
         </section>
       </div>
 
+      {/* DAILY CHECK-IN + REMINDER */}
+      <DailyCheckIn
+        lang={lang}
+        selectedMood={selectedMood}
+        onSelectMood={onSelectMood}
+        checkIn={checkIn}
+      />
+
       {/* SECOND ROW: 3D Spatial Soundscape + Living 4-2-6 Breathing Orb */}
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
         {/* 3D Spatial Soundscape Stage */}
@@ -667,7 +719,10 @@ export function CalmHub({
               </button>
               <button
                 type="button"
-                onClick={onTogglePlay}
+                onClick={() => {
+                  spatialAudioEngine.unlock();
+                  onTogglePlay();
+                }}
                 aria-label={
                   isPlaying
                     ? `${t.pauseAudio} ${activeTrackTitle}`
@@ -809,20 +864,44 @@ export function CalmHub({
               <AudioVisualizer playing={isPlaying} drifting={autoOrbit} />
 
               <label className="flex items-center gap-3 text-xs text-slate-300">
-                <Volume2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-sky-300" />
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  aria-pressed={muted}
+                  aria-label={muted ? x.unmuteAudio : x.muteAudio}
+                  data-testid="mute-button"
+                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                    muted
+                      ? 'border border-amber-300/50 bg-amber-300/15 text-amber-100'
+                      : 'liquid-pill text-sky-300 hover:bg-white/15'
+                  }`}
+                >
+                  {muted || volume === 0 ? (
+                    <VolumeX aria-hidden="true" className="h-4 w-4" />
+                  ) : (
+                    <Volume2 aria-hidden="true" className="h-4 w-4" />
+                  )}
+                </button>
                 <input
                   type="range"
                   aria-label={t.masterVolumeLabel}
+                  aria-valuetext={muted ? x.muteAudio : `${Math.round(volume * 100)}%`}
                   min={0}
                   max={100}
                   value={Math.round(volume * 100)}
-                  onChange={(e) => onChangeVolume(Number(e.target.value) / 100)}
-                  className="h-1.5 flex-1 cursor-pointer accent-sky-300"
+                  onChange={(e) => {
+                    onChangeVolume(Number(e.target.value) / 100);
+                    if (muted) onToggleMute();
+                  }}
+                  className={`h-1.5 flex-1 cursor-pointer accent-sky-300 ${muted ? 'opacity-50' : ''}`}
                 />
                 <span className="w-9 text-end font-mono tabular-nums">
-                  {Math.round(volume * 100)}%
+                  {muted ? '0%' : `${Math.round(volume * 100)}%`}
                 </span>
               </label>
+              <p role="status" className="min-h-[1rem] text-xs text-amber-300">
+                {audioError}
+              </p>
             </div>
           </div>
         </section>
@@ -838,6 +917,7 @@ export function CalmHub({
             moodLabel={moodPreset.label}
             active={breathingActive}
             breathingState={breathingState}
+            cycles={Math.floor(breathingElapsed / 12)}
             onToggle={onToggleBreathing}
           />
         </section>

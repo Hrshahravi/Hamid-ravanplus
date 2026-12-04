@@ -71,9 +71,9 @@ class SpatialAudioEngine {
     volume: number;
     direction: SpatialDirection;
     azimuthDeg: number;
-  }): void {
+  }): boolean {
     this.stop();
-    if (!this.ensureContext() || !this.ctx) return;
+    if (!this.ensureContext() || !this.ctx) return false;
 
     const coords = computeSpatialCoordinates(params.direction, params.azimuthDeg);
     const ctx = this.ctx;
@@ -130,15 +130,43 @@ class SpatialAudioEngine {
     }
 
     this.isPlaying = true;
+    return true;
   }
 
-  public updateSpatial(direction: SpatialDirection, azimuthDeg: number, volume: number): void {
+  public updateSpatial(
+    direction: SpatialDirection,
+    azimuthDeg: number,
+    volume: number,
+    muted = false,
+  ): void {
     if (!this.isPlaying || !this.ctx) return;
     const coords = computeSpatialCoordinates(direction, azimuthDeg);
     const now = this.ctx.currentTime;
     this.panner?.pan.setTargetAtTime(coords.pan, now, 0.08);
     this.filter?.frequency.setTargetAtTime(coords.cutoffHz, now, 0.1);
-    this.masterGain?.gain.setTargetAtTime(Math.max(0.005, volume * 0.22), now, 0.08);
+    const target = muted || volume <= 0 ? 0 : Math.max(0.005, volume * 0.22);
+    const gain = this.masterGain?.gain;
+    if (gain) {
+      // Drop the start-up ramp so volume / mute changes always win.
+      const current = gain.value;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(current, now);
+      gain.setTargetAtTime(target, now, 0.08);
+    }
+  }
+
+  /** True when this browser can play Web Audio at all. */
+  public get supported(): boolean {
+    if (typeof window === 'undefined') return false;
+    return Boolean(
+      window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext,
+    );
+  }
+
+  /** Call from a click handler so iOS / Safari allow the context to start. */
+  public unlock(): void {
+    this.ensureContext();
   }
 
   public stop(): void {

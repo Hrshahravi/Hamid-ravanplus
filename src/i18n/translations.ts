@@ -16,6 +16,8 @@ import {
   SupportPeer,
 } from '../types/mindsync';
 
+import { EXTRA_STRINGS } from './extra';
+
 export interface UiDictionary {
   brandName: string;
   nav: {
@@ -1383,5 +1385,6 @@ export function localizeFriendStatus(status: FriendStatus, lang: LocaleCode): st
   const s = UI_STRINGS[lang].social;
   if (status === 'connected') return s.friendConnected;
   if (status === 'pending') return s.friendPending;
+  if (status === 'incoming') return EXTRA_STRINGS[lang].social.friendIncoming;
   return s.friendAdd;
 }

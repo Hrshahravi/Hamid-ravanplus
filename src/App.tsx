@@ -1,8 +1,9 @@
 import { Layers } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { CalmHub } from './components/CalmHub';
 import { CommunityCircles } from './components/CommunityCircles';
+import { ReminderBanner } from './components/DailyCheckIn';
 import { PathwaysExplorer } from './components/PathwaysExplorer';
 import { StoryboardDrawer } from './components/StoryboardDrawer';
 import { TopNav } from './components/TopNav';
@@ -12,11 +13,13 @@ import {
   INITIAL_PEERS,
   INITIAL_SOCIAL_FEED,
 } from './data/platformsData';
+import { useCheckIn } from './hooks/useCheckIn';
 import { localizePathway, UI_STRINGS } from './i18n/translations';
 import {
   AudioRoom,
   ChatMessage,
   ClinicalPathway,
+  FriendAction,
   GratitudePost,
   LocaleCode,
   MoodId,
@@ -33,11 +36,11 @@ import {
 import {
   addGratitudeNote,
   addSocialComment,
+  applyFriendAction,
   applyScheduleAction,
   createAudioRoom,
   createSocialPost,
   generateCompanionReply,
-  nextFriendStatus,
 } from './utils/companionEngine';
 
 const INITIAL_MESSAGES: ChatMessage[] = [
@@ -90,7 +93,29 @@ export default function App() {
   const [azimuthDeg, setAzimuthDeg] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [volume, setVolume] = useState<number>(0.65);
+  const [muted, setMuted] = useState<boolean>(false);
   const [autoOrbit, setAutoOrbit] = useState<boolean>(false);
+
+  const checkIn = useCheckIn(lang);
+
+  const focusSection = useCallback((id: string) => {
+    window.setTimeout(() => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.focus({ preventScroll: true });
+    }, 60);
+  }, []);
+
+  const openUrgentHelp = useCallback(() => {
+    setActiveScreen('pathways');
+    focusSection('urgent-help');
+  }, [focusSection]);
+
+  const openCheckIn = useCallback(() => {
+    setActiveScreen('today');
+    focusSection('daily-check-in');
+  }, [focusSection]);
 
   // Pathways state
   const [selectedPathwayId, setSelectedPathwayId] = useState<string>('anxiety-panic');
@@ -281,12 +306,24 @@ export default function App() {
         activeScreen={activeScreen}
         onSelectScreen={setActiveScreen}
         onOpenStoryboard={() => setStoryboardOpen(true)}
+        onOpenUrgent={openUrgentHelp}
       />
 
-      <main className="relative z-10 mx-auto max-w-[1360px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <ReminderBanner
+        lang={lang}
+        visible={checkIn.bannerVisible}
+        onOpen={openCheckIn}
+        onDismiss={checkIn.dismissBanner}
+      />
+
+      <main id="main" className="relative z-10 mx-auto max-w-[1360px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {activeScreen === 'today' && (
           <CalmHub
             lang={lang}
+            checkIn={checkIn}
+            onOpenUrgent={openUrgentHelp}
+            muted={muted}
+            onToggleMute={() => setMuted((prev) => !prev)}
             selectedMood={selectedMood}
             onSelectMood={setSelectedMood}
             activeSoundscapeId={activeSoundscapeId}
@@ -352,11 +389,11 @@ export default function App() {
             }
             onCreateAudioRoom={handleCreateAudioRoom}
             peers={peers}
-            onCycleFriendStatus={(peerId) =>
+            onFriendAction={(peerId, action: FriendAction) =>
               setPeers((prev) =>
                 prev.map((peer) =>
                   peer.id === peerId
-                    ? { ...peer, friendStatus: nextFriendStatus(peer.friendStatus) }
+                    ? { ...peer, friendStatus: applyFriendAction(peer.friendStatus, action) }
                     : peer,
                 ),
               )

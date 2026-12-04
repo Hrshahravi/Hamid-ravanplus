@@ -143,7 +143,7 @@ export const CLINICAL_PATHWAYS: ClinicalPathway[] = [
       'Track circadian sleep and light exposure alongside mood shifts.',
       'Use low-friction micro-commitments instead of all-or-nothing goals.',
     ],
-    clinicianNote: 'If low mood persists beyond two weeks or disrupts daily safety, MindSync connects you to licensed psychiatric care.',
+    clinicianNote: 'If low mood persists beyond two weeks or disrupts daily safety, contact a licensed psychiatric professional or your doctor.',
     companionStarterPrompt: 'I have been feeling emotionally flat and unmotivated lately. Help me pick one gentle step.',
     tags: ['depression', 'bipolar', 'low mood', 'energy', 'psychiatry'],
   },
@@ -435,7 +435,7 @@ export const INITIAL_PEERS: SupportPeer[] = [
     focusArea: 'Workplace psychological safety',
     languages: 'EN · TA',
     bio: 'Advocating for trauma-informed rest policies across global teams.',
-    friendStatus: 'none',
+    friendStatus: 'incoming',
   },
 ];
 

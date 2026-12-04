@@ -28,10 +28,13 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  UserMinus,
   Wind,
+  X,
 } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { SHARED_PODCASTS } from '../data/platformsData';
+import { EXTRA_STRINGS } from '../i18n/extra';
 import {
   localizeFriendStatus,
   localizeGratitudePost,
@@ -46,6 +49,7 @@ import {
 } from '../i18n/translations';
 import {
   AudioRoom,
+  FriendAction,
   GratitudePost,
   LocaleCode,
   PeerRole,
@@ -53,7 +57,11 @@ import {
   SocialPostCategory,
   SupportPeer,
 } from '../types/mindsync';
-import { filterGratitudePosts, filterSocialPosts } from '../utils/companionEngine';
+import {
+  applyFriendAction,
+  filterGratitudePosts,
+  filterSocialPosts,
+} from '../utils/companionEngine';
 
 type SocialSubTab = 'feed' | 'rooms' | 'podcasts' | 'gratitude';
 
@@ -68,7 +76,7 @@ interface CommunityCirclesProps {
     category: AudioRoom['category'],
   ) => string | undefined;
   peers: SupportPeer[];
-  onCycleFriendStatus: (peerId: string) => void;
+  onFriendAction: (peerId: string, action: FriendAction) => void;
   socialPosts: SocialPost[];
   onCreateSocialPost: (
     content: string,
@@ -149,7 +157,7 @@ export function CommunityCircles({
   onToggleJoinRoom,
   onCreateAudioRoom,
   peers,
-  onCycleFriendStatus,
+  onFriendAction: applyFriendToPeer,
   socialPosts,
   onCreateSocialPost,
   onToggleLikePost,
@@ -161,8 +169,10 @@ export function CommunityCircles({
 }: CommunityCirclesProps) {
   const dict = UI_STRINGS[lang];
   const t = dict.social;
+  const ex = EXTRA_STRINGS[lang].social;
 
   const [activeSubTab, setActiveSubTab] = useState<SocialSubTab>('feed');
+  const [friendNotice, setFriendNotice] = useState('');
 
   // Tab 1: Feed & Peers
   const [postCategoryFilter, setPostCategoryFilter] = useState<'All' | SocialPostCategory>('All');
@@ -189,6 +199,8 @@ export function CommunityCircles({
   const [activePodcastId, setActivePodcastId] = useState<string | null>(null);
   const [podcastPlaying, setPodcastPlaying] = useState(false);
   const [podcastProgress, setPodcastProgress] = useState<Record<string, number>>({});
+  const podcastProgressRef = useRef(podcastProgress);
+  podcastProgressRef.current = podcastProgress;
 
   // Tab 4: Gratitude Wall
   const [gratitudeDraft, setGratitudeDraft] = useState('');
@@ -203,12 +215,47 @@ export function CommunityCircles({
       if (!target) return;
       setPodcastProgress((prev) => {
         const current = prev[activePodcastId] ?? 0;
-        const next = current + 1 >= target.durationSec ? 0 : current + 1;
+        const next = Math.min(current + 1, target.durationSec);
         return { ...prev, [activePodcastId]: next };
       });
+      // Episode finished: stop and rewind so Listen replays it.
+      if ((podcastProgressRef.current[activePodcastId] ?? 0) + 1 >= target.durationSec) {
+        setPodcastPlaying(false);
+        setPodcastProgress((prev) => ({ ...prev, [activePodcastId]: 0 }));
+      }
     }, 1000);
     return () => window.clearInterval(timer);
   }, [podcastPlaying, activePodcastId]);
+
+  const narrationSupported =
+    typeof window !== 'undefined' &&
+    'speechSynthesis' in window &&
+    typeof SpeechSynthesisUtterance !== 'undefined';
+  const langRef = useRef(lang);
+  langRef.current = lang;
+
+  // Leaving the podcasts tab stops playback.
+  useEffect(() => {
+    if (activeSubTab !== 'podcasts') setPodcastPlaying(false);
+  }, [activeSubTab]);
+
+  // Spoken narration of the episode summary using the device voice (no network).
+  useEffect(() => {
+    if (!narrationSupported) return;
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    if (!podcastPlaying || !activePodcastId) return;
+    const pod = SHARED_PODCASTS.find((p) => p.id === activePodcastId);
+    if (!pod) return;
+    const fa = PODCAST_FA[pod.id];
+    const isFa = langRef.current === 'fa';
+    const text = `${isFa && fa ? fa.title : pod.title}. ${isFa && fa ? fa.summary : pod.summary}`;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = isFa ? 'fa-IR' : 'en-US';
+    utterance.rate = 0.92;
+    synth.speak(utterance);
+    return () => synth.cancel();
+  }, [podcastPlaying, activePodcastId, narrationSupported]);
 
   const subTabs: { id: SocialSubTab; label: string; Icon: typeof Newspaper }[] = [
     { id: 'feed', label: t.tabs.feed, Icon: Newspaper },
@@ -218,14 +265,27 @@ export function CommunityCircles({
   ];
 
   const connectedCount = peers.filter((p) => p.friendStatus === 'connected').length;
-  const pendingCount = peers.filter((p) => p.friendStatus === 'pending').length;
+  const pendingCount = peers.filter(
+    (p) => p.friendStatus === 'pending' || p.friendStatus === 'incoming',
+  ).length;
   const filteredPeers = peers
     .filter((p) => {
       if (peerFilter === 'connected') return p.friendStatus === 'connected';
-      if (peerFilter === 'pending') return p.friendStatus === 'pending';
+      if (peerFilter === 'pending') {
+        return p.friendStatus === 'pending' || p.friendStatus === 'incoming';
+      }
       return true;
     })
     .map((p) => localizePeer(p, lang));
+
+  const onFriendAction = (peerId: string, action: FriendAction) => {
+    const peer = peers.find((p) => p.id === peerId);
+    if (!peer) return;
+    const nextStatus = applyFriendAction(peer.friendStatus, action);
+    if (nextStatus === peer.friendStatus) return;
+    applyFriendToPeer(peerId, action);
+    setFriendNotice(ex.notice[action](localizePeer(peer, lang).name));
+  };
 
   const filteredPosts = filterSocialPosts(socialPosts, postCategoryFilter).map((p) =>
     localizeSocialPost(p, lang),
@@ -301,6 +361,7 @@ export function CommunityCircles({
         <div>
           <p className="text-xs font-medium text-sky-200/85">{t.eyebrow}</p>
           <h1 className="font-display text-2xl font-semibold text-slate-50">{t.heading}</h1>
+          <p className="mt-1 max-w-2xl text-[11px] text-slate-400">{ex.privacyNote}</p>
         </div>
 
         {activeRoom && (
@@ -464,6 +525,11 @@ export function CommunityCircles({
               </div>
 
               <div className="space-y-3" data-testid="social-feed-list">
+                {filteredPosts.length === 0 && (
+                  <p className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-xs text-slate-400">
+                    {ex.empty}
+                  </p>
+                )}
                 {filteredPosts.map((post) => {
                   const commentsOpen = openCommentsPostId === post.id;
                   return (
@@ -689,6 +755,14 @@ export function CommunityCircles({
               </div>
 
               <div className="space-y-3" data-testid="peers-directory-list">
+                <p role="status" className="min-h-[1rem] text-xs text-emerald-300">
+                  {friendNotice}
+                </p>
+                {filteredPeers.length === 0 && (
+                  <p className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-xs text-slate-400">
+                    {ex.empty}
+                  </p>
+                )}
                 {filteredPeers.map((peer) => {
                   const status = peer.friendStatus;
                   return (
@@ -705,26 +779,70 @@ export function CommunityCircles({
                             {dict.roles[peer.role]} · {peer.city} · {peer.languages}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => onCycleFriendStatus(peer.id)}
-                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
-                            status === 'connected'
-                              ? 'border border-emerald-300/40 bg-emerald-300/15 text-emerald-100'
-                              : status === 'pending'
-                                ? 'border border-amber-300/40 bg-amber-300/15 text-amber-100'
-                                : 'bg-sky-200 text-slate-950 hover:bg-sky-100'
-                          }`}
-                        >
-                          {status === 'connected' ? (
-                            <UserCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                          ) : status === 'pending' ? (
-                            <Clock aria-hidden="true" className="h-3.5 w-3.5" />
-                          ) : (
-                            <UserPlus aria-hidden="true" className="h-3.5 w-3.5" />
+                        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                          {status === 'none' && (
+                            <button
+                              type="button"
+                              onClick={() => onFriendAction(peer.id, 'send')}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-200 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-100 whitespace-nowrap"
+                            >
+                              <UserPlus aria-hidden="true" className="h-3.5 w-3.5" />
+                              <span>{localizeFriendStatus('none', lang)}</span>
+                            </button>
                           )}
-                          <span>{localizeFriendStatus(status, lang)}</span>
-                        </button>
+                          {status === 'pending' && (
+                            <>
+                              <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-300/15 px-3 py-1.5 text-xs font-semibold text-amber-100 whitespace-nowrap">
+                                <Clock aria-hidden="true" className="h-3.5 w-3.5" />
+                                {ex.friendRequestSent}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => onFriendAction(peer.id, 'cancel')}
+                                className="liquid-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/15 whitespace-nowrap"
+                              >
+                                <X aria-hidden="true" className="h-3 w-3" />
+                                {ex.friendCancel}
+                              </button>
+                            </>
+                          )}
+                          {status === 'incoming' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onFriendAction(peer.id, 'accept')}
+                                className="inline-flex items-center gap-1 rounded-xl bg-emerald-200 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-100 whitespace-nowrap"
+                              >
+                                <UserCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                                {ex.friendAccept}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onFriendAction(peer.id, 'decline')}
+                                className="liquid-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/15 whitespace-nowrap"
+                              >
+                                <X aria-hidden="true" className="h-3 w-3" />
+                                {ex.friendDecline}
+                              </button>
+                            </>
+                          )}
+                          {status === 'connected' && (
+                            <>
+                              <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300/40 bg-emerald-300/15 px-3 py-1.5 text-xs font-semibold text-emerald-100 whitespace-nowrap">
+                                <UserCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                                {localizeFriendStatus('connected', lang)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => onFriendAction(peer.id, 'remove')}
+                                className="liquid-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/15 whitespace-nowrap"
+                              >
+                                <UserMinus aria-hidden="true" className="h-3 w-3" />
+                                {ex.friendRemove}
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </div>
                       <p className="text-xs text-slate-300">
                         {peer.focusArea} — {peer.bio}
@@ -750,6 +868,7 @@ export function CommunityCircles({
                 {t.roomsHeading}
               </h2>
               <p className="text-xs text-slate-400">{t.roomsSubheading}</p>
+              <p className="mt-1 text-[11px] text-slate-500">{ex.roomsNote}</p>
             </div>
             <button
               type="button"
@@ -927,6 +1046,9 @@ export function CommunityCircles({
             </div>
             <Headphones aria-hidden="true" className="h-5 w-5 text-sky-300" />
           </div>
+          <p className="text-[11px] text-slate-400">
+            {narrationSupported ? ex.narrationOn : ex.narrationOff}
+          </p>
 
           <div className="flex flex-wrap gap-2">
             {PODCAST_TOPICS.map(({ id, labelEn, labelFa, Icon }) => {
@@ -955,7 +1077,6 @@ export function CommunityCircles({
               const isActive = activePodcastId === pod.id;
               const isPodPlaying = isActive && podcastPlaying;
               const elapsed = podcastProgress[pod.id] ?? 0;
-              const pct = Math.min(100, Math.round((elapsed / pod.durationSec) * 100));
               const podFa = PODCAST_FA[pod.id];
               const podTitle = lang === 'fa' && podFa ? podFa.title : pod.title;
               const podSpeaker = lang === 'fa' && podFa ? podFa.speaker : pod.speaker;
@@ -979,12 +1100,21 @@ export function CommunityCircles({
 
                   <div className="space-y-2.5 border-t border-white/10 pt-3">
                     <div dir="ltr" className="flex items-center gap-3">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-                        <div
-                          className="h-full bg-sky-300 transition-all duration-300"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={pod.durationSec}
+                        value={elapsed}
+                        aria-label={`${podTitle} — ${formatClock(elapsed)}`}
+                        aria-valuetext={`${formatClock(elapsed)} / ${pod.durationLabel}`}
+                        onChange={(e) =>
+                          setPodcastProgress((prev) => ({
+                            ...prev,
+                            [pod.id]: Number(e.target.value),
+                          }))
+                        }
+                        className="h-1.5 flex-1 cursor-pointer accent-sky-300"
+                      />
                       <span className="font-mono text-[11px] text-slate-400 tabular-nums">
                         {formatClock(elapsed)} / {pod.durationLabel}
                       </span>
@@ -1138,6 +1268,11 @@ export function CommunityCircles({
           </div>
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="gratitude-wall-feed">
+            {filterGratitudePosts(gratitudePosts, wallFilter).length === 0 && (
+              <p className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-xs text-slate-400">
+                {ex.empty}
+              </p>
+            )}
             {filterGratitudePosts(gratitudePosts, wallFilter)
               .map((p) => localizeGratitudePost(p, lang))
               .map((post) => (
@@ -1159,7 +1294,7 @@ export function CommunityCircles({
                     <button
                       type="button"
                       aria-pressed={Boolean(post.heartedByMe)}
-                      aria-label={post.region}
+                      aria-label={`${dict.gratitudeThemes[post.theme]} — ${post.hearts}`}
                       onClick={() => onHeartGratitude(post.id)}
                       className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-mono tabular-nums transition-all ${
                         post.heartedByMe
