@@ -1,47 +1,28 @@
 import { expect, test } from '@playwright/test';
 
-const VIEWPORTS = [
-  { width: 320, height: 568 },
-  { width: 360, height: 640 },
-  { width: 390, height: 844 },
-  { width: 430, height: 932 },
-  { width: 768, height: 1024 },
-  { width: 1024, height: 768 },
-  { width: 1280, height: 800 },
-  { width: 1440, height: 900 },
-];
+const VIEWPORTS = [320, 360, 390, 430, 768, 1024, 1280, 1440];
 
-test('no horizontal overflow at any supported viewport', async ({ page }) => {
-  const offenders: string[] = [];
-  for (const viewport of VIEWPORTS) {
-    await page.setViewportSize(viewport);
+for (const width of VIEWPORTS) {
+  test(`no horizontal overflow at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     const measured = await page.evaluate(() => {
-      const width = document.documentElement.clientWidth;
+      const screenWidth = document.documentElement.clientWidth;
       const wider = Array.from(document.querySelectorAll('body *'))
         .filter((node) => {
           const rect = (node as HTMLElement).getBoundingClientRect();
-          return rect.width > 0 && rect.right > width + 1;
+          return rect.width > 0 && rect.right > screenWidth + 1;
         })
-        .slice(0, 5)
+        .slice(0, 4)
         .map(
           (node) =>
-            `${node.tagName.toLowerCase()}.${String((node as HTMLElement).className).slice(0, 40)}`,
+            `${node.tagName.toLowerCase()}.${String((node as HTMLElement).className).slice(0, 48)}`,
         );
-      return { amount: document.documentElement.scrollWidth - width, wider };
+      return { amount: document.documentElement.scrollWidth - screenWidth, wider };
     });
-    if (measured.amount > 1) {
-      offenders.push(
-        `${viewport.width}x${viewport.height}: ${measured.amount}px wider — ${measured.wider.join(' | ')}`,
-      );
-    }
-  }
-  test.info().annotations.push({
-    type: 'viewports',
-    description: VIEWPORTS.map((v) => `${v.width}x${v.height}`).join(', '),
+    expect(measured.amount, measured.wider.join(' | ')).toBeLessThanOrEqual(1);
   });
-  expect(offenders).toEqual([]);
-});
+}
 
 test('no visible interface text is smaller than 12px', async ({ page }) => {
   await page.goto('/');
@@ -135,4 +116,78 @@ test('keyboard focus is visible', async ({ page }) => {
   expect(focused).not.toBeNull();
   const visible = (focused?.outlineWidth ?? 0) > 0 || (focused?.boxShadow ?? 'none') !== 'none';
   expect(visible).toBe(true);
+});
+
+test('every text colour meets the WCAG 2.2 AA contrast ratio', async ({ page }) => {
+  await page.goto('/');
+  const offenders = await page.evaluate(() => {
+    type Triple = [number, number, number];
+    const parse = (value: string): [number, number, number, number] => {
+      const match = /rgba?\(([^)]+)\)/.exec(value);
+      if (!match) return [0, 0, 0, 0];
+      const parts = match[1].split(',').map((part) => parseFloat(part.trim()));
+      return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
+    };
+    const composite = (
+      top: [number, number, number, number],
+      bottom: Triple,
+    ): Triple => {
+      const alpha = top[3];
+      return [
+        top[0] * alpha + bottom[0] * (1 - alpha),
+        top[1] * alpha + bottom[1] * (1 - alpha),
+        top[2] * alpha + bottom[2] * (1 - alpha),
+      ];
+    };
+    const luminance = (rgb: Triple): number => {
+      const channel = (value: number): number => {
+        const c = value / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
+    };
+    const ratio = (a: Triple, b: Triple): number => {
+      const first = luminance(a);
+      const second = luminance(b);
+      return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+    };
+    const backgroundOf = (element: HTMLElement): Triple => {
+      const layers: [number, number, number, number][] = [];
+      let node: HTMLElement | null = element;
+      while (node) {
+        const colour = parse(getComputedStyle(node).backgroundColor);
+        if (colour[3] > 0) layers.push(colour);
+        node = node.parentElement;
+      }
+      let result: Triple = [7, 11, 20];
+      for (let i = layers.length - 1; i >= 0; i -= 1) result = composite(layers[i], result);
+      return result;
+    };
+
+    const out: string[] = [];
+    for (const node of Array.from(document.querySelectorAll('body *'))) {
+      const el = node as HTMLElement;
+      if (el.children.length > 0) continue;
+      if (!el.textContent?.trim()) continue;
+      if (el.closest('[aria-hidden="true"]')) continue;
+      if (el.closest(':disabled')) continue;
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      if (Number(style.opacity) === 0) continue;
+      const colour = parse(style.color);
+      const background = backgroundOf(el);
+      const size = parseFloat(style.fontSize);
+      const weight = Number(style.fontWeight) || 400;
+      const large = size >= 24 || (size >= 18.66 && weight >= 700);
+      const required = large ? 3 : 4.5;
+      const measured = ratio([colour[0], colour[1], colour[2]], background);
+      if (measured < required - 0.05) {
+        out.push(
+          `${measured.toFixed(2)}:1 (needs ${required}) — "${el.textContent.trim().slice(0, 22)}" ${style.color} on rgb(${background.map((v) => Math.round(v)).join(',')})`,
+        );
+      }
+    }
+    return out.slice(0, 20);
+  });
+  expect(offenders).toEqual([]);
 });
