@@ -60,7 +60,7 @@ export function TopNav({
                   type="button"
                   onClick={() => onSelectScreen(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-all whitespace-nowrap shrink-0 ${
+                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-all whitespace-nowrap shrink-0 ${
                     active
                       ? 'liquid-pill text-slate-50'
                       : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
@@ -80,7 +80,7 @@ export function TopNav({
               onClick={onOpenUrgent}
               aria-label={ex.nav.urgentHelp}
               data-testid="urgent-help-button"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300/40 bg-rose-300/15 px-3 py-2 text-xs font-semibold text-rose-100 transition-all hover:bg-rose-300/25 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-300/40 bg-rose-300/15 px-3 py-2 text-xs font-semibold text-rose-100 transition-all hover:bg-rose-300/25 whitespace-nowrap shrink-0"
             >
               <LifeBuoy aria-hidden="true" className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{ex.nav.urgentHelp}</span>
@@ -91,7 +91,7 @@ export function TopNav({
               onClick={onToggleLang}
               aria-label={t.nav.languageButtonLabel}
               data-testid="language-toggle-button"
-              className="liquid-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-sky-200 transition-all hover:bg-white/15 whitespace-nowrap shrink-0"
+              className="liquid-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-sky-200 transition-all hover:bg-white/15 whitespace-nowrap shrink-0"
             >
               <Languages aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
               <span>{t.nav.languageShort}</span>
@@ -100,7 +100,7 @@ export function TopNav({
             <button
               type="button"
               onClick={onOpenStoryboard}
-              className="liquid-pill inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-100 transition-all hover:bg-white/15 whitespace-nowrap shrink-0"
+              className="liquid-pill inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-100 transition-all hover:bg-white/15 whitespace-nowrap shrink-0"
             >
               <Layers aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
               <span>{t.nav.storyboard}</span>
@@ -122,7 +122,7 @@ export function TopNav({
               type="button"
               onClick={() => onSelectScreen(id)}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-[52px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors ${
+              className={`flex min-h-[52px] flex-col items-center justify-center gap-1 px-1 text-xs font-medium transition-colors ${
                 active ? 'text-sky-300' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -134,7 +134,7 @@ export function TopNav({
         <button
           type="button"
           onClick={onOpenStoryboard}
-          className="flex min-h-[52px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium text-slate-300 hover:text-sky-200"
+          className="flex min-h-[52px] flex-col items-center justify-center gap-1 px-1 text-xs font-medium text-slate-300 hover:text-sky-200"
         >
           <Layers aria-hidden="true" className="h-4 w-4" />
           <span className="truncate max-w-full">{t.nav.journeyMobile}</span>

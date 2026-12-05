@@ -3,29 +3,34 @@ import assert from 'node:assert/strict';
 import { spatialPositionFor } from './spatialAudio';
 
 test('spatialPositionFor places "front" ahead of the listener on -Z', () => {
-  const front = spatialPositionFor('front', 0);
+  const front = spatialPositionFor('front');
   assert.ok(front.z < 0);
   assert.equal(front.x, 0);
   assert.equal(front.y, 0);
 });
 
 test('left and right sit on opposite sides of +X', () => {
-  const left = spatialPositionFor('left', 0);
-  const right = spatialPositionFor('right', 0);
+  const left = spatialPositionFor('left');
+  const right = spatialPositionFor('right');
   assert.ok(left.x < 0);
   assert.ok(right.x > 0);
   assert.ok(Math.abs(left.x + right.x) < 0.001);
 });
 
 test('back sits behind the listener on +Z', () => {
-  const back = spatialPositionFor('back', 0);
+  const back = spatialPositionFor('back');
   assert.ok(back.z > 0);
   assert.equal(back.x, 0);
 });
 
 test('above and below move on the vertical axis', () => {
-  assert.ok(spatialPositionFor('above', 0).y > 0);
-  assert.ok(spatialPositionFor('below', 0).y < 0);
+  assert.ok(spatialPositionFor('above').y > 0);
+  assert.ok(spatialPositionFor('below').y < 0);
+});
+
+test('an explicit azimuth overrides the direction preset', () => {
+  const atNinety = spatialPositionFor('front', 90);
+  assert.ok(atNinety.x > 0);
 });
 
 test('azimuth wraps beyond one full turn', () => {
