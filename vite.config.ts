@@ -3,10 +3,11 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(({command}) => {
+export default defineConfig(() => {
   return {
-    // GitHub Pages serves this repo at /Hamid-ravanplus/. Dev server stays at "/".
-    base: command === 'build' ? '/Hamid-ravanplus/' : '/',
+    // Relative base: the same build works at /Hamid-ravanplus/ on GitHub Pages
+    // and at the preview's root, so no asset 404s when the app is run.
+    base: './',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
