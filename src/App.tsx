@@ -1,4 +1,4 @@
-import { Layers } from 'lucide-react';
+import { FileText, Layers } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { CalmHub } from './components/CalmHub';
@@ -14,6 +14,7 @@ import {
   INITIAL_SOCIAL_FEED,
 } from './data/platformsData';
 import { useCheckIn } from './hooks/useCheckIn';
+import { EXTRA_STRINGS } from './i18n/extra';
 import { localizePathway, UI_STRINGS } from './i18n/translations';
 import {
   AudioRoom,
@@ -42,6 +43,7 @@ import {
   createSocialPost,
   generateCompanionReply,
 } from './utils/companionEngine';
+import { REVIEW_REPORT_URL } from './utils/reviewReport';
 
 const INITIAL_MESSAGES: ChatMessage[] = [
   {
@@ -295,6 +297,7 @@ export default function App() {
   };
 
   const footerStrings = UI_STRINGS[lang].footer;
+  const ex = EXTRA_STRINGS[lang];
 
   return (
     <div className="spatial-canvas relative min-h-screen text-slate-100 pb-20 md:pb-12">
@@ -413,14 +416,27 @@ export default function App() {
       <footer className="relative z-10 mx-auto max-w-[1360px] border-t border-white/10 px-4 py-5 text-xs text-slate-400 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p>{footerStrings.tagline}</p>
-          <button
-            type="button"
-            onClick={() => setStoryboardOpen(true)}
-            className="liquid-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/15"
-          >
-            <Layers aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
-            <span>{footerStrings.openStoryboard}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={REVIEW_REPORT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={ex.report.footerHint}
+              data-testid="review-report-link"
+              className="liquid-pill inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/15"
+            >
+              <FileText aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+              <span>{ex.report.footerLabel}</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => setStoryboardOpen(true)}
+              className="liquid-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/15"
+            >
+              <Layers aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+              <span>{footerStrings.openStoryboard}</span>
+            </button>
+          </div>
         </div>
       </footer>
 

@@ -7,6 +7,15 @@ import { FriendAction, LocaleCode, PathwayCategoryGroup } from '../types/mindsyn
  */
 export interface ExtraStrings {
   nav: { urgentHelp: string };
+  report: {
+    heading: string;
+    body: string;
+    footerLabel: string;
+    footerHint: string;
+    open: string;
+    download: string;
+    note: string;
+  };
   hub: {
     muteAudio: string;
     unmuteAudio: string;
@@ -92,6 +101,15 @@ export interface ExtraStrings {
 export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
   en: {
     nav: { urgentHelp: 'Urgent help' },
+    report: {
+      heading: 'Phase 13 review',
+      body: 'An independent audit of this prototype: 14 scored dimensions, the ten biggest weaknesses, the roadmap and the vision, written in plain text.',
+      footerLabel: 'Phase 13 review',
+      footerHint: 'Independent audit · .txt · Persian',
+      open: 'Open report',
+      download: 'Download .txt',
+      note: 'A static text file. It holds no personal data and nothing is tracked.',
+    },
     hub: {
       muteAudio: 'Mute',
       unmuteAudio: 'Unmute',
@@ -208,6 +226,15 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
   },
   fa: {
     nav: { urgentHelp: 'کمک فوری' },
+    report: {
+      heading: 'گزارش بازبینی فاز ۱۳',
+      body: 'ممیزی مستقل این نمونه: ۱۴ محور امتیازدهی‌شده، ده ضعف بزرگ، نقشه راه و چشم‌انداز، به متن ساده.',
+      footerLabel: 'گزارش فاز ۱۳',
+      footerHint: 'ممیزی مستقل · .txt · فارسی',
+      open: 'باز کردن گزارش',
+      download: 'دانلود .txt',
+      note: 'یک فایل متنی ثابت. هیچ داده شخصی ندارد و هیچ چیزی ردیابی نمی‌شود.',
+    },
     hub: {
       muteAudio: 'بی‌صدا',
       unmuteAudio: 'پخش صدا',
