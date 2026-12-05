@@ -33,6 +33,7 @@ jobs:
         run: |
           test -f dist/index.html
           grep -q '/Hamid-ravanplus/assets/' dist/index.html
+          test -f dist/reports/RavanPlus_Phase13_Independent_Review_FA.txt
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
