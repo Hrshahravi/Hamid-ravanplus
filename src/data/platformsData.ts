@@ -9,13 +9,27 @@ import {
   SupportPeer,
 } from '../types/mindsync';
 
-import heroSanctuaryImage from '../assets/images/hero_spatial_sanctuary_1796400518398.jpg';
-import forestRainImage from '../assets/images/soundscape_forest_rain_1796400516302.jpg';
-import deepOceanImage from '../assets/images/soundscape_deep_ocean_1796400516819.jpg';
-import nightBreezeImage from '../assets/images/soundscape_night_breeze_1796400517220.jpg';
-import solfeggioFocusImage from '../assets/images/soundscape_solfeggio_focus_1796400517523.jpg';
-
-export const HERO_SANCTUARY_IMAGE = heroSanctuaryImage;
+/**
+ * Assets use new URL(..., import.meta.url) so Vite still emits and hashes them in
+ * the build, while this data module stays importable by node/tsx in the unit
+ * tests, which cannot load .jpg files.
+ */
+const forestRainImage = new URL(
+  '../assets/images/soundscape_forest_rain_1796400516302.jpg',
+  import.meta.url,
+).href;
+const deepOceanImage = new URL(
+  '../assets/images/soundscape_deep_ocean_1796400516819.jpg',
+  import.meta.url,
+).href;
+const nightBreezeImage = new URL(
+  '../assets/images/soundscape_night_breeze_1796400517220.jpg',
+  import.meta.url,
+).href;
+const solfeggioFocusImage = new URL(
+  '../assets/images/soundscape_solfeggio_focus_1796400517523.jpg',
+  import.meta.url,
+).href;
 
 export const MOOD_PRESETS: MoodPreset[] = [
   {

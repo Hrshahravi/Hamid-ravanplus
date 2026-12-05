@@ -1,12 +1,12 @@
 import { FileText, Layers } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { CalmHub } from './components/CalmHub';
 import { CommunityCircles } from './components/CommunityCircles';
 import { ReminderBanner } from './components/DailyCheckIn';
 import { PathwaysExplorer } from './components/PathwaysExplorer';
 import { StoryboardDrawer } from './components/StoryboardDrawer';
 import { TopNav } from './components/TopNav';
+import { ImmersiveSanctuary } from './three/ImmersiveSanctuary';
 import {
   INITIAL_AUDIO_ROOMS,
   INITIAL_GRATITUDE_WALL,
@@ -301,7 +301,7 @@ export default function App() {
 
   return (
     <div className="spatial-canvas relative min-h-screen text-slate-100 pb-20 md:pb-12">
-      <AmbientBackdrop />
+      <ImmersiveSanctuary breathing={breathingActive} />
 
       <TopNav
         lang={lang}
