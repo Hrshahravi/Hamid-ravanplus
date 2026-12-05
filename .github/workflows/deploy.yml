@@ -25,9 +25,9 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run lint
         continue-on-error: true
-      # Tests import image assets that tsx cannot load; informational until stubbed.
+      # Tests must pass: the data module no longer imports .jpg files, so node:test
+      # can load it. A red test fails the build from here on.
       - run: npm test
-        continue-on-error: true
       - run: npm run build
       - name: Verify build output
         run: |
