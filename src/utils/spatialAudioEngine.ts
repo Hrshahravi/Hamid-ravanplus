@@ -1,16 +1,20 @@
 import { SpatialDirection } from '../types/mindsync';
 import { computeSpatialCoordinates } from './companionEngine';
+import { spatialPositionFor, SpatialPosition } from './spatialAudio';
+
+const HRTF_MODEL: PanningModelType = 'HRTF';
 
 class SpatialAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
-  private panner: StereoPannerNode | null = null;
+  private panner: PannerNode | null = null;
   private filter: BiquadFilterNode | null = null;
   private oscPrimary: OscillatorNode | null = null;
   private oscHarmonic: OscillatorNode | null = null;
   private noiseSource: AudioBufferSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
   private isPlaying = false;
+  private hrtfActive = false;
 
   /** Fills `out` with 0-255 frequency magnitudes. Returns false when nothing is playing. */
   public readSpectrum(out: Uint8Array<ArrayBuffer>): boolean {
@@ -21,6 +25,11 @@ class SpatialAudioEngine {
 
   public get binCount(): number {
     return this.analyser?.frequencyBinCount ?? 64;
+  }
+
+  /** True once the running graph really uses an HRTF PannerNode. */
+  public get isSpatial3D(): boolean {
+    return this.hrtfActive;
   }
 
   private ensureContext(): boolean {
@@ -64,6 +73,64 @@ class SpatialAudioEngine {
     return buffer;
   }
 
+  /**
+   * Points the listener down -Z. Older Safari lacks the AudioParam form, so the
+   * legacy setOrientation call stays as a fallback.
+   */
+  private orientListener(ctx: AudioContext): void {
+    const listener = ctx.listener as AudioListener & {
+      forwardX?: AudioParam;
+      upX?: AudioParam;
+      setOrientation?: (
+        fx: number,
+        fy: number,
+        fz: number,
+        ux: number,
+        uy: number,
+        uz: number,
+      ) => void;
+    };
+    if (listener.forwardX && listener.upX) {
+      const now = ctx.currentTime;
+      listener.forwardX.setValueAtTime(0, now);
+      listener.forwardY?.setValueAtTime(0, now);
+      listener.forwardZ?.setValueAtTime(-1, now);
+      listener.upX.setValueAtTime(0, now);
+      listener.upY?.setValueAtTime(1, now);
+      listener.upZ?.setValueAtTime(0, now);
+      return;
+    }
+    listener.setOrientation?.(0, 0, -1, 0, 1, 0);
+  }
+
+  /**
+   * Writes the source position on the HRTF panner: immediately at start, and
+   * smoothly afterwards. Falls back to the legacy setPosition API.
+   */
+  private applyPosition(node: PannerNode, position: SpatialPosition, smooth: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const params = node as PannerNode & {
+      positionX?: AudioParam;
+      positionY?: AudioParam;
+      positionZ?: AudioParam;
+    };
+    if (params.positionX && params.positionY && params.positionZ) {
+      if (smooth) {
+        params.positionX.setTargetAtTime(position.x, now, 0.06);
+        params.positionY.setTargetAtTime(position.y, now, 0.06);
+        params.positionZ.setTargetAtTime(position.z, now, 0.06);
+      } else {
+        params.positionX.setValueAtTime(position.x, now);
+        params.positionY.setValueAtTime(position.y, now);
+        params.positionZ.setValueAtTime(position.z, now);
+      }
+      return;
+    }
+    node.setPosition(position.x, position.y, position.z);
+  }
+
   public start(params: {
     baseFrequencyHz: number;
     harmonicHz: number;
@@ -87,13 +154,26 @@ class SpatialAudioEngine {
 
     this.filter = ctx.createBiquadFilter();
     this.filter.type = 'lowpass';
+    this.filter.Q.value = 0.4;
     this.filter.frequency.setValueAtTime(coords.cutoffHz, ctx.currentTime);
 
-    this.panner = ctx.createStereoPanner();
-    this.panner.pan.setValueAtTime(coords.pan, ctx.currentTime);
+    this.panner = ctx.createPanner();
+    this.panner.panningModel = HRTF_MODEL;
+    this.panner.distanceModel = 'inverse';
+    this.panner.refDistance = 1;
+    this.panner.maxDistance = 24;
+    this.panner.rolloffFactor = 0.8;
+    this.hrtfActive = this.panner.panningModel === HRTF_MODEL;
+    this.orientListener(ctx);
+    this.applyPosition(
+      this.panner,
+      spatialPositionFor(params.direction, params.azimuthDeg),
+      false,
+    );
 
     this.filter.connect(this.panner);
     this.panner.connect(this.masterGain);
+
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 128;
     this.analyser.smoothingTimeConstant = 0.82;
@@ -142,8 +222,12 @@ class SpatialAudioEngine {
     if (!this.isPlaying || !this.ctx) return;
     const coords = computeSpatialCoordinates(direction, azimuthDeg);
     const now = this.ctx.currentTime;
-    this.panner?.pan.setTargetAtTime(coords.pan, now, 0.08);
+
+    if (this.panner) {
+      this.applyPosition(this.panner, spatialPositionFor(direction, azimuthDeg), true);
+    }
     this.filter?.frequency.setTargetAtTime(coords.cutoffHz, now, 0.1);
+
     const target = muted || volume <= 0 ? 0 : Math.max(0.005, volume * 0.22);
     const gain = this.masterGain?.gain;
     if (gain) {
@@ -192,6 +276,7 @@ class SpatialAudioEngine {
     this.panner = null;
     this.masterGain = null;
     this.isPlaying = false;
+    this.hrtfActive = false;
   }
 }
 
