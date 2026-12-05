@@ -88,9 +88,11 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
     setDeleted(true);
   };
 
-  const needsConsent = checkIn.vault === 'off' && checkIn.vaultConsent !== 'granted';
+  const needsConsent = checkIn.vault === 'off';
   const canSubmitVault =
-    passphrase.length >= 8 && !vaultBusy && (!needsConsent || consent);
+    passphrase.length >= 8 &&
+    !vaultBusy &&
+    (consent || checkIn.vaultConsent === 'granted');
 
   const handleVaultSubmit = async () => {
     if (!canSubmitVault) return;
@@ -393,7 +395,10 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
                 <input
                   type="checkbox"
                   checked={consent}
-                  onChange={(e) => setConsent(e.target.checked)}
+                  onChange={(e) => {
+                    setConsent(e.target.checked);
+                    if (e.target.checked) checkIn.grantConsent();
+                  }}
                   data-testid="vault-consent"
                   className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-sky-300"
                 />

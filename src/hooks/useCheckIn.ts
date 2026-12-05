@@ -221,6 +221,11 @@ export function useCheckIn(lang: LocaleCode) {
     setVaultError(false);
   }, []);
 
+  /** Ticking the consent box is itself recorded, so it survives a refresh. */
+  const grantConsent = useCallback(() => {
+    if (writeVaultConsent('granted')) setVaultConsent('granted');
+  }, []);
+
   /** Deletes every store this app controls: entries, reminder, vault, consent. */
   const clearAll = useCallback(() => {
     clearEntries();
@@ -277,6 +282,7 @@ export function useCheckIn(lang: LocaleCode) {
     enableVault,
     unlockVault,
     lockVault,
+    grantConsent,
     exportData,
     clearAll,
     dismissBanner,
