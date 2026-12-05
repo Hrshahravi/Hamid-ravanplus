@@ -48,6 +48,8 @@ export function StoryboardDrawer({
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  // Declared before the early return so the hook order never changes on open.
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   // Escape to close, Tab trapped inside, page scroll locked, focus restored on close.
   useEffect(() => {
@@ -89,7 +91,6 @@ export function StoryboardDrawer({
   const t = UI_STRINGS[lang].storyboard;
   const ex = EXTRA_STRINGS[lang];
   const JumpArrow = lang === 'fa' ? ArrowLeft : ArrowRight;
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   // One tap copies the whole report, without opening or downloading it first.
   const handleCopyReport = async () => {
