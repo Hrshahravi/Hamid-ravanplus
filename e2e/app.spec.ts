@@ -27,6 +27,16 @@ test('the built app loads every asset and renders the home screen', async ({ pag
   expect(consoleErrors).toEqual([]);
 });
 
+test('the Storyboard drawer opens and shows the one-click copy button', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Storyboard' }).first().click();
+  await expect(page.getByTestId('storyboard-dialog')).toBeVisible();
+  await expect(page.getByTestId('report-copy-button')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('the Persian layout switches direction and keeps the same screens', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('language-toggle-button').click();
