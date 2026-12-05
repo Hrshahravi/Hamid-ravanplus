@@ -42,6 +42,7 @@ class SceneBoundary extends Component<BoundaryProps, BoundaryState> {
 
 interface ImmersiveSanctuaryProps {
   breathing?: boolean;
+  breathingElapsed?: number;
   className?: string;
 }
 
@@ -50,7 +51,11 @@ interface ImmersiveSanctuaryProps {
  * when WebGL is missing, when the user asked for reduced motion, or when the
  * 3D chunk fails to load.
  */
-export function ImmersiveSanctuary({ breathing = false, className }: ImmersiveSanctuaryProps) {
+export function ImmersiveSanctuary({
+  breathing = false,
+  breathingElapsed = 0,
+  className,
+}: ImmersiveSanctuaryProps) {
   const [profile, setProfile] = useState<QualityProfile>('accessible');
   const [webgl, setWebgl] = useState(false);
 
@@ -71,7 +76,11 @@ export function ImmersiveSanctuary({ breathing = false, className }: ImmersiveSa
     >
       <SceneBoundary fallback={<AmbientBackdrop />}>
         <Suspense fallback={<AmbientBackdrop />}>
-          <SanctuaryScene profile={profile} breathing={breathing} />
+          <SanctuaryScene
+            profile={profile}
+            breathing={breathing}
+            breathingElapsed={breathingElapsed}
+          />
         </Suspense>
       </SceneBoundary>
     </div>

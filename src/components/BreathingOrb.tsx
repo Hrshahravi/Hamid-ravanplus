@@ -3,6 +3,7 @@ import { EXTRA_STRINGS } from '../i18n/extra';
 import { UI_STRINGS } from '../i18n/translations';
 import { LocaleCode } from '../types/mindsync';
 import { BreathingState } from '../utils/companionEngine';
+import { breathScale } from '../utils/breathingCycle';
 
 interface BreathingOrbProps {
   lang: LocaleCode;
@@ -11,11 +12,10 @@ interface BreathingOrbProps {
   active: boolean;
   breathingState: BreathingState;
   cycles: number;
+  /** Seconds on the shared 4-2-6 clock, so the orb matches the 3D scene and the sound. */
+  elapsedSeconds: number;
   onToggle: () => void;
 }
-
-/** Visual phase lengths of the 4-2-6 pattern, in milliseconds. */
-const PHASE_MS = { Inhale: 4000, Hold: 2000, Exhale: 6000 } as const;
 
 export function BreathingOrb({
   lang,
@@ -24,13 +24,15 @@ export function BreathingOrb({
   active,
   breathingState,
   cycles,
+  elapsedSeconds,
   onToggle,
 }: BreathingOrbProps) {
   const t = UI_STRINGS[lang].calmHub;
   const x = EXTRA_STRINGS[lang].hub;
-  // Expand over the 4s inhale, stay expanded for the 2s hold, shrink over the 6s exhale.
-  const scale = !active ? 1 : breathingState.phaseKey === 'Exhale' ? 0.88 : 1.14;
-  const transitionMs = active ? PHASE_MS[breathingState.phaseKey] : 600;
+  // Driven by the shared 4-2-6 clock, so the 2D orb, the 3D orb and the sound
+  // follow exactly the same pattern instead of three separate timers.
+  const scale = active ? breathScale(elapsedSeconds) : 1;
+  const transitionMs = active ? 250 : 600;
   const motion = {
     transitionDuration: `${transitionMs}ms`,
     transitionTimingFunction: 'cubic-bezier(0.37, 0, 0.63, 1)',

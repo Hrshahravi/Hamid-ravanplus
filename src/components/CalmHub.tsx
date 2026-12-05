@@ -55,6 +55,7 @@ import {
   getMoodRecommendation,
 } from '../utils/companionEngine';
 import { spatialAudioEngine } from '../utils/spatialAudioEngine';
+import { breathScale } from '../utils/breathingCycle';
 import { AudioVisualizer } from './AudioVisualizer';
 import { BreathingOrb } from './BreathingOrb';
 import { DailyCheckIn } from './DailyCheckIn';
@@ -96,6 +97,7 @@ interface CalmHubProps {
     status?: ScheduleItem['status'];
   }) => void;
   breathingActive: boolean;
+  breathingElapsed: number;
   onToggleBreathing: () => void;
 }
 
@@ -160,6 +162,7 @@ export function CalmHub({
   onRemoveScheduleItem,
   onAddScheduleItem,
   breathingActive,
+  breathingElapsed,
   onToggleBreathing,
 }: CalmHubProps) {
   const dict = UI_STRINGS[lang];
@@ -173,7 +176,6 @@ export function CalmHub({
   const [showCustomReminder, setShowCustomReminder] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
   const [customTime, setCustomTime] = useState(t.defaultCustomTime);
-  const [breathingElapsed, setBreathingElapsed] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
   const messagesStreamRef = useRef<HTMLDivElement>(null);
@@ -201,15 +203,9 @@ export function CalmHub({
   }, [messages.length, isTyping]);
 
   useEffect(() => {
-    if (!breathingActive) {
-      setBreathingElapsed(0);
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setBreathingElapsed((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [breathingActive]);
+    if (!isPlaying) return;
+    spatialAudioEngine.setBreath(breathingActive ? breathScale(breathingElapsed) : 1);
+  }, [isPlaying, breathingActive, breathingElapsed]);
 
   useEffect(() => {
     if (isPlaying) {
@@ -917,6 +913,7 @@ export function CalmHub({
             moodLabel={moodPreset.label}
             active={breathingActive}
             breathingState={breathingState}
+            elapsedSeconds={breathingElapsed}
             cycles={Math.floor(breathingElapsed / 12)}
             onToggle={onToggleBreathing}
           />

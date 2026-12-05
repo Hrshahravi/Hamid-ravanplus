@@ -2,33 +2,31 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { QUALITY_SETTINGS, QualityProfile } from './quality';
+import { breathScale } from '../utils/breathingCycle';
 
 interface SanctuarySceneProps {
   profile: Exclude<QualityProfile, 'accessible'>;
   breathing: boolean;
+  breathingElapsed: number;
 }
 
-/** Inhale 4s · hold 2s · exhale 6s — one full cycle is 12 seconds. */
-export const BREATH_CYCLE_SECONDS = 12;
-
-/** Scale for the orb at a moment in the cycle, between 1 and 1.18. */
-export function breathScale(elapsed: number): number {
-  const t = elapsed % BREATH_CYCLE_SECONDS;
-  if (t < 4) return 1 + 0.18 * (t / 4);
-  if (t < 6) return 1.18;
-  return 1.18 - 0.18 * ((t - 6) / 6);
-}
-
-function BreathOrb({ breathing }: { breathing: boolean }) {
+function BreathOrb({
+  breathing,
+  elapsedSeconds,
+}: {
+  breathing: boolean;
+  elapsedSeconds: number;
+}) {
   const mesh = useRef<THREE.Mesh>(null);
   const glow = useRef<THREE.MeshStandardMaterial>(null);
-  const elapsed = useRef(0);
+  const idle = useRef(0);
 
   useFrame((_, delta) => {
-    elapsed.current += delta;
+    idle.current += delta;
+    // The shared 4-2-6 clock drives the 3D orb, so it matches the 2D orb exactly.
     const scale = breathing
-      ? breathScale(elapsed.current)
-      : 1 + Math.sin(elapsed.current * 0.45) * 0.02;
+      ? breathScale(elapsedSeconds)
+      : 1 + Math.sin(idle.current * 0.45) * 0.02;
     mesh.current?.scale.setScalar(scale);
     if (glow.current) glow.current.emissiveIntensity = 1.05 + (scale - 1) * 2.4;
   });
@@ -100,7 +98,11 @@ function CinematicRig({ enabled }: { enabled: boolean }) {
   return null;
 }
 
-export default function SanctuaryScene({ profile, breathing }: SanctuarySceneProps) {
+export default function SanctuaryScene({
+  profile,
+  breathing,
+  breathingElapsed,
+}: SanctuarySceneProps) {
   const settings = QUALITY_SETTINGS[profile];
   const [pageHidden, setPageHidden] = useState(false);
 
@@ -150,7 +152,7 @@ export default function SanctuaryScene({ profile, breathing }: SanctuaryScenePro
         />
       </mesh>
 
-      <BreathOrb breathing={breathing} />
+      <BreathOrb breathing={breathing} elapsedSeconds={breathingElapsed} />
       {settings.motes > 0 && <Motes count={settings.motes} />}
       <CinematicRig enabled />
     </Canvas>

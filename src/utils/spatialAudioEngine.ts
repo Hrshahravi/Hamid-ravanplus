@@ -9,6 +9,7 @@ class SpatialAudioEngine {
   private masterGain: GainNode | null = null;
   private panner: PannerNode | null = null;
   private filter: BiquadFilterNode | null = null;
+  private breathFilter: BiquadFilterNode | null = null;
   private oscPrimary: OscillatorNode | null = null;
   private oscHarmonic: OscillatorNode | null = null;
   private noiseSource: AudioBufferSourceNode | null = null;
@@ -171,7 +172,13 @@ class SpatialAudioEngine {
       false,
     );
 
-    this.filter.connect(this.panner);
+    this.breathFilter = ctx.createBiquadFilter();
+    this.breathFilter.type = 'lowpass';
+    this.breathFilter.Q.value = 0.6;
+    this.breathFilter.frequency.setValueAtTime(1100, ctx.currentTime);
+
+    this.filter.connect(this.breathFilter);
+    this.breathFilter.connect(this.panner);
     this.panner.connect(this.masterGain);
 
     this.analyser = ctx.createAnalyser();
@@ -239,6 +246,17 @@ class SpatialAudioEngine {
     }
   }
 
+  /**
+   * Matches the sound to the 4-2-6 breath so it breathes with the orb.
+   * `scale` comes from the shared breathingCycle module (1 → 1.18).
+   */
+  public setBreath(scale: number): void {
+    if (!this.isPlaying || !this.ctx || !this.breathFilter) return;
+    const safe = Number.isFinite(scale) ? Math.min(1.18, Math.max(1, scale)) : 1;
+    const cutoff = 900 + (safe - 1) * 1200;
+    this.breathFilter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.22);
+  }
+
   /** True when this browser can play Web Audio at all. */
   public get supported(): boolean {
     if (typeof window === 'undefined') return false;
@@ -265,6 +283,7 @@ class SpatialAudioEngine {
     this.oscHarmonic?.disconnect();
     this.noiseSource?.disconnect();
     this.filter?.disconnect();
+    this.breathFilter?.disconnect();
     this.panner?.disconnect();
     this.masterGain?.disconnect();
     this.analyser?.disconnect();
@@ -273,6 +292,7 @@ class SpatialAudioEngine {
     this.oscHarmonic = null;
     this.noiseSource = null;
     this.filter = null;
+    this.breathFilter = null;
     this.panner = null;
     this.masterGain = null;
     this.isPlaying = false;

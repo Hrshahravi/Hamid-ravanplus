@@ -97,6 +97,7 @@ export default function App() {
   const [volume, setVolume] = useState<number>(0.65);
   const [muted, setMuted] = useState<boolean>(false);
   const [autoOrbit, setAutoOrbit] = useState<boolean>(false);
+  const [breathingElapsed, setBreathingElapsed] = useState<number>(0);
 
   const checkIn = useCheckIn(lang);
 
@@ -143,6 +144,35 @@ export default function App() {
     }, 180);
     return () => window.clearInterval(interval);
   }, [autoOrbit]);
+
+  // One 4-2-6 clock for the 2D orb, the 3D orb and the breathing sound.
+  // It pauses while the tab is hidden, so the pattern never jumps on return.
+  useEffect(() => {
+    if (!breathingActive) {
+      setBreathingElapsed(0);
+      return;
+    }
+    let elapsed = 0;
+    let startedAt = performance.now();
+    const tick = () => {
+      elapsed = (performance.now() - startedAt) / 1000;
+      setBreathingElapsed(elapsed);
+    };
+    const timer = window.setInterval(tick, 250);
+    const onVisibility = () => {
+      if (document.hidden) {
+        elapsed = (performance.now() - startedAt) / 1000;
+      } else {
+        startedAt = performance.now() - elapsed * 1000;
+      }
+    };
+    tick();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [breathingActive]);
 
   const handleSendCompanionMessage = (text: string, pathwayOverride?: ClinicalPathway) => {
     const nowLabel = new Date().toLocaleTimeString(lang === 'fa' ? 'fa-IR' : [], {
@@ -301,7 +331,7 @@ export default function App() {
 
   return (
     <div className="spatial-canvas relative min-h-screen text-slate-100 pb-20 md:pb-12">
-      <ImmersiveSanctuary breathing={breathingActive} />
+      <ImmersiveSanctuary breathing={breathingActive} breathingElapsed={breathingElapsed} />
 
       <TopNav
         lang={lang}
@@ -367,6 +397,7 @@ export default function App() {
               )
             }
             breathingActive={breathingActive}
+            breathingElapsed={breathingElapsed}
             onToggleBreathing={() => setBreathingActive((prev) => !prev)}
           />
         )}
