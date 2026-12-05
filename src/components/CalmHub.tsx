@@ -831,7 +831,7 @@ export function CalmHub({
                 className="font-mono text-[11px] text-sky-200 tabular-nums"
                 data-testid="spatial-readout"
               >
-                {dict.directions[spatialDirection].toUpperCase()} · {spatialCoords.azimuthDeg}°
+                {dict.directions[spatialDirection].toUpperCase()} · {spatialCoords.azimuthDeg}° · HRTF
               </p>
             </div>
 
