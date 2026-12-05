@@ -57,6 +57,22 @@ export interface ExtraStrings {
     cleared: string;
     storageError: string;
     privacy: string;
+    vaultHeading: string;
+    vaultIntro: string;
+    vaultStateOff: string;
+    vaultStateLocked: string;
+    vaultStateUnlocked: string;
+    vaultConsent: string;
+    vaultPassphrase: string;
+    vaultPassphraseHint: string;
+    vaultEnable: string;
+    vaultUnlock: string;
+    vaultLock: string;
+    vaultExport: string;
+    vaultLockedHint: string;
+    vaultError: string;
+    vaultExported: string;
+    vaultPrivacy: string;
   };
   support: {
     heading: string;
@@ -147,10 +163,30 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
       notifTitle: 'Daily check-in',
       notifBody: 'Take a moment to check in with yourself.',
       clearHistory: 'Delete history',
-      clearConfirm: 'Delete all check-in history from this device?',
+      clearConfirm: 'Delete all check-in history, the reminder and any locked journal from this device?',
       cleared: 'Check-in history deleted from this device.',
       storageError: 'Your browser blocked saving. This check-in will be lost when you close the page.',
       privacy: 'Private by design: nothing here is uploaded.',
+      vaultHeading: 'Journal lock',
+      vaultIntro:
+        'Optionally lock your check-in history and notes with a passphrase. The passphrase is never stored, so only you can open the history.',
+      vaultStateOff: 'Not locked',
+      vaultStateLocked: 'Locked',
+      vaultStateUnlocked: 'Unlocked',
+      vaultConsent:
+        'I understand that if I forget the passphrase, the locked history cannot be recovered.',
+      vaultPassphrase: 'Passphrase',
+      vaultPassphraseHint:
+        'At least 8 characters. Keep it somewhere safe: it cannot be reset without losing the locked history.',
+      vaultEnable: 'Lock history',
+      vaultUnlock: 'Unlock history',
+      vaultLock: 'Lock again',
+      vaultExport: 'Export my data',
+      vaultLockedHint: 'Your history is locked. Enter the passphrase to read it.',
+      vaultError: 'The passphrase did not match, or this browser could not store the lock.',
+      vaultExported: 'Downloaded. The file stays encrypted and needs the passphrase to be read.',
+      vaultPrivacy:
+        'The passphrase stays in memory only. Locked data lives in this browser and never reaches a server.',
     },
     support: {
       heading: 'Professional & clinical support',
@@ -272,10 +308,30 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
       notifTitle: 'چک‌این روزانه',
       notifBody: 'لحظه‌ای به حال خودتان سر بزنید.',
       clearHistory: 'حذف تاریخچه',
-      clearConfirm: 'همه تاریخچه چک‌این از این دستگاه حذف شود؟',
+      clearConfirm: 'همه تاریخچه چک‌این، یادآور و هر دفترچه قفل‌شده از این دستگاه حذف شود؟',
       cleared: 'تاریخچه چک‌این از این دستگاه حذف شد.',
       storageError: 'مرورگر شما ذخیره‌سازی را مسدود کرد. این چک‌این با بستن صفحه از بین می‌رود.',
       privacy: 'محرمانه از پایه: هیچ چیزی در اینجا بارگذاری نمی‌شود.',
+      vaultHeading: 'قفل دفترچه',
+      vaultIntro:
+        'می‌توانید تاریخچه چک‌این و یادداشت‌ها را با یک گذرواژه قفل کنید. گذرواژه ذخیره نمی‌شود، بنابراین تنها شما می‌توانید تاریخچه را باز کنید.',
+      vaultStateOff: 'قفل نیست',
+      vaultStateLocked: 'قفل است',
+      vaultStateUnlocked: 'باز است',
+      vaultConsent:
+        'می‌دانم اگر گذرواژه را فراموش کنم، تاریخچه قفل‌شده قابل بازیابی نیست.',
+      vaultPassphrase: 'گذرواژه',
+      vaultPassphraseHint:
+        'حداقل ۸ نویسه. آن را جای امنی نگه دارید: بدون از دست دادن تاریخچه قفل‌شده قابل بازنشانی نیست.',
+      vaultEnable: 'قفل کردن تاریخچه',
+      vaultUnlock: 'باز کردن تاریخچه',
+      vaultLock: 'قفل دوباره',
+      vaultExport: 'خروجی گرفتن از داده‌های من',
+      vaultLockedHint: 'تاریخچه شما قفل است. برای خواندن آن گذرواژه را وارد کنید.',
+      vaultError: 'گذرواژه مطابقت نداشت یا این مرورگر نتوانست قفل را ذخیره کند.',
+      vaultExported: 'دانلود شد. فایل رمزنگاری‌شده می‌ماند و برای خواندن به گذرواژه نیاز دارد.',
+      vaultPrivacy:
+        'گذرواژه فقط در حافظه می‌ماند. داده قفل‌شده در همین مرورگر است و هرگز به سرور نمی‌رود.',
     },
     support: {
       heading: 'پشتیبانی تخصصی و بالینی',

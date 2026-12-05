@@ -5,7 +5,10 @@ import {
   CalendarCheck,
   CheckCircle2,
   CloudRain,
+  Download,
   Flame,
+  Lock,
+  LockOpen,
   Sun,
   Trash2,
   Waves,
@@ -44,6 +47,10 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
   const [justSaved, setJustSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
+  const [passphrase, setPassphrase] = useState('');
+  const [consent, setConsent] = useState(false);
+  const [exported, setExported] = useState(false);
+  const [vaultBusy, setVaultBusy] = useState(false);
 
   const now = new Date();
   const todayKey = toDateKey(now);
@@ -71,7 +78,43 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
     setConfirmDelete(false);
     setJustSaved(false);
     setNote('');
+    setPassphrase('');
+    setExported(false);
     setDeleted(true);
+  };
+
+  const needsConsent = checkIn.vault === 'off' && checkIn.vaultConsent !== 'granted';
+  const canSubmitVault =
+    passphrase.length >= 8 && !vaultBusy && (!needsConsent || consent);
+
+  const handleVaultSubmit = async () => {
+    if (!canSubmitVault) return;
+    setVaultBusy(true);
+    setExported(false);
+    if (checkIn.vault === 'off') {
+      await checkIn.enableVault(passphrase);
+    } else {
+      await checkIn.unlockVault(passphrase);
+    }
+    setVaultBusy(false);
+    setPassphrase('');
+  };
+
+  const handleExport = async () => {
+    const json = await checkIn.exportData();
+    try {
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `ravanplus-journal-${toDateKey(new Date())}.json`;
+      link.rel = 'noopener';
+      link.click();
+      URL.revokeObjectURL(url);
+      setExported(true);
+    } catch {
+      setExported(false);
+    }
   };
 
   const notifMessage = !reminder.enabled
@@ -198,7 +241,7 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
           <h3 className="text-xs font-semibold text-sky-200">{t.historyHeading}</h3>
           {entries.length === 0 ? (
             <p className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-xs text-slate-400">
-              {t.emptyHistory}
+              {checkIn.vault === 'locked' ? t.vaultLockedHint : t.emptyHistory}
             </p>
           ) : (
             <ul className="grid grid-cols-7 gap-1.5" data-testid="check-in-history">
@@ -230,7 +273,7 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
             </ul>
           )}
 
-          {entries.length > 0 &&
+          {(entries.length > 0 || checkIn.vault !== 'off') &&
             (confirmDelete ? (
               <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-300/30 bg-amber-300/10 p-3 text-xs text-amber-100">
                 <span className="flex-1">{t.clearConfirm}</span>
@@ -299,6 +342,101 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
           </p>
           {notifMessage && <p className="text-[11px] text-slate-500">{notifMessage}</p>}
         </div>
+      </div>
+
+      <div className="space-y-3 border-t border-white/10 pt-4" data-testid="journal-vault">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-sky-200">{t.vaultHeading}</h3>
+          <span className="liquid-pill rounded-xl px-3 py-1.5 text-xs text-slate-300">
+            {checkIn.vault === 'off'
+              ? t.vaultStateOff
+              : checkIn.vault === 'locked'
+                ? t.vaultStateLocked
+                : t.vaultStateUnlocked}
+          </span>
+        </div>
+        <p className="text-xs leading-relaxed text-slate-400">{t.vaultIntro}</p>
+
+        {checkIn.vault === 'unlocked' ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={checkIn.lockVault}
+              className="liquid-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-100 transition-colors hover:bg-white/15"
+            >
+              <Lock aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+              <span>{t.vaultLock}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExport}
+              className="liquid-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-100 transition-colors hover:bg-white/15"
+            >
+              <Download aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+              <span>{t.vaultExport}</span>
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {needsConsent && (
+              <label className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  data-testid="vault-consent"
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-sky-300"
+                />
+                <span>{t.vaultConsent}</span>
+              </label>
+            )}
+
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-[12rem] flex-1 space-y-1.5">
+                <label htmlFor="vault-passphrase" className="text-xs font-medium text-slate-300">
+                  {t.vaultPassphrase}
+                </label>
+                <input
+                  id="vault-passphrase"
+                  type="password"
+                  autoComplete="new-password"
+                  value={passphrase}
+                  onChange={(e) => setPassphrase(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-white/15 bg-slate-950/60 px-3 text-sm text-slate-100 focus:border-sky-300/60 focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleVaultSubmit}
+                disabled={!canSubmitVault}
+                data-testid="vault-submit"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-sky-200 px-4 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {checkIn.vault === 'off' ? (
+                  <Lock aria-hidden="true" className="h-3.5 w-3.5" />
+                ) : (
+                  <LockOpen aria-hidden="true" className="h-3.5 w-3.5" />
+                )}
+                <span>{checkIn.vault === 'off' ? t.vaultEnable : t.vaultUnlock}</span>
+              </button>
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-slate-500">{t.vaultPassphraseHint}</p>
+            {checkIn.vault === 'locked' && (
+              <p className="text-xs text-amber-200">{t.vaultLockedHint}</p>
+            )}
+          </div>
+        )}
+
+        <div aria-live="polite" className="min-h-[1rem] text-xs">
+          {checkIn.vaultError && (
+            <p role="alert" className="text-amber-300">
+              {t.vaultError}
+            </p>
+          )}
+          {exported && <p className="text-emerald-300">{t.vaultExported}</p>}
+        </div>
+        <p className="text-[11px] leading-relaxed text-slate-500">{t.vaultPrivacy}</p>
       </div>
     </section>
   );

@@ -194,6 +194,15 @@ export function loadReminder(): ReminderSettings {
   return parseReminder(storage()?.getItem(REMINDER_STORAGE_KEY) ?? null);
 }
 
+/** Removes the reminder from this device; used by "delete everything". */
+export function clearReminder(): void {
+  try {
+    storage()?.removeItem(REMINDER_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function saveReminder(settings: ReminderSettings): boolean {
   const s = storage();
   if (!s) return false;
