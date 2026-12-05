@@ -50,7 +50,7 @@ export function TopNav({
           {/* Zone 2: Clean single-line tabs with icons */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-3"
+            className="hidden lg:flex items-center gap-3"
           >
             {navItems.map(({ id, label, Icon }) => {
               const active = activeScreen === id;
@@ -112,7 +112,7 @@ export function TopNav({
       {/* Mobile bottom bar (< 15% mobile viewport height) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-white/10 bg-[#070b14]/90 backdrop-blur-2xl md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-white/10 bg-[#070b14]/90 backdrop-blur-2xl lg:hidden"
       >
         {navItems.map(({ id, label, Icon }) => {
           const active = activeScreen === id;

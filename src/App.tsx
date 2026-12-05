@@ -335,7 +335,7 @@ export default function App() {
   const ex = EXTRA_STRINGS[lang];
 
   return (
-    <div className="spatial-canvas relative min-h-screen text-slate-100 pb-20 md:pb-12">
+    <div className="spatial-canvas relative min-h-screen text-slate-100 pb-20 lg:pb-12">
       <ImmersiveSanctuary breathing={breathingActive} breathingElapsed={breathingElapsed} />
 
       <TopNav

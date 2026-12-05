@@ -123,7 +123,38 @@ test('every text colour meets the WCAG 2.2 AA contrast ratio', async ({ page }) 
   const offenders = await page.evaluate(() => {
     type Triple = [number, number, number];
     const parse = (value: string): [number, number, number, number] => {
-      const match = /rgba?\(([^)]+)\)/.exec(value);
+      const text = value.trim();
+      // Chromium reports Tailwind v4 colours as oklch(), so parse that first.
+      const oklch = /oklch\(([^)]+)\)/.exec(text);
+      if (oklch) {
+        const parts = oklch[1].split(/[\s/]+/).filter(Boolean);
+        const light = parseFloat(parts[0] ?? '0');
+        const chroma = parseFloat(parts[1] ?? '0');
+        const hue = parseFloat(parts[2] ?? '0');
+        const alpha = parts[3] !== undefined ? parseFloat(parts[3]) : 1;
+        const rad = (hue * Math.PI) / 180;
+        const aAxis = chroma * Math.cos(rad);
+        const bAxis = chroma * Math.sin(rad);
+        const lPrime = light + 0.3963377774 * aAxis + 0.2158037573 * bAxis;
+        const mPrime = light - 0.1055613458 * aAxis - 0.0638541728 * bAxis;
+        const sPrime = light - 0.0894841775 * aAxis - 1.291485548 * bAxis;
+        const l = lPrime ** 3;
+        const m = mPrime ** 3;
+        const s = sPrime ** 3;
+        const toSrgb = (channel: number): number => {
+          const clamped = Math.min(1, Math.max(0, channel));
+          const encoded =
+            clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * clamped ** (1 / 2.4) - 0.055;
+          return encoded * 255;
+        };
+        return [
+          toSrgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+          toSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+          toSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+          Number.isFinite(alpha) ? alpha : 1,
+        ];
+      }
+      const match = /rgba?\(([^)]+)\)/.exec(text);
       if (!match) return [0, 0, 0, 0];
       const parts = match[1].split(',').map((part) => parseFloat(part.trim()));
       return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
