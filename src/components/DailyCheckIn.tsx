@@ -64,6 +64,11 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todayEntry?.savedAt]);
 
+  // Locking must clear the note from the visible field, not only from storage.
+  useEffect(() => {
+    if (checkIn.vault === 'locked') setNote('');
+  }, [checkIn.vault]);
+
   const moodLabel = (id: MoodId) =>
     localizeMood(id, lang, MOOD_PRESETS.find((p) => p.id === id) ?? MOOD_PRESETS[0]).label;
 
