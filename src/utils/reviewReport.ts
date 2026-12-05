@@ -4,6 +4,7 @@
  * dev server ("/") and under the GitHub Pages sub-path ("/Hamid-ravanplus/").
  */
 const REPORT_FILE = 'reports/RavanPlus_Phase13_Independent_Review_FA.txt';
+const STATUS_FILE = 'reports/RAVANPLUS_Phase2_Status_FA.txt';
 
 const base = import.meta.env.BASE_URL.endsWith('/')
   ? import.meta.env.BASE_URL
@@ -12,3 +13,8 @@ const base = import.meta.env.BASE_URL.endsWith('/')
 export const REVIEW_REPORT_URL = `${base}${REPORT_FILE}`;
 
 export const REVIEW_REPORT_FILENAME = 'RavanPlus_Phase13_Independent_Review_FA.txt';
+
+export const STATUS_REPORT_URL = `${base}${STATUS_FILE}`;
+
+export const STATUS_REPORT_FILENAME = 'RAVANPLUS_Phase2_Status_FA.txt';
+

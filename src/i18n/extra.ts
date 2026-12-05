@@ -19,6 +19,9 @@ export interface ExtraStrings {
     copyFailed: string;
     copiedHint: string;
     copyFailedHint: string;
+    statusHeading: string;
+    statusBody: string;
+    statusNote: string;
     note: string;
   };
   hub: {
@@ -134,6 +137,10 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
       copyFailed: 'Copy failed',
       copiedHint: 'The whole report is on your clipboard now.',
       copyFailedHint: 'The browser blocked the copy. Open the report and copy it there instead.',
+      statusHeading: 'Phase 2 status',
+      statusBody:
+        'Where the design system, accessibility, CI and 3D work stand right now, with what is verified and what is still pending.',
+      statusNote: 'Prepared from the repository and CI evidence. Persian, plain text.',
       note: 'A static text file. It holds no personal data and nothing is tracked.',
     },
     hub: {
@@ -284,6 +291,10 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
       copyFailed: 'کپی نشد',
       copiedHint: 'کل گزارش اکنون در کلیپ‌بورد شماست.',
       copyFailedHint: 'مرورگر کپی را مسدود کرد. گزارش را باز کنید و از همان‌جا کپی کنید.',
+      statusHeading: 'وضعیت فاز ۲',
+      statusBody:
+        'جایگاه فعلی سیستم طراحی، دسترس‌پذیری، CI و کار سه‌بعدی؛ با آنچه تأیید شده و آنچه هنوز در انتظار است.',
+      statusNote: 'بر پایه شواهد مخزن و CI. فارسی، متن ساده.',
       note: 'یک فایل متنی ثابت. هیچ داده شخصی ندارد و هیچ چیزی ردیابی نمی‌شود.',
     },
     hub: {
