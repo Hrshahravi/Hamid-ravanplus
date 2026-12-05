@@ -1,6 +1,6 @@
 import { SpatialDirection } from '../types/mindsync';
 import { computeSpatialCoordinates } from './companionEngine';
-import { spatialPositionFor, SpatialPosition } from './spatialAudio';
+import { spatialPositionFor, SpatialPosition, breathCutoffHz } from './spatialAudio';
 
 const HRTF_MODEL: PanningModelType = 'HRTF';
 
@@ -253,8 +253,11 @@ class SpatialAudioEngine {
   public setBreath(scale: number): void {
     if (!this.isPlaying || !this.ctx || !this.breathFilter) return;
     const safe = Number.isFinite(scale) ? Math.min(1.18, Math.max(1, scale)) : 1;
-    const cutoff = 900 + (safe - 1) * 1200;
-    this.breathFilter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.22);
+    this.breathFilter.frequency.setTargetAtTime(
+      breathCutoffHz(safe),
+      this.ctx.currentTime,
+      0.22,
+    );
   }
 
   /** True when this browser can play Web Audio at all. */

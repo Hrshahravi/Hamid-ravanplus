@@ -100,3 +100,69 @@ test('lock, reload, wrong passphrase, unlock, export and delete on real IndexedD
 
   expect(errors).toEqual([]);
 });
+
+
+
+test('consent persists, and a short or empty passphrase never enables the vault', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('vault-consent').check();
+  await page.locator('#vault-passphrase').fill('short');
+  await expect(page.getByTestId('vault-submit')).toBeDisabled();
+  await page.locator('#vault-passphrase').fill('');
+  await expect(page.getByTestId('vault-submit')).toBeDisabled();
+
+  // After a refresh the consent is remembered, so only the passphrase is needed.
+  await page.reload();
+  await page.locator('#vault-passphrase').fill(PASSPHRASE);
+  await expect(page.getByTestId('vault-submit')).toBeEnabled();
+});
+
+test('tampered sealed data is rejected and reveals nothing', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#check-in-note').fill(NOTE);
+  await page.getByTestId('check-in-save').click();
+  await page.getByTestId('vault-consent').check();
+  await page.locator('#vault-passphrase').fill(PASSPHRASE);
+  await page.getByTestId('vault-submit').click();
+  await expect(page.getByTestId('vault-state')).toHaveText('Unlocked');
+
+  // Flip a byte inside the sealed envelope, exactly as a tampering attempt would.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open('ravanplus.vault', 1);
+        request.onsuccess = () => {
+          const database = request.result;
+          const tx = database.transaction('sealed', 'readwrite');
+          const store = tx.objectStore('sealed');
+          const read = store.get('journal');
+          read.onsuccess = () => {
+            const record = read.result as { data: string } | undefined;
+            if (record) {
+              const flipped = record.data.endsWith('AA') ? 'BB' : 'AA';
+              record.data = `${record.data.slice(0, -2)}${flipped}`;
+              store.put(record, 'journal');
+            }
+          };
+          tx.oncomplete = () => {
+            database.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            database.close();
+            resolve();
+          };
+        };
+        request.onerror = () => resolve();
+      }),
+  );
+
+  await page.reload();
+  await expect(page.getByTestId('vault-state')).toHaveText('Locked');
+  await page.locator('#vault-passphrase').fill(PASSPHRASE);
+  await page.getByTestId('vault-submit').click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.locator('#check-in-note')).toHaveValue('');
+});

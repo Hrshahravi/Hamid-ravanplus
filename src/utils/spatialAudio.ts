@@ -7,7 +7,7 @@ export interface SpatialPosition {
 }
 
 /** Azimuth for each preset: 0° in front, 90° right, 180° behind, 270° left. */
-const BASE_AZIMUTH: Record<SpatialDirection, number> = {
+export const BASE_AZIMUTH: Record<SpatialDirection, number> = {
   front: 0,
   right: 90,
   back: 180,
@@ -15,6 +15,15 @@ const BASE_AZIMUTH: Record<SpatialDirection, number> = {
   above: 0,
   below: 180,
 };
+
+/**
+ * Cutoff for the breathing lowpass: 900 Hz at the relaxed scale (1), rising to
+ * about 1116 Hz at the full scale (1.18), so the sound swells with the breath.
+ */
+export function breathCutoffHz(scale: number): number {
+  const safe = Number.isFinite(scale) ? Math.min(1.18, Math.max(1, scale)) : 1;
+  return 900 + (safe - 1) * 1200;
+}
 
 const round = (value: number): number => Number(value.toFixed(3));
 
