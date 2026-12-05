@@ -2,7 +2,9 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarClock,
+  Check,
   Compass,
+  Copy,
   Download,
   FileText,
   Headphones,
@@ -11,7 +13,7 @@ import {
   Smile,
   X,
 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { STORYBOARD_STEPS } from '../data/platformsData';
 import { EXTRA_STRINGS } from '../i18n/extra';
 import { localizeStoryboardStep, UI_STRINGS } from '../i18n/translations';
@@ -87,6 +89,20 @@ export function StoryboardDrawer({
   const t = UI_STRINGS[lang].storyboard;
   const ex = EXTRA_STRINGS[lang];
   const JumpArrow = lang === 'fa' ? ArrowLeft : ArrowRight;
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  // One tap copies the whole report, without opening or downloading it first.
+  const handleCopyReport = async () => {
+    try {
+      const response = await fetch(REVIEW_REPORT_URL);
+      if (!response.ok) throw new Error(`Report request failed with ${response.status}.`);
+      const text = await response.text();
+      await navigator.clipboard.writeText(text);
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+  };
 
   return (
     <div
@@ -184,6 +200,25 @@ export function StoryboardDrawer({
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyReport}
+              data-testid="report-copy-button"
+              className="liquid-pill inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-100 transition-colors hover:bg-white/15"
+            >
+              {copyState === 'copied' ? (
+                <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-300" />
+              ) : (
+                <Copy aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+              )}
+              <span>
+                {copyState === 'copied'
+                  ? ex.report.copied
+                  : copyState === 'failed'
+                    ? ex.report.copyFailed
+                    : ex.report.copy}
+              </span>
+            </button>
             <a
               href={REVIEW_REPORT_URL}
               target="_blank"
@@ -204,6 +239,15 @@ export function StoryboardDrawer({
               <span>{ex.report.download}</span>
             </a>
           </div>
+        </div>
+
+        <div aria-live="polite" className="min-h-[1rem] text-xs">
+          {copyState === 'copied' && <p className="text-emerald-300">{ex.report.copiedHint}</p>}
+          {copyState === 'failed' && (
+            <p role="alert" className="text-amber-300">
+              {ex.report.copyFailedHint}
+            </p>
+          )}
         </div>
       </div>
     </div>

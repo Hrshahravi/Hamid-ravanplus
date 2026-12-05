@@ -14,6 +14,11 @@ export interface ExtraStrings {
     footerHint: string;
     open: string;
     download: string;
+    copy: string;
+    copied: string;
+    copyFailed: string;
+    copiedHint: string;
+    copyFailedHint: string;
     note: string;
   };
   hub: {
@@ -124,6 +129,11 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
       footerHint: 'Independent audit · .txt · Persian',
       open: 'Open report',
       download: 'Download .txt',
+      copy: 'Copy report',
+      copied: 'Copied',
+      copyFailed: 'Copy failed',
+      copiedHint: 'The whole report is on your clipboard now.',
+      copyFailedHint: 'The browser blocked the copy. Open the report and copy it there instead.',
       note: 'A static text file. It holds no personal data and nothing is tracked.',
     },
     hub: {
@@ -269,6 +279,11 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
       footerHint: 'ممیزی مستقل · .txt · فارسی',
       open: 'باز کردن گزارش',
       download: 'دانلود .txt',
+      copy: 'کپی گزارش',
+      copied: 'کپی شد',
+      copyFailed: 'کپی نشد',
+      copiedHint: 'کل گزارش اکنون در کلیپ‌بورد شماست.',
+      copyFailedHint: 'مرورگر کپی را مسدود کرد. گزارش را باز کنید و از همان‌جا کپی کنید.',
       note: 'یک فایل متنی ثابت. هیچ داده شخصی ندارد و هیچ چیزی ردیابی نمی‌شود.',
     },
     hub: {
