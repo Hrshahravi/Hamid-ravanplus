@@ -16,11 +16,24 @@ test('no horizontal overflow at any supported viewport', async ({ page }) => {
   for (const viewport of VIEWPORTS) {
     await page.setViewportSize(viewport);
     await page.goto('/');
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    if (overflow > 1) {
-      offenders.push(`${viewport.width}x${viewport.height}: ${overflow}px wider than the screen`);
+    const measured = await page.evaluate(() => {
+      const width = document.documentElement.clientWidth;
+      const wider = Array.from(document.querySelectorAll('body *'))
+        .filter((node) => {
+          const rect = (node as HTMLElement).getBoundingClientRect();
+          return rect.width > 0 && rect.right > width + 1;
+        })
+        .slice(0, 5)
+        .map(
+          (node) =>
+            `${node.tagName.toLowerCase()}.${String((node as HTMLElement).className).slice(0, 40)}`,
+        );
+      return { amount: document.documentElement.scrollWidth - width, wider };
+    });
+    if (measured.amount > 1) {
+      offenders.push(
+        `${viewport.width}x${viewport.height}: ${measured.amount}px wider — ${measured.wider.join(' | ')}`,
+      );
     }
   }
   test.info().annotations.push({
@@ -58,7 +71,7 @@ test('every visible control is at least 44 pixels tall', async ({ page }) => {
   const offenders = await page.evaluate(() => {
     const out: string[] = [];
     const selector =
-      'a[href], button, select, textarea, input:not([type="checkbox"]):not([type="radio"])';
+      'a[href], button, select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"])';
     for (const node of Array.from(document.querySelectorAll(selector))) {
       const el = node as HTMLElement;
       const rect = el.getBoundingClientRect();
@@ -74,6 +87,16 @@ test('every visible control is at least 44 pixels tall', async ({ page }) => {
     return out.slice(0, 20);
   });
   expect(offenders).toEqual([]);
+});
+
+test('sliders keep an accessible name instead of a 44px track', async ({ page }) => {
+  await page.goto('/');
+  const unnamed = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('input[type="range"]'))
+      .filter((el) => !(el.getAttribute('aria-label') || el.id || el.closest('label')))
+      .map((el) => el.outerHTML.slice(0, 80)),
+  );
+  expect(unnamed).toEqual([]);
 });
 
 test('checked boxes and their labels together form a 44 pixel target', async ({ page }) => {

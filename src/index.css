@@ -88,13 +88,15 @@
     min-height: var(--tap-min);
   }
 
-  main :where(a[href], button, select, textarea) {
+  /* Every control keeps a 44px target wherever it lives: header, footer, main. */
+  body :where(a[href], button, select, textarea),
+  body :where(input:not([type='checkbox']):not([type='radio']):not([type='range'])) {
     min-height: var(--tap-min);
   }
 
   /* A checkbox or radio is tapped through its label, so the label is the target. */
-  main label:has(> input[type='checkbox']),
-  main label:has(> input[type='radio']) {
+  body label:has(> input[type='checkbox']),
+  body label:has(> input[type='radio']) {
     min-height: var(--tap-min);
   }
 }
