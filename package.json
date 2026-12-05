@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/companionEngine.test.ts src/utils/checkIn.test.ts src/utils/spatialAudio.test.ts"
+    "test": "tsx --test src/utils/companionEngine.test.ts src/utils/checkIn.test.ts src/utils/spatialAudio.test.ts src/utils/secureStore.test.ts"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",
