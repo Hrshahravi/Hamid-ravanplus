@@ -55,6 +55,7 @@ export function BreathingOrb({
         {/* Secondary Liquid Glass Aura Ring */}
         <div
           aria-hidden="true"
+          data-testid="breathing-orb-scale"
           className={`absolute inset-6 rounded-full border border-white/15 transition-transform ${
             active ? '' : 'animate-orb-idle'
           }`}

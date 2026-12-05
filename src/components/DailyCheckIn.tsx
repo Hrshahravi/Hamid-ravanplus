@@ -280,6 +280,7 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
                 <button
                   type="button"
                   onClick={handleDelete}
+                  data-testid="check-in-delete-confirm"
                   className="inline-flex items-center gap-1 rounded-lg bg-amber-200 px-2.5 py-1 font-semibold text-slate-950"
                 >
                   <Trash2 aria-hidden="true" className="h-3 w-3" />
@@ -297,6 +298,7 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
+                data-testid="check-in-delete"
                 className="liquid-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs text-slate-300 hover:bg-white/15"
               >
                 <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
@@ -347,7 +349,10 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
       <div className="space-y-3 border-t border-white/10 pt-4" data-testid="journal-vault">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-sky-200">{t.vaultHeading}</h3>
-          <span className="liquid-pill rounded-xl px-3 py-1.5 text-xs text-slate-300">
+          <span
+            className="liquid-pill rounded-xl px-3 py-1.5 text-xs text-slate-300"
+            data-testid="vault-state"
+          >
             {checkIn.vault === 'off'
               ? t.vaultStateOff
               : checkIn.vault === 'locked'

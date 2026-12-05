@@ -154,7 +154,9 @@ export default function App() {
     }
     let elapsed = 0;
     let startedAt = performance.now();
+    let paused = false;
     const tick = () => {
+      if (paused) return;
       elapsed = (performance.now() - startedAt) / 1000;
       setBreathingElapsed(elapsed);
     };
@@ -162,8 +164,11 @@ export default function App() {
     const onVisibility = () => {
       if (document.hidden) {
         elapsed = (performance.now() - startedAt) / 1000;
+        paused = true;
       } else {
         startedAt = performance.now() - elapsed * 1000;
+        paused = false;
+        tick();
       }
     };
     tick();
