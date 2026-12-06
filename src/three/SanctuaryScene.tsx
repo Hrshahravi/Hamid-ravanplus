@@ -1,6 +1,8 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { useEffect } from 'react';
+import { useThree } from '@react-three/fiber';
 import {
   QUALITY_SETTINGS,
   QUALITY_SAMPLE_SECONDS,
@@ -8,6 +10,7 @@ import {
   QualityState,
   initialQualityState,
   nextQualityState,
+  renderPixelRatio,
 } from './quality';
 import { breathScale } from '../utils/breathingCycle';
 
@@ -16,6 +19,22 @@ interface SanctuarySceneProps {
   breathing: boolean;
   breathingElapsed: number;
   onQualityChange?: (profile: Exclude<QualityProfile, 'accessible'>) => void;
+}
+
+/**
+ * Applies the profile's pixel ratio to the live renderer. The Canvas's dpr prop
+ * is only read at creation, so a profile change needs setDpr to take effect.
+ */
+function RenderScaleSync({ profile }: { profile: QualityProfile }) {
+  const setDpr = useThree((state) => state.setDpr);
+
+  useEffect(() => {
+    const devicePixelRatio =
+      typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+    setDpr(renderPixelRatio(profile, devicePixelRatio));
+  }, [profile, setDpr]);
+
+  return null;
 }
 
 /**
@@ -194,6 +213,7 @@ export default function SanctuaryScene({
       </mesh>
 
       <BreathOrb breathing={breathing} elapsedSeconds={breathingElapsed} />
+      <RenderScaleSync profile={profile} />
       {onQualityChange && (
         <QualityWatcher profile={profile} onChange={onQualityChange} />
       )}

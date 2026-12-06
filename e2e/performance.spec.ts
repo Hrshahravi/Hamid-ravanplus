@@ -84,6 +84,9 @@ test('mounts at most one 3D canvas and never renders below its css size', async 
 
 test('heavy CPU load may lower the render scale but never raises it', async ({ page, context }) => {
   await page.goto('/');
+  // The 3D canvas is lazy, so wait until it has mounted and its size settled.
+  await page.waitForSelector('canvas', { timeout: 5000 }).catch(() => null);
+  await page.waitForTimeout(1500);
   const readBacking = async () =>
     page.evaluate(() => {
       const canvas = document.querySelector('canvas');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialQualityState, nextQualityState } from './quality';
+import { initialQualityState, nextQualityState, renderPixelRatio } from './quality';
 
 const run = (profile: 'high' | 'balanced' | 'low', samples: number[]) => {
   let state = initialQualityState(profile);
@@ -42,4 +42,23 @@ test('the accessible profile is never changed by a sample', () => {
 test('an invalid frame rate leaves the state untouched', () => {
   const state = initialQualityState('high');
   assert.deepEqual(nextQualityState(state, Number.NaN), state);
+});
+
+
+
+test('a weaker profile renders fewer device pixels', () => {
+  const high = renderPixelRatio('high', 3);
+  const balanced = renderPixelRatio('balanced', 3);
+  const low = renderPixelRatio('low', 3);
+  assert.ok(high > balanced);
+  assert.ok(balanced > low);
+
+  // On a 1x device the profile still lowers the render scale below 1.
+  assert.equal(renderPixelRatio('high', 1), 1);
+  assert.ok(renderPixelRatio('balanced', 1) < 1);
+  assert.ok(renderPixelRatio('low', 1) < renderPixelRatio('balanced', 1));
+
+  // Clamped into the profile's own range, and safe for an unknown ratio.
+  assert.ok(renderPixelRatio('high', 8) <= 1.75);
+  assert.equal(renderPixelRatio('balanced', Number.NaN), 0.85);
 });

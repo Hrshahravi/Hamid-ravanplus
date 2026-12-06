@@ -3,6 +3,8 @@ export type QualityProfile = 'high' | 'balanced' | 'low' | 'accessible';
 export interface QualitySettings {
   profile: QualityProfile;
   dpr: [number, number];
+  /** Multiplier on the device pixel ratio, so a weaker profile costs less GPU. */
+  renderScale: number;
   shadows: boolean;
   motes: number;
   antialias: boolean;
@@ -54,11 +56,18 @@ export function detectQualityProfile(): QualityProfile {
 }
 
 export const QUALITY_SETTINGS: Record<QualityProfile, QualitySettings> = {
-  high: { profile: 'high', dpr: [1, 1.75], shadows: true, motes: 900, antialias: true },
-  balanced: { profile: 'balanced', dpr: [1, 1.4], shadows: false, motes: 340, antialias: true },
-  low: { profile: 'low', dpr: [0.8, 1], shadows: false, motes: 120, antialias: false },
-  accessible: { profile: 'accessible', dpr: [1, 1], shadows: false, motes: 0, antialias: false },
+  high: { profile: 'high', dpr: [1, 1.75], renderScale: 1, shadows: true, motes: 900, antialias: true },
+  balanced: { profile: 'balanced', dpr: [0.75, 1.4], renderScale: 0.85, shadows: false, motes: 340, antialias: true },
+  low: { profile: 'low', dpr: [0.6, 1], renderScale: 0.7, shadows: false, motes: 120, antialias: false },
+  accessible: { profile: 'accessible', dpr: [1, 1], renderScale: 1, shadows: false, motes: 0, antialias: false },
 };
+
+/** The pixel ratio the renderer should use for a profile on this device. */
+export function renderPixelRatio(profile: QualityProfile, devicePixelRatio: number): number {
+  const settings = QUALITY_SETTINGS[profile];
+  const device = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
+  return Math.min(settings.dpr[1], Math.max(settings.dpr[0], device * settings.renderScale));
+}
 
 /** How long each performance window lasts before the profile may change. */
 export const QUALITY_SAMPLE_SECONDS = 2;
