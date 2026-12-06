@@ -1,0 +1,13 @@
+{
+  "cookies": [],
+  "origins": [
+    {
+      "origin": "http://127.0.0.1:4173",
+      "localStorage": [{ "name": "ravanplus.lang.v1", "value": "en" }]
+    },
+    {
+      "origin": "https://hamid-ravanplus-gkkr--preview.freemilk.app",
+      "localStorage": [{ "name": "ravanplus.lang.v1", "value": "en" }]
+    }
+  ]
+}

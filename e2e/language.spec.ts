@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// No stored language here: this file verifies the Persian first visit itself.
+test.use({ storageState: { cookies: [], origins: [] } });
+
 test('a first visit opens in Persian, right to left', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'fa-IR');
