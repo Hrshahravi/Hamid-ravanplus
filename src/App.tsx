@@ -1,6 +1,7 @@
 import { FileText, Layers } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { CalmHub } from './components/CalmHub';
+import { SanctuaryHero } from './components/SanctuaryHero';
 import { CommunityCircles } from './components/CommunityCircles';
 import { ReminderBanner } from './components/DailyCheckIn';
 import { PathwaysExplorer } from './components/PathwaysExplorer';
@@ -355,6 +356,16 @@ export default function App() {
       />
 
       <main id="main" className="relative z-10 mx-auto max-w-[1360px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {activeScreen === 'today' && (
+          <div className="mb-6">
+            <SanctuaryHero
+              lang={lang}
+              onStartCheckIn={openCheckIn}
+              onStartBreathing={() => setBreathingActive(true)}
+            />
+          </div>
+        )}
+
         {activeScreen === 'today' && (
           <CalmHub
             lang={lang}

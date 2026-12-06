@@ -43,8 +43,14 @@ export function TopNav({
             onClick={() => onSelectScreen('today')}
             className="inline-flex items-center gap-2.5 font-display text-base font-semibold tracking-tight text-slate-50 transition-colors hover:text-sky-200 whitespace-nowrap shrink-0"
           >
-            <Orbit aria-hidden="true" className="h-5 w-5 text-sky-300" />
-            <span className="hidden sm:inline">{t.brandName}</span>
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[conic-gradient(from_140deg,var(--accent-warm),var(--accent-teal),var(--accent-warm))] p-[1.5px]">
+              <span className="flex h-full w-full items-center justify-center rounded-full bg-[#071211]">
+                <Orbit aria-hidden="true" className="h-4 w-4 text-[var(--accent-warm)]" />
+              </span>
+            </span>
+            <span className="hidden font-display text-[15px] font-semibold tracking-tight sm:inline">
+              {t.brandName}
+            </span>
           </button>
 
           {/* Zone 2: Clean single-line tabs with icons */}
@@ -60,10 +66,10 @@ export function TopNav({
                   type="button"
                   onClick={() => onSelectScreen(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-all whitespace-nowrap shrink-0 ${
+                  className={`relative inline-flex min-h-[44px] items-center gap-2 px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
                     active
-                      ? 'liquid-pill text-slate-50'
-                      : 'text-slate-400 hover:bg-white/5 hover:text-slate-100'
+                      ? 'text-slate-50 after:absolute after:inset-x-2 after:-bottom-px after:h-[2px] after:rounded-full after:bg-[var(--accent-warm)]'
+                      : 'text-slate-400 hover:text-slate-100'
                   }`}
                 >
                   <Icon aria-hidden="true" className="h-4 w-4 text-sky-300" />

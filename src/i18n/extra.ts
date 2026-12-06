@@ -7,6 +7,15 @@ import { FriendAction, LocaleCode, PathwayCategoryGroup } from '../types/mindsyn
  */
 export interface ExtraStrings {
   nav: { urgentHelp: string };
+  hero: {
+    greeting: { morning: string; afternoon: string; evening: string };
+    greetingLine: (greeting: string) => string;
+    headline: string;
+    body: string;
+    primaryCta: string;
+    secondaryCta: string;
+    reassurance: string;
+  };
   report: {
     heading: string;
     body: string;
@@ -125,6 +134,15 @@ export interface ExtraStrings {
 export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
   en: {
     nav: { urgentHelp: 'Urgent help' },
+    hero: {
+      greeting: { morning: 'morning', afternoon: 'afternoon', evening: 'evening' },
+      greetingLine: (greeting) => `Good ${greeting}. You do not have to explain anything.`,
+      headline: 'A quieter place to come back to yourself.',
+      body: 'One short check-in, a slow 4-2-6 breath, and a soundscape you can shape. Nothing to prove, nothing to finish.',
+      primaryCta: 'Start a 60-second check-in',
+      secondaryCta: 'Just breathe',
+      reassurance: 'Private by design: your notes and moods stay in this browser.',
+    },
     report: {
       heading: 'Phase 13 review',
       body: 'An independent audit of this prototype: 14 scored dimensions, the ten biggest weaknesses, the roadmap and the vision, written in plain text.',
@@ -279,6 +297,15 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
   },
   fa: {
     nav: { urgentHelp: 'کمک فوری' },
+    hero: {
+      greeting: { morning: 'صبح', afternoon: 'بعدازظهر', evening: 'شب' },
+      greetingLine: (greeting) => `روز ${greeting} بخیر. لازم نیست چیزی توضیح بدهید.`,
+      headline: 'جایی آرام‌تر برای بازگشت به خودتان.',
+      body: 'یک چک‌این کوتاه، یک نفس آرام ۴-۲-۶ و صدایی که خودتان شکل می‌دهید. نه چیزی برای اثبات، نه چیزی برای تمام‌کردن.',
+      primaryCta: 'شروع چک‌این ۶۰ ثانیه‌ای',
+      secondaryCta: 'فقط نفس بکش',
+      reassurance: 'محرمانه از پایه: یادداشت‌ها و حال‌وهوای شما در همین مرورگر می‌ماند.',
+    },
     report: {
       heading: 'گزارش بازبینی فاز ۱۳',
       body: 'ممیزی مستقل این نمونه: ۱۴ محور امتیازدهی‌شده، ده ضعف بزرگ، نقشه راه و چشم‌انداز، به متن ساده.',
