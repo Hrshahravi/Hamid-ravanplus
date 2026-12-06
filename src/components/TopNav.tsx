@@ -1,4 +1,4 @@
-import { Compass, Languages, Layers, LifeBuoy, Orbit, Users, Wind } from 'lucide-react';
+import { Compass, DoorOpen, Languages, Layers, LifeBuoy, Orbit, Users, Wind } from 'lucide-react';
 import { EXTRA_STRINGS } from '../i18n/extra';
 import { UI_STRINGS } from '../i18n/translations';
 import { LocaleCode, ScreenId } from '../types/mindsync';
@@ -31,6 +31,7 @@ export function TopNav({
     { id: 'today', label: t.nav.calmHub, Icon: Wind },
     { id: 'pathways', label: t.nav.pathways, Icon: Compass },
     { id: 'community', label: t.nav.social, Icon: Users },
+    { id: 'rooms', label: lang === 'fa' ? 'اتاق‌ها' : 'Rooms', Icon: DoorOpen },
   ];
 
   return (
@@ -118,7 +119,7 @@ export function TopNav({
       {/* Mobile bottom bar (< 15% mobile viewport height) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-white/10 bg-[#070b14]/90 backdrop-blur-2xl lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 bg-[#070b14]/90 backdrop-blur-2xl lg:hidden"
       >
         {navItems.map(({ id, label, Icon }) => {
           const active = activeScreen === id;

@@ -1,6 +1,7 @@
 import { FileText, Layers } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { CalmHub } from './components/CalmHub';
+import { RoomsExperience } from './components/RoomsExperience';
 import { SanctuaryHero } from './components/SanctuaryHero';
 import { CommunityCircles } from './components/CommunityCircles';
 import { ReminderBanner } from './components/DailyCheckIn';
@@ -458,6 +459,7 @@ export default function App() {
             onHeartGratitude={handleHeartGratitude}
           />
         )}
+        {activeScreen === 'rooms' && <RoomsExperience lang={lang} />}
       </main>
 
       <footer className="relative z-10 mx-auto max-w-[1360px] border-t border-white/10 px-4 py-5 text-xs text-slate-400 sm:px-6 lg:px-8">
