@@ -27,13 +27,13 @@ test('the built app loads every asset and renders the home screen', async ({ pag
   expect(consoleErrors).toEqual([]);
 });
 
-test('the Storyboard drawer opens and shows the one-click copy button', async ({ page }) => {
+test('the Storyboard drawer opens with its five stages', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   await page.getByRole('button', { name: 'Storyboard' }).first().click();
   await expect(page.getByTestId('storyboard-dialog')).toBeVisible();
-  await expect(page.getByTestId('report-copy-button')).toBeVisible();
+  await expect(page.getByTestId('storyboard-dialog').locator('article')).toHaveCount(5);
   expect(errors).toEqual([]);
 });
 

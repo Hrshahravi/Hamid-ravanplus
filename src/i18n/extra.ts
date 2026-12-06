@@ -16,23 +16,6 @@ export interface ExtraStrings {
     secondaryCta: string;
     reassurance: string;
   };
-  report: {
-    heading: string;
-    body: string;
-    footerLabel: string;
-    footerHint: string;
-    open: string;
-    download: string;
-    copy: string;
-    copied: string;
-    copyFailed: string;
-    copiedHint: string;
-    copyFailedHint: string;
-    statusHeading: string;
-    statusBody: string;
-    statusNote: string;
-    note: string;
-  };
   hub: {
     muteAudio: string;
     unmuteAudio: string;
@@ -142,24 +125,6 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
       primaryCta: 'Start a 60-second check-in',
       secondaryCta: 'Just breathe',
       reassurance: 'Private by design: your notes and moods stay in this browser.',
-    },
-    report: {
-      heading: 'Phase 13 review',
-      body: 'An independent audit of this prototype: 14 scored dimensions, the ten biggest weaknesses, the roadmap and the vision, written in plain text.',
-      footerLabel: 'Phase 13 review',
-      footerHint: 'Independent audit · .txt · Persian',
-      open: 'Open report',
-      download: 'Download .txt',
-      copy: 'Copy report',
-      copied: 'Copied',
-      copyFailed: 'Copy failed',
-      copiedHint: 'The whole report is on your clipboard now.',
-      copyFailedHint: 'The browser blocked the copy. Open the report and copy it there instead.',
-      statusHeading: 'Phase 2 status',
-      statusBody:
-        'Where the design system, accessibility, CI and 3D work stand right now, with what is verified and what is still pending.',
-      statusNote: 'Prepared from the repository and CI evidence. Persian, plain text.',
-      note: 'A static text file. It holds no personal data and nothing is tracked.',
     },
     hub: {
       muteAudio: 'Mute',
@@ -305,24 +270,6 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
       primaryCta: 'شروع چک‌این ۶۰ ثانیه‌ای',
       secondaryCta: 'فقط نفس بکش',
       reassurance: 'محرمانه از پایه: یادداشت‌ها و حال‌وهوای شما در همین مرورگر می‌ماند.',
-    },
-    report: {
-      heading: 'گزارش بازبینی فاز ۱۳',
-      body: 'ممیزی مستقل این نمونه: ۱۴ محور امتیازدهی‌شده، ده ضعف بزرگ، نقشه راه و چشم‌انداز، به متن ساده.',
-      footerLabel: 'گزارش فاز ۱۳',
-      footerHint: 'ممیزی مستقل · .txt · فارسی',
-      open: 'باز کردن گزارش',
-      download: 'دانلود .txt',
-      copy: 'کپی گزارش',
-      copied: 'کپی شد',
-      copyFailed: 'کپی نشد',
-      copiedHint: 'کل گزارش اکنون در کلیپ‌بورد شماست.',
-      copyFailedHint: 'مرورگر کپی را مسدود کرد. گزارش را باز کنید و از همان‌جا کپی کنید.',
-      statusHeading: 'وضعیت فاز ۲',
-      statusBody:
-        'جایگاه فعلی سیستم طراحی، دسترس‌پذیری، CI و کار سه‌بعدی؛ با آنچه تأیید شده و آنچه هنوز در انتظار است.',
-      statusNote: 'بر پایه شواهد مخزن و CI. فارسی، متن ساده.',
-      note: 'یک فایل متنی ثابت. هیچ داده شخصی ندارد و هیچ چیزی ردیابی نمی‌شود.',
     },
     hub: {
       muteAudio: 'بی‌صدا',

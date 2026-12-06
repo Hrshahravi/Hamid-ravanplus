@@ -1,4 +1,4 @@
-import { FileText, Layers } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { CalmHub } from './components/CalmHub';
 import { RoomsExperience } from './components/RoomsExperience';
@@ -16,7 +16,6 @@ import {
   INITIAL_SOCIAL_FEED,
 } from './data/platformsData';
 import { useCheckIn } from './hooks/useCheckIn';
-import { EXTRA_STRINGS } from './i18n/extra';
 import { localizePathway, UI_STRINGS } from './i18n/translations';
 import {
   AudioRoom,
@@ -45,7 +44,6 @@ import {
   createSocialPost,
   generateCompanionReply,
 } from './utils/companionEngine';
-import { REVIEW_REPORT_URL } from './utils/reviewReport';
 
 const LANG_STORAGE_KEY = 'ravanplus.lang.v1';
 
@@ -352,7 +350,6 @@ export default function App() {
   };
 
   const footerStrings = UI_STRINGS[lang].footer;
-  const ex = EXTRA_STRINGS[lang];
 
   return (
     <div className="spatial-canvas relative min-h-screen text-slate-100 pb-20 lg:pb-12">
@@ -489,17 +486,6 @@ export default function App() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p>{footerStrings.tagline}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={REVIEW_REPORT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={ex.report.footerHint}
-              data-testid="review-report-link"
-              className="liquid-pill inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/15"
-            >
-              <FileText aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
-              <span>{ex.report.footerLabel}</span>
-            </a>
             <button
               type="button"
               onClick={() => setStoryboardOpen(true)}

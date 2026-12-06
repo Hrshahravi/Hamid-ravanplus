@@ -2,23 +2,17 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarClock,
-  Check,
   Compass,
-  Copy,
-  Download,
-  FileText,
   Headphones,
   Heart,
   Layers,
   Smile,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { STORYBOARD_STEPS } from '../data/platformsData';
-import { EXTRA_STRINGS } from '../i18n/extra';
 import { localizeStoryboardStep, UI_STRINGS } from '../i18n/translations';
 import { LocaleCode, StoryboardStep } from '../types/mindsync';
-import { REVIEW_REPORT_FILENAME, REVIEW_REPORT_URL, STATUS_REPORT_FILENAME, STATUS_REPORT_URL } from '../utils/reviewReport';
 
 interface StoryboardDrawerProps {
   lang: LocaleCode;
@@ -48,9 +42,6 @@ export function StoryboardDrawer({
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  // Declared before the early return so the hook order never changes on open.
-  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const [statusCopyState, setStatusCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   // Escape to close, Tab trapped inside, page scroll locked, focus restored on close.
   useEffect(() => {
@@ -90,27 +81,7 @@ export function StoryboardDrawer({
   if (!open) return null;
 
   const t = UI_STRINGS[lang].storyboard;
-  const ex = EXTRA_STRINGS[lang];
   const JumpArrow = lang === 'fa' ? ArrowLeft : ArrowRight;
-
-  // One tap copies the whole report, without opening or downloading it first.
-  const copyFrom = async (
-    url: string,
-    setState: (state: 'idle' | 'copied' | 'failed') => void,
-  ) => {    try {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error(`Report request failed with ${response.status}.`);
-      const text = await response.text();
-      await navigator.clipboard.writeText(text);
-      setState('copied');
-    } catch {
-      setState('failed');
-    }
-  };
-
-  // One tap copies the whole report, without opening or downloading it first.
-  const handleCopyReport = () => copyFrom(REVIEW_REPORT_URL, setCopyState);
-  const handleCopyStatus = () => copyFrom(STATUS_REPORT_URL, setStatusCopyState);
 
   return (
     <div
@@ -195,121 +166,6 @@ export function StoryboardDrawer({
               </article>
             );
           })}
-        </div>
-
-        <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <p className="flex items-center gap-1.5 font-display text-sm font-semibold text-slate-50">
-              <FileText aria-hidden="true" className="h-4 w-4 text-sky-300" />
-              <span>{ex.report.heading}</span>
-            </p>
-            <p className="text-xs leading-relaxed text-slate-300">{ex.report.body}</p>
-            <p className="text-[11px] leading-relaxed text-slate-400">{ex.report.note}</p>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopyReport}
-              data-testid="report-copy-button"
-              className="liquid-pill inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-100 transition-colors hover:bg-white/15"
-            >
-              {copyState === 'copied' ? (
-                <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-300" />
-              ) : (
-                <Copy aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
-              )}
-              <span>
-                {copyState === 'copied'
-                  ? ex.report.copied
-                  : copyState === 'failed'
-                    ? ex.report.copyFailed
-                    : ex.report.copy}
-              </span>
-            </button>
-            <a
-              href={REVIEW_REPORT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="report-open-link"
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-sky-200 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-100"
-            >
-              <FileText aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>{ex.report.open}</span>
-            </a>
-            <a
-              href={REVIEW_REPORT_URL}
-              download={REVIEW_REPORT_FILENAME}
-              data-testid="report-download-link"
-              className="liquid-pill inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-100 transition-colors hover:bg-white/15"
-            >
-              <Download aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
-              <span>{ex.report.download}</span>
-            </a>
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <p className="flex items-center gap-1.5 font-display text-sm font-semibold text-slate-50">
-              <FileText aria-hidden="true" className="h-4 w-4 text-sky-300" />
-              <span>{ex.report.statusHeading}</span>
-            </p>
-            <p className="text-xs leading-relaxed text-slate-300">{ex.report.statusBody}</p>
-            <p className="text-[11px] leading-relaxed text-slate-400">{ex.report.statusNote}</p>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleCopyStatus}
-              data-testid="report-copy-status"
-              className="liquid-pill inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-100 transition-colors hover:bg-white/15"
-            >
-              {statusCopyState === 'copied' ? (
-                <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-300" />
-              ) : (
-                <Copy aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
-              )}
-              <span>
-                {statusCopyState === 'copied'
-                  ? ex.report.copied
-                  : statusCopyState === 'failed'
-                    ? ex.report.copyFailed
-                    : ex.report.copy}
-              </span>
-            </button>
-            <a
-              href={STATUS_REPORT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="report-open-status"
-              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-sky-200 px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-100"
-            >
-              <FileText aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>{ex.report.open}</span>
-            </a>
-            <a
-              href={STATUS_REPORT_URL}
-              download={STATUS_REPORT_FILENAME}
-              data-testid="report-download-status"
-              className="liquid-pill inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-100 transition-colors hover:bg-white/15"
-            >
-              <Download aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
-              <span>{ex.report.download}</span>
-            </a>
-          </div>
-        </div>
-
-        <div aria-live="polite" className="min-h-[1rem] text-xs">
-          {(copyState === 'copied' || statusCopyState === 'copied') && (
-            <p className="text-emerald-300">{ex.report.copiedHint}</p>
-          )}
-          {(copyState === 'failed' || statusCopyState === 'failed') && (
-            <p role="alert" className="text-amber-300">
-              {ex.report.copyFailedHint}
-            </p>
-          )}
         </div>
       </div>
     </div>
