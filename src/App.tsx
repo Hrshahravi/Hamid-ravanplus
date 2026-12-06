@@ -47,6 +47,18 @@ import {
 } from './utils/companionEngine';
 import { REVIEW_REPORT_URL } from './utils/reviewReport';
 
+const LANG_STORAGE_KEY = 'ravanplus.lang.v1';
+
+/** Persian is the product's first language; English is the secondary one. */
+function readStoredLang(): LocaleCode {
+  try {
+    const value = typeof window !== 'undefined' ? window.localStorage.getItem(LANG_STORAGE_KEY) : null;
+    return value === 'en' || value === 'fa' ? value : 'fa';
+  } catch {
+    return 'fa';
+  }
+}
+
 const INITIAL_MESSAGES: ChatMessage[] = [
   {
     id: 'msg-welcome',
@@ -78,15 +90,21 @@ const INITIAL_SCHEDULE: ScheduleItem[] = [
 ];
 
 export default function App() {
-  const [lang, setLang] = useState<LocaleCode>('en');
+  const [lang, setLang] = useState<LocaleCode>(readStoredLang);
   const [activeScreen, setActiveScreen] =
     useState<Exclude<ScreenId, 'storyboard' | 'companion'>>('today');
   const [storyboardOpen, setStoryboardOpen] = useState(false);
 
   // Sync HTML lang and dir attributes for full RTL/LTR support
+  // Persian is the default; the choice survives reloads and is announced in the document.
   useEffect(() => {
-    document.documentElement.lang = lang;
+    document.documentElement.lang = lang === 'fa' ? 'fa-IR' : 'en-US';
     document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // A blocked storage keeps the language in memory for this visit.
+    }
   }, [lang]);
 
   // Calm Hub state
