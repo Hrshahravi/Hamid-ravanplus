@@ -26,8 +26,8 @@ import {
 
 const FLOOR_HEX = '#19221e';
 const CORRIDOR_HEX = '#223029';
-const WALL_HEX = '#2b3730';
-const PLASTER_HEX = '#cabfa8';
+const WALL_HEX = '#33423a';
+const PLASTER_HEX = '#bfb49d';
 const WOOD_HEX = '#4d3b2a';
 const DARK_WOOD_HEX = '#2f2519';
 const METAL_HEX = '#5a655f';
@@ -124,7 +124,7 @@ function Pane({
   size,
   position,
   rotation,
-  opacity = 0.16,
+  opacity = 0.12,
 }: {
   size: Pair;
   position: Vec3;
@@ -134,15 +134,8 @@ function Pane({
   return (
     <mesh position={position} rotation={rotation}>
       <planeGeometry args={size} />
-      <meshPhysicalMaterial
-        color={GLASS_HEX}
-        transparent
-        opacity={opacity}
-        roughness={0.08}
-        metalness={0.1}
-        side={THREE.DoubleSide}
-        depthWrite={false}
-      />
+      {/* Unlit glass: no specular glare, so the room behind it stays readable. */}
+      <meshBasicMaterial color={GLASS_HEX} transparent opacity={opacity} side={THREE.DoubleSide} depthWrite={false} />
     </mesh>
   );
 }
@@ -904,8 +897,13 @@ export default function RoomsScene({
   const quality = QUALITY_SETTINGS[profile];
   const activeRoom = activeRoomId ? ROOMS.find((room) => room.id === activeRoomId) ?? null : null;
   const view: View = activeRoom ? { kind: 'room', id: activeRoom.id } : { kind: 'corridor', slot };
-  const title = activeRoom ? (lang === 'fa' ? activeRoom.nameFa : activeRoom.nameEn) : '';
-  const purpose = activeRoom ? (lang === 'fa' ? activeRoom.purposeFa : activeRoom.purposeEn) : '';
+  const place = activeRoom
+    ? lang === 'fa'
+      ? activeRoom.nameFa
+      : activeRoom.nameEn
+    : lang === 'fa'
+      ? `راهرو · ایستگاه ${slot + 1} از ۴`
+      : `Corridor · stop ${slot + 1} of 4`;
 
   return (
     <div className="space-y-3" data-testid="clinic-scene">
@@ -966,7 +964,12 @@ export default function RoomsScene({
           </Canvas>
         )}
 
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/15 bg-[#07100f]/80 px-3 py-2 backdrop-blur-xl">
+        {/* The name stays in one short pill, so the room itself keeps the frame. */}
+        <p className="pointer-events-none absolute inset-x-3 top-3 w-fit max-w-[70%] truncate rounded-xl border border-white/15 bg-[#07100f]/80 px-3 py-1.5 text-xs text-[var(--text-muted-warm)] backdrop-blur-xl">
+          {place}
+        </p>
+
+        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between gap-2">
           <div className="pointer-events-auto flex items-center gap-2">
             <button
               type="button"
@@ -975,7 +978,7 @@ export default function RoomsScene({
                 setSlot((prev) => (prev + 3) % 4);
               }}
               data-testid="corridor-prev"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 px-3 text-sm text-slate-100"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 bg-[#07100f]/70 px-3 text-sm text-slate-100 backdrop-blur-xl"
             >
               {lang === 'fa' ? 'قبلی' : 'Previous'}
             </button>
@@ -986,24 +989,17 @@ export default function RoomsScene({
                 setSlot((prev) => (prev + 1) % 4);
               }}
               data-testid="corridor-next"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 px-3 text-sm text-slate-100"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 bg-[#07100f]/70 px-3 text-sm text-slate-100 backdrop-blur-xl"
             >
               {lang === 'fa' ? 'بعدی' : 'Next'}
             </button>
           </div>
-          <p className="pointer-events-auto text-xs text-[var(--text-muted-warm)]">
-            {activeRoom
-              ? `${title} · ${purpose}`
-              : lang === 'fa'
-                ? `راهرو · ایستگاه ${slot + 1} از ۴`
-                : `Corridor · stop ${slot + 1} of 4`}
-          </p>
           {activeRoom && (
             <button
               type="button"
               onClick={() => onSelect(null)}
-              data-testid="rooms-back"
-              className="pointer-events-auto inline-flex min-h-[44px] items-center rounded-xl border border-white/20 px-3 text-sm text-slate-100"
+              data-testid="corridor-back"
+              className="pointer-events-auto inline-flex min-h-[44px] items-center rounded-xl border border-white/20 bg-[#07100f]/70 px-3 text-sm text-slate-100 backdrop-blur-xl"
             >
               {lang === 'fa' ? 'بازگشت به راهرو' : 'Back to the corridor'}
             </button>

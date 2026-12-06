@@ -26,9 +26,17 @@ jobs:
           echo "preview server did not start" >&2
           cat preview.log >&2
           exit 1
-      - run: npx playwright test
-        env:
-          E2E_BASE_URL: http://127.0.0.1:4173
+      - name: Run the browser tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npx playwright test 2>&1 | tee playwright-output.log
+      # The failing tests print their diagnostics first, so make sure they reach
+      # the end of this job's log instead of scrolling out of it.
+      - name: Show each failure's diagnostics
+        if: failure()
+        shell: bash
+        run: awk '/^  [0-9]+\) \[chromium\]/{show=1} show' playwright-output.log | head -160
       - name: Upload the Playwright report
         if: always()
         uses: actions/upload-artifact@v4
