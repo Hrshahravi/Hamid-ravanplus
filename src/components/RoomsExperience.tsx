@@ -1,4 +1,21 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+
+/**
+ * A crash inside the 3D scene must never blank the whole clinic: the boundary
+ * keeps the page alive and the room list below stays usable.
+ */
+class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render(): ReactNode {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
 import { LocaleCode } from '../types/mindsync';
 import { ROOMS } from '../three/rooms/roomsData';
 import {
@@ -46,7 +63,20 @@ export function RoomsExperience({ lang }: { lang: LocaleCode }) {
       </div>
 
       {profile !== 'accessible' && (
-        <Suspense
+        <SceneBoundary
+          fallback={
+            <p
+              role="alert"
+              data-testid="rooms-3d-fallback"
+              className="rounded-2xl border border-amber-300/30 bg-amber-300/10 p-4 text-xs leading-relaxed text-amber-100"
+            >
+              {lang === 'fa'
+                ? 'نمای سه‌بعدی روی این دستگاه باز نشد. هشت اتاق از فهرست زیر قابل انتخاب و استفاده هستند.'
+                : 'The 3D view could not start on this device. All eight rooms stay usable in the list below.'}
+            </p>
+          }
+        >
+          <Suspense
           fallback={
             <div className="spatial-glass flex h-[380px] items-center justify-center rounded-[28px] text-sm text-slate-300">
               {lang === 'fa' ? 'در حال آماده‌سازی اتاق‌ها…' : 'Preparing the rooms…'}
@@ -59,7 +89,8 @@ export function RoomsExperience({ lang }: { lang: LocaleCode }) {
             activeRoomId={activeRoomId}
             onSelect={setActiveRoomId}
           />
-        </Suspense>
+          </Suspense>
+        </SceneBoundary>
       )}
 
       {activeRoom && activeConsultant && (
