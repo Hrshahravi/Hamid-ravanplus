@@ -206,17 +206,40 @@ function CinematicCamera({ active }: { active: boolean }) {
   const focus = useRef(new THREE.Vector3(0, 1.6, 0));
 
   useFrame((state, delta) => {
-    const target = active
-      ? new THREE.Vector3(0, 1.7, 3.6)
-      : new THREE.Vector3(Math.sin(state.clock.elapsedTime * 0.06) * 3, 9, 16);
+    if (active) {
+      // Entering a room: stand in front of the desk at eye height, not behind a
+      // wall and not far away, so the room is visible the moment it opens.
+      const x = THREE.MathUtils.damp(camera.position.x, 0, 6, delta);
+      const y = THREE.MathUtils.damp(camera.position.y, 1.75, 6, delta);
+      const z = THREE.MathUtils.damp(camera.position.z, 4.2, 6, delta);
+      camera.position.set(x, y, z);
+      camera.lookAt(0, 1.15, -2.4);
+      return;
+    }
+    const target = new THREE.Vector3(Math.sin(state.clock.elapsedTime * 0.06) * 3, 9, 16);
     camera.position.x = THREE.MathUtils.damp(camera.position.x, target.x, 1.8, delta);
     camera.position.y = THREE.MathUtils.damp(camera.position.y, target.y, 1.8, delta);
     camera.position.z = THREE.MathUtils.damp(camera.position.z, target.z, 1.8, delta);
-    focus.current.set(0, active ? 1.4 : 0.6, active ? -4 : 0);
+    focus.current.set(0, 0.6, 0);
     camera.lookAt(focus.current);
   });
 
-  return null;
+  // The room must be lit even if its own furniture carries no lights.
+  if (!active) return null;
+  return (
+    <>
+      <ambientLight intensity={0.9} color="#f7ead4" />
+      <pointLight position={[0, 2.8, 1.6]} intensity={28} distance={18} color="#ffe9c7" />
+      <spotLight
+        position={[0, 4.6, 2.8]}
+        angle={0.85}
+        penumbra={0.85}
+        intensity={40}
+        distance={26}
+        color="#fdf3e0"
+      />
+    </>
+  );
 }
 
 export default function RoomsScene({ lang, profile, activeRoomId, onSelect }: RoomsSceneProps) {
