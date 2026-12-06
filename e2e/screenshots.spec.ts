@@ -45,3 +45,45 @@ test('screenshot vault locked and journal unlocked', async ({ page }, testInfo) 
     contentType: 'image/png',
   });
 });
+
+
+// The clinic: the corridor and each of the eight rooms, so a screenshot of the
+// 3D view exists for every stop of the corridor and every room.
+const CLINIC_ROOMS = [
+  'child-adolescent',
+  'clinical-psychology',
+  'individual-therapy',
+  'couples-family',
+  'sex-therapy',
+  'anxiety-stress',
+  'trauma-grief',
+  'addiction',
+];
+
+test('screenshot the clinic corridor and the eight rooms', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /اتاق/ }).first().click();
+  await expect(page.getByTestId('clinic-scene')).toBeVisible();
+
+  testInfo.annotations.push({
+    type: 'webgl',
+    description: (await page.locator('canvas').count()) > 0 ? 'canvas mounted' : 'no canvas',
+  });
+
+  await testInfo.attach('shot-clinic-corridor.png', {
+    body: await page.screenshot({ fullPage: false }),
+    contentType: 'image/png',
+  });
+
+  for (const id of CLINIC_ROOMS) {
+    await page.getByTestId(`room-${id}`).click();
+    await expect(page.getByTestId('rooms-active')).toBeVisible();
+    await testInfo.attach(`shot-clinic-${id}.png`, {
+      body: await page.screenshot({ fullPage: false }),
+      contentType: 'image/png',
+    });
+    await page.getByTestId('rooms-back').click();
+    await expect(page.getByTestId('rooms-active')).toHaveCount(0);
+  }
+});

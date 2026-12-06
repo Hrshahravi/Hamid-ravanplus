@@ -1,5 +1,6 @@
 import { Layers } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { CalmHub } from './components/CalmHub';
 import { RoomsExperience } from './components/RoomsExperience';
 import { SanctuaryHero } from './components/SanctuaryHero';

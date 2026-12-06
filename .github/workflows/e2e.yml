@@ -36,31 +36,3 @@ jobs:
           name: playwright-report
           path: playwright-report
           retention-days: 7
-
-  preview:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
-      - name: Check whether the preview is reachable
-        run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" https://hamid-ravanplus-gkkr--preview.freemilk.app/ || true)
-          echo "preview answered $code"
-          if [ "$code" != "200" ]; then
-            echo "::error::The private preview answered $code, so it cannot be tested without the owner's session."
-            exit 1
-          fi
-      - run: npx playwright test e2e/app.spec.ts e2e/vault.spec.ts
-        env:
-          E2E_BASE_URL: https://hamid-ravanplus-gkkr--preview.freemilk.app
-      - name: Upload the preview report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: preview-report
-          path: playwright-report
-          retention-days: 7

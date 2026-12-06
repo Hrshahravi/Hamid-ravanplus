@@ -1,12 +1,12 @@
 export type RoomFurniture =
-  | 'reception'
-  | 'pair-chairs'
   | 'circle-chairs'
-  | 'cushion'
   | 'assessment-desk'
-  | 'shelves'
-  | 'assistant'
-  | 'garden';
+  | 'pair-chairs'
+  | 'family-sofa'
+  | 'soft-platform'
+  | 'calm-mat'
+  | 'reading-shelves'
+  | 'group-table';
 
 export interface RoomDefinition {
   id: string;
@@ -15,11 +15,19 @@ export interface RoomDefinition {
   purposeEn: string;
   purposeFa: string;
   accentHex: string;
+  /** What stands inside the room; the scene builds each one as its own interior. */
   furniture: RoomFurniture;
-  angleDeg: number;
+  /** Finish of the room floor. */
+  floorHex: string;
+  /** Colour of the room's own light. */
+  lightHex: string;
 }
 
-/** The eight psychology rooms around the atrium, one per specialty. */
+/**
+ * The clinic runs along one corridor: rooms 1–4 on its left wall, rooms 5–8 on
+ * its right. Nothing sits on a circle any more, so the corridor is continuous
+ * and every doorway opens onto it.
+ */
 export const ROOMS: RoomDefinition[] = [
   {
     id: 'child-adolescent',
@@ -29,7 +37,8 @@ export const ROOMS: RoomDefinition[] = [
     purposeFa: 'مدرسه، خانواده و احساس‌های بزرگ، با سرعت خودِ نوجوان.',
     accentHex: '#f2c14e',
     furniture: 'circle-chairs',
-    angleDeg: 0,
+    floorHex: '#2b3a33',
+    lightHex: '#ffe4ae',
   },
   {
     id: 'clinical-psychology',
@@ -39,7 +48,8 @@ export const ROOMS: RoomDefinition[] = [
     purposeFa: 'درک ساختارمند، همراه با ارزیابی تخصصی.',
     accentHex: '#7fb6d9',
     furniture: 'assessment-desk',
-    angleDeg: 45,
+    floorHex: '#26333a',
+    lightHex: '#e6f1ff',
   },
   {
     id: 'individual-therapy',
@@ -49,7 +59,8 @@ export const ROOMS: RoomDefinition[] = [
     purposeFa: 'یک اتاق آرام، یک نفر، یک موضوع در هر لحظه.',
     accentHex: '#9fc7a8',
     furniture: 'pair-chairs',
-    angleDeg: 90,
+    floorHex: '#29352c',
+    lightHex: '#ffeccc',
   },
   {
     id: 'couples-family',
@@ -58,8 +69,9 @@ export const ROOMS: RoomDefinition[] = [
     purposeEn: 'Two chairs and the pattern between people.',
     purposeFa: 'دو صندلی و الگوی میان آدم‌ها.',
     accentHex: '#e0b48f',
-    furniture: 'pair-chairs',
-    angleDeg: 135,
+    furniture: 'family-sofa',
+    floorHex: '#37302a',
+    lightHex: '#ffdfb8',
   },
   {
     id: 'sex-therapy',
@@ -68,8 +80,9 @@ export const ROOMS: RoomDefinition[] = [
     purposeEn: 'A respectful, private space with clear limits.',
     purposeFa: 'فضایی محترمانه و خصوصی با مرزهای روشن.',
     accentHex: '#c8b6e8',
-    furniture: 'cushion',
-    angleDeg: 180,
+    furniture: 'soft-platform',
+    floorHex: '#2d2937',
+    lightHex: '#f2e6ff',
   },
   {
     id: 'anxiety-stress',
@@ -78,8 +91,9 @@ export const ROOMS: RoomDefinition[] = [
     purposeEn: 'A slower breath and one small practical step.',
     purposeFa: 'نفسی آرام‌تر و یک قدم کوچک کاربردی.',
     accentHex: '#d9c58f',
-    furniture: 'cushion',
-    angleDeg: 225,
+    furniture: 'calm-mat',
+    floorHex: '#2e332b',
+    lightHex: '#fff0c9',
   },
   {
     id: 'trauma-grief',
@@ -88,8 +102,9 @@ export const ROOMS: RoomDefinition[] = [
     purposeEn: 'Grounding first, and the crisis path is always open.',
     purposeFa: 'اول زمین‌گیرشدن، و مسیر بحران همیشه باز است.',
     accentHex: '#8fd0c8',
-    furniture: 'shelves',
-    angleDeg: 270,
+    furniture: 'reading-shelves',
+    floorHex: '#253331',
+    lightHex: '#e9fbf7',
   },
   {
     id: 'addiction',
@@ -98,18 +113,42 @@ export const ROOMS: RoomDefinition[] = [
     purposeEn: 'Honest talk about habits, never about stopping medication.',
     purposeFa: 'گفت‌وگوی صادقانه درباره‌ی عادت‌ها، هرگز درباره‌ی قطع دارو.',
     accentHex: '#a9d18e',
-    furniture: 'reception',
-    angleDeg: 315,
+    furniture: 'group-table',
+    floorHex: '#2b3527',
+    lightHex: '#f3ffd9',
   },
 ];
 
-/** Position on the atrium circle, in scene units. */
-export function roomPosition(angleDeg: number, radius = 9): { x: number; z: number } {
-  const rad = (angleDeg * Math.PI) / 180;
-  return {
-    x: Number((Math.cos(rad) * radius).toFixed(3)),
-    z: Number((Math.sin(rad) * radius).toFixed(3)),
-  };
+/** The entrance end of the building; the corridor begins in the lobby. */
+export const CLINIC_NEAR = 21;
+/** The rooms begin here, beyond the lobby, and run to the far wall. */
+export const ROOMS_NEAR = 13;
+/** The far wall, where the last pair of rooms ends. */
+export const CLINIC_FAR = -21;
+/** Four rooms fit between the lobby and the far wall. */
+export const ROOM_DEPTH = (ROOMS_NEAR - CLINIC_FAR) / 4;
+/** The corridor runs from one wall to the other, six units wide. */
+export const CORRIDOR_HALF = 3;
+/** The outer wall of every room. */
+export const OUTER_X = 11;
+/** Floor to ceiling. */
+export const WALL_H = 3.4;
+
+/** 0–3: the position of a room along the corridor. */
+export function roomSlot(id: string): number {
+  const index = ROOMS.findIndex((room) => room.id === id);
+  return index < 0 ? 0 : index % 4;
+}
+
+/** −1 for the four rooms on the left of the corridor, 1 for the right. */
+export function roomSide(id: string): -1 | 1 {
+  const index = ROOMS.findIndex((room) => room.id === id);
+  return index < 4 ? -1 : 1;
+}
+
+/** Where a room's centre sits on the corridor axis (z). */
+export function roomCenterZ(slot: number): number {
+  return ROOMS_NEAR - ROOM_DEPTH * (slot + 0.5);
 }
 
 export function roomById(id: string): RoomDefinition {
