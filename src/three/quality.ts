@@ -59,3 +59,43 @@ export const QUALITY_SETTINGS: Record<QualityProfile, QualitySettings> = {
   low: { profile: 'low', dpr: [0.8, 1], shadows: false, motes: 120, antialias: false },
   accessible: { profile: 'accessible', dpr: [1, 1], shadows: false, motes: 0, antialias: false },
 };
+
+/** How long each performance window lasts before the profile may change. */
+export const QUALITY_SAMPLE_SECONDS = 2;
+const DOWNGRADE_FPS = 48;
+const UPGRADE_FPS = 58;
+const DOWNGRADE_STREAK = 2;
+const UPGRADE_STREAK = 5;
+
+const RENDER_ORDER: Array<Exclude<QualityProfile, 'accessible'>> = ['low', 'balanced', 'high'];
+
+export interface QualityState {
+  profile: QualityProfile;
+  downgrades: number;
+  upgrades: number;
+}
+
+export function initialQualityState(profile: QualityProfile): QualityState {
+  return { profile, downgrades: 0, upgrades: 0 };
+}
+
+/**
+ * Chooses the next profile from one measured FPS window. Hysteresis keeps it
+ * calm: several slow windows are needed to drop a level, and many comfortable
+ * ones to climb, so the picture never flickers between profiles.
+ */
+export function nextQualityState(state: QualityState, fps: number): QualityState {
+  if (state.profile === 'accessible' || !Number.isFinite(fps)) return state;
+
+  const index = RENDER_ORDER.indexOf(state.profile as Exclude<QualityProfile, 'accessible'>);
+  const downgrades = fps < DOWNGRADE_FPS ? state.downgrades + 1 : 0;
+  const upgrades = fps >= UPGRADE_FPS ? state.upgrades + 1 : 0;
+
+  if (downgrades >= DOWNGRADE_STREAK && index > 0) {
+    return { profile: RENDER_ORDER[index - 1], downgrades: 0, upgrades: 0 };
+  }
+  if (upgrades >= UPGRADE_STREAK && index < RENDER_ORDER.length - 1) {
+    return { profile: RENDER_ORDER[index + 1], downgrades: 0, upgrades: 0 };
+  }
+  return { profile: state.profile, downgrades, upgrades };
+}

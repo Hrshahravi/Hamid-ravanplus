@@ -80,6 +80,7 @@ export function ImmersiveSanctuary({
             profile={profile}
             breathing={breathing}
             breathingElapsed={breathingElapsed}
+            onQualityChange={setProfile}
           />
         </Suspense>
       </SceneBoundary>

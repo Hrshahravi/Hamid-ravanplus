@@ -1,13 +1,53 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { QUALITY_SETTINGS, QualityProfile } from './quality';
+import {
+  QUALITY_SETTINGS,
+  QUALITY_SAMPLE_SECONDS,
+  QualityProfile,
+  QualityState,
+  initialQualityState,
+  nextQualityState,
+} from './quality';
 import { breathScale } from '../utils/breathingCycle';
 
 interface SanctuarySceneProps {
   profile: Exclude<QualityProfile, 'accessible'>;
   breathing: boolean;
   breathingElapsed: number;
+  onQualityChange?: (profile: Exclude<QualityProfile, 'accessible'>) => void;
+}
+
+/**
+ * Watches the measured frame rate and only proposes a change once it settles,
+ * so the picture never flickers between quality profiles.
+ */
+function QualityWatcher({
+  profile,
+  onChange,
+}: {
+  profile: Exclude<QualityProfile, 'accessible'>;
+  onChange: (profile: Exclude<QualityProfile, 'accessible'>) => void;
+}) {
+  const state = useRef<QualityState>(initialQualityState(profile));
+  const frames = useRef(0);
+  const seconds = useRef(0);
+
+  useFrame((_, delta) => {
+    frames.current += 1;
+    seconds.current += delta;
+    if (seconds.current < QUALITY_SAMPLE_SECONDS) return;
+    const fps = frames.current / seconds.current;
+    frames.current = 0;
+    seconds.current = 0;
+    const next = nextQualityState(state.current, fps);
+    state.current = next;
+    if (next.profile !== profile) {
+      onChange(next.profile as Exclude<QualityProfile, 'accessible'>);
+    }
+  });
+
+  return null;
 }
 
 function BreathOrb({
@@ -102,6 +142,7 @@ export default function SanctuaryScene({
   profile,
   breathing,
   breathingElapsed,
+  onQualityChange,
 }: SanctuarySceneProps) {
   const settings = QUALITY_SETTINGS[profile];
   const [pageHidden, setPageHidden] = useState(false);
@@ -153,6 +194,9 @@ export default function SanctuaryScene({
       </mesh>
 
       <BreathOrb breathing={breathing} elapsedSeconds={breathingElapsed} />
+      {onQualityChange && (
+        <QualityWatcher profile={profile} onChange={onQualityChange} />
+      )}
       {settings.motes > 0 && <Motes count={settings.motes} />}
       <CinematicRig enabled />
     </Canvas>
