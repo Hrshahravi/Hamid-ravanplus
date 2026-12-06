@@ -40,7 +40,7 @@ test('the Storyboard drawer opens and shows the one-click copy button', async ({
 test('the Persian layout switches direction and keeps the same screens', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('language-toggle-button').click();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'fa');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fa-IR');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByTestId('daily-check-in')).toBeVisible();
   await page.getByTestId('language-toggle-button').click();
