@@ -356,7 +356,12 @@ export default function App() {
 
   return (
     <div className="spatial-canvas relative min-h-screen text-slate-100 pb-20 lg:pb-12">
-      <ImmersiveSanctuary breathing={breathingActive} breathingElapsed={breathingElapsed} />
+      {/* Phones cannot keep two live WebGL contexts; the rooms screen needs its own. */}
+      {activeScreen === 'rooms' ? (
+        <AmbientBackdrop />
+      ) : (
+        <ImmersiveSanctuary breathing={breathingActive} breathingElapsed={breathingElapsed} />
+      )}
 
       <TopNav
         lang={lang}

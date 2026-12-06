@@ -268,11 +268,12 @@ function ClinicCamera({ view }: { view: View }) {
   return null;
 }
 
-export default function RoomsScene({ lang, profile, activeRoomId, onSelect }: {
+export default function RoomsScene({ lang, profile, activeRoomId, onSelect, onFailure }: {
   lang: LocaleCode;
   profile: Exclude<QualityProfile, 'accessible'>;
   activeRoomId: string | null;
   onSelect: (id: string | null) => void;
+  onFailure?: () => void;
 }) {
   const [slot, setSlot] = useState(0);
   const activeRoom = activeRoomId ? ROOMS.find((room) => room.id === activeRoomId) ?? null : null;
@@ -289,8 +290,16 @@ export default function RoomsScene({ lang, profile, activeRoomId, onSelect }: {
           shadows
           dpr={profile === 'high' ? 1.6 : 1.1}
           camera={{ position: [0, 2.4, 16], fov: 50, near: 0.1, far: 80 }}
-          gl={{ antialias: true, powerPreference: 'high-performance' }}
+          gl={{ antialias: true, powerPreference: profile === 'high' ? 'high-performance' : 'default' }}
           onPointerMissed={() => onSelect(null)}
+          onCreated={({ gl }) => {
+            // A phone can lose the WebGL context under memory pressure; tell the
+            // page instead of leaving a black canvas behind.
+            gl.domElement.addEventListener('webglcontextlost', (event) => {
+              event.preventDefault();
+              onFailure?.();
+            });
+          }}
         >
           <color attach="background" args={['#08110f']} />
           <fog attach="fog" args={['#08110f', 30, 60]} />
