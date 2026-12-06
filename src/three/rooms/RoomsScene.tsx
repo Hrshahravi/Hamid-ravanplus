@@ -250,7 +250,7 @@ export default function RoomsScene({ lang, profile, activeRoomId, onSelect }: Ro
           <button
             type="button"
             onClick={() => onSelect(null)}
-            data-testid="rooms-back"
+            aria-label={lang === 'fa' ? 'بازگشت به راهرو' : 'Back to the atrium'}
             className="pointer-events-auto inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/20 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-white/10"
             style={{ borderColor: accent }}
           >
