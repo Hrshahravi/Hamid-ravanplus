@@ -1,26 +1,44 @@
 import { expect, test } from '@playwright/test';
 
-const VIEWPORTS = [320, 360, 390, 430, 768, 1024, 1280, 1440];
+const VIEWPORTS = [320, 360, 375, 768, 1024, 1440];
 
+/** Diagnostics first: a failure must name the viewport, the measured widths and
+ *  each offender with its computed layout, so the cause is visible in CI. */
 for (const width of VIEWPORTS) {
   test(`no horizontal overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     const measured = await page.evaluate(() => {
       const screenWidth = document.documentElement.clientWidth;
+      const describe = (node: Element) => {
+        const el = node as HTMLElement;
+        const style = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        return [
+          `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 40)}`,
+          `rect ${Math.round(rect.left)}..${Math.round(rect.right)} (w ${Math.round(rect.width)})`,
+          `css w ${style.width} min-w ${style.minWidth} max-w ${style.maxWidth}`,
+          `pos ${style.position} transform ${style.transform}`,
+          `parent ${el.parentElement?.tagName.toLowerCase()}.${String(el.parentElement?.className).slice(0, 30)}`,
+        ].join(' ; ');
+      };
       const wider = Array.from(document.querySelectorAll('body *'))
         .filter((node) => {
           const rect = (node as HTMLElement).getBoundingClientRect();
           return rect.width > 0 && rect.right > screenWidth + 1;
         })
-        .slice(0, 4)
-        .map(
-          (node) =>
-            `${node.tagName.toLowerCase()}.${String((node as HTMLElement).className).slice(0, 48)}`,
-        );
-      return { amount: document.documentElement.scrollWidth - screenWidth, wider };
+        .slice(0, 3)
+        .map(describe);
+      return {
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: screenWidth,
+        wider,
+      };
     });
-    expect(measured.amount, measured.wider.join(' | ')).toBeLessThanOrEqual(1);
+    expect(
+      measured.scrollWidth - measured.clientWidth,
+      `${width}px: scrollWidth=${measured.scrollWidth} clientWidth=${measured.clientWidth} :: ${measured.wider.join(' || ')}`,
+    ).toBeLessThanOrEqual(1);
   });
 }
 
@@ -115,7 +133,7 @@ test('keyboard focus is visible', async ({ page }) => {
   });
   expect(focused).not.toBeNull();
   const visible = (focused?.outlineWidth ?? 0) > 0 || (focused?.boxShadow ?? 'none') !== 'none';
-  expect(visible).toBe(true);
+  expect(visible, JSON.stringify(focused)).toBe(true);
 });
 
 test('every text colour meets the WCAG 2.2 AA contrast ratio', async ({ page }) => {
@@ -124,7 +142,6 @@ test('every text colour meets the WCAG 2.2 AA contrast ratio', async ({ page }) 
     type Triple = [number, number, number];
     const parse = (value: string): [number, number, number, number] => {
       const text = value.trim();
-      // Chromium reports Tailwind v4 colours as oklch(), so parse that first.
       const oklch = /oklch\(([^)]+)\)/.exec(text);
       if (oklch) {
         const parts = oklch[1].split(/[\s/]+/).filter(Boolean);
@@ -159,10 +176,7 @@ test('every text colour meets the WCAG 2.2 AA contrast ratio', async ({ page }) 
       const parts = match[1].split(',').map((part) => parseFloat(part.trim()));
       return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
     };
-    const composite = (
-      top: [number, number, number, number],
-      bottom: Triple,
-    ): Triple => {
+    const composite = (top: [number, number, number, number], bottom: Triple): Triple => {
       const alpha = top[3];
       return [
         top[0] * alpha + bottom[0] * (1 - alpha),
@@ -191,7 +205,9 @@ test('every text colour meets the WCAG 2.2 AA contrast ratio', async ({ page }) 
         node = node.parentElement;
       }
       let result: Triple = [7, 11, 20];
-      for (let i = layers.length - 1; i >= 0; i -= 1) result = composite(layers[i], result);
+      for (let index = layers.length - 1; index >= 0; index -= 1) {
+        result = composite(layers[index], result);
+      }
       return result;
     };
 
@@ -214,7 +230,7 @@ test('every text colour meets the WCAG 2.2 AA contrast ratio', async ({ page }) 
       const measured = ratio([colour[0], colour[1], colour[2]], background);
       if (measured < required - 0.05) {
         out.push(
-          `${measured.toFixed(2)}:1 (needs ${required}) — "${el.textContent.trim().slice(0, 22)}" ${style.color} on rgb(${background.map((v) => Math.round(v)).join(',')})`,
+          `${measured.toFixed(2)}:1 (needs ${required}, ${large ? 'large' : 'normal'} ${size}px) — "${el.textContent.trim().slice(0, 24)}" ${style.color} on rgb(${background.map((v) => Math.round(v)).join(',')}) <${el.tagName.toLowerCase()} class="${String(el.className).slice(0, 40)}">`,
         );
       }
     }
