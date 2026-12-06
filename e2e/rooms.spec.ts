@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 
 const ROOM_IDS = [
-  'lounge',
-  'individual',
-  'group',
-  'meditation',
-  'assessment',
-  'library',
-  'assistant',
-  'garden',
+  'child-adolescent',
+  'clinical-psychology',
+  'individual-therapy',
+  'couples-family',
+  'sex-therapy',
+  'anxiety-stress',
+  'trauma-grief',
+  'addiction',
 ];
 
 test('the Rooms tab lists all eight rooms', async ({ page }) => {
@@ -58,7 +58,7 @@ test('the rooms stay usable on a 320px screen and in Persian', async ({ page }) 
   );
   expect(overflow).toBeLessThanOrEqual(1);
 
-  await page.getByTestId('room-meditation').click();
+  await page.getByTestId('room-anxiety-stress').click();
   await expect(page.getByTestId('rooms-active')).toBeVisible();
   await page.getByTestId('rooms-back').click();
   await expect(page.getByTestId('rooms-active')).toHaveCount(0);

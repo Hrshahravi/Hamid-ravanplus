@@ -1,6 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { LocaleCode } from '../types/mindsync';
 import { ROOMS } from '../three/rooms/roomsData';
+import {
+  consultantForRoom,
+  consultantName,
+  consultantSpecialty,
+  consultantStarters,
+} from '../data/consultants';
 import { detectQualityProfile, isWebGLAvailable, QualityProfile } from '../three/quality';
 
 const RoomsScene = lazy(() => import('../three/rooms/RoomsScene'));
@@ -21,6 +27,8 @@ export function RoomsExperience({ lang }: { lang: LocaleCode }) {
   const activeRoom = activeRoomId
     ? ROOMS.find((room) => room.id === activeRoomId) ?? null
     : null;
+  // The chosen room decides which consultant configuration is active.
+  const activeConsultant = activeRoom ? consultantForRoom(activeRoom.id) : null;
   const enterLabel = lang === 'fa' ? 'ورود' : 'Enter';
   const backLabel = lang === 'fa' ? 'بازگشت به راهرو' : 'Back to the atrium';
 
@@ -54,27 +62,63 @@ export function RoomsExperience({ lang }: { lang: LocaleCode }) {
         </Suspense>
       )}
 
-      {activeRoom && (
+      {activeRoom && activeConsultant && (
         <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-white/[0.04] p-4"
+          className="space-y-3 rounded-2xl border border-white/15 bg-white/[0.04] p-4"
           data-testid="rooms-active"
         >
-          <div className="space-y-0.5">
-            <p className="font-display text-sm font-semibold text-slate-50">
-              {lang === 'fa' ? activeRoom.nameFa : activeRoom.nameEn}
-            </p>
-            <p className="text-xs leading-relaxed text-[var(--text-muted-warm)]">
-              {lang === 'fa' ? activeRoom.purposeFa : activeRoom.purposeEn}
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="flex flex-wrap items-center gap-2 font-display text-sm font-semibold text-slate-50">
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ background: activeRoom.accentHex }}
+                />
+                <span>{consultantName(activeConsultant, lang)}</span>
+                <span className="rounded-full border border-white/20 px-2 py-0.5 text-xs font-normal text-[var(--text-muted-warm)]">
+                  {consultantSpecialty(activeConsultant, lang)}
+                </span>
+              </p>
+              <p className="text-xs leading-relaxed text-[var(--text-muted-warm)]">
+                {lang === 'fa' ? activeConsultant.styleFa : activeConsultant.styleEn}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveRoomId(null)}
+              data-testid="rooms-back"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-white/10"
+            >
+              {backLabel}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setActiveRoomId(null)}
-            data-testid="rooms-back"
-            className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-white/10"
+
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-slate-200">
+              {lang === 'fa' ? 'شروع گفت‌وگو' : 'Conversation starters'}
+            </p>
+            <ul className="flex flex-wrap gap-2" data-testid="room-starters">
+              {consultantStarters(activeConsultant, lang).map((starter) => (
+                <li
+                  key={starter}
+                  className="rounded-xl border border-white/15 bg-white/[0.03] px-3 py-2 text-xs text-slate-200"
+                >
+                  {starter}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <p
+            role="note"
+            data-testid="consultant-disclosure"
+            className="rounded-xl border border-amber-300/30 bg-amber-300/10 p-3 text-xs leading-relaxed text-amber-100"
           >
-            {backLabel}
-          </button>
+            {lang === 'fa'
+              ? 'این مشاور یک سیستم هوش مصنوعی است، نه روان‌شناس یا روان‌پزشک دارای مجوز. او تشخیص نمی‌دهد و دارو تجویز نمی‌کند. گفت‌وگوی زنده پس از تأیید سرویس امن سرور فعال می‌شود؛ تا آن زمان هیچ پیامی ارسال یا نمایش داده نمی‌شود.'
+              : 'This consultant is an AI system, not a licensed psychologist or psychiatrist. It does not diagnose or prescribe. Live conversation starts once the secure server service is approved; until then no message is sent or simulated.'}
+          </p>
         </div>
       )}
 
