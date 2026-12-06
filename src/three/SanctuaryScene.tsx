@@ -1,8 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { useEffect } from 'react';
-import { useThree } from '@react-three/fiber';
 import {
   QUALITY_SETTINGS,
   QUALITY_SAMPLE_SECONDS,
