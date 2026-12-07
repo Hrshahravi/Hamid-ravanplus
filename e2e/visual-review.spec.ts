@@ -91,6 +91,14 @@ test('the corridor and the eight rooms, as they render', async ({ page }) => {
       await expect(page.getByTestId('rooms-active')).toHaveCount(0);
     }
 
+    // The child room large, so the people in it can actually be judged.
+    await page.setViewportSize({ width: 900, height: 1200 });
+    await page.waitForTimeout(1200);
+    await page.getByTestId('room-child-adolescent').click();
+    await page.waitForTimeout(3600);
+    await shootScene(page, 'close-child-adolescent');
+    await page.getByTestId('rooms-back').click();
+
     // One desktop view of the reference room, to judge the composition wide.
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForTimeout(1200);

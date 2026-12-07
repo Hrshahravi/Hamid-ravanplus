@@ -19,6 +19,7 @@ import {
   veneerWall,
   wallWash,
 } from './finishes';
+import { Avatar } from './characters';
 import {
   Armchair,
   Artwork,
@@ -556,8 +557,14 @@ function ChildRoom({ frame }: { frame: Frame }) {
       <PendantLamp at={[play[0], play[1]]} y={2.62} radius={0.36} color={frame.light} />
       {frame.occupied && (
         <>
-          <Person at={[play[0] + 0.02, play[1] + 1.25]} facing={facingOuter} pose="chair" figure={CHILD} detail={detail} />
-          <Person at={[into(2.0), zc - 1.0]} facing={facingCorridor} pose="chair" figure={THERAPIST} detail={detail} animate={frame.active} />
+          {/*
+            Real rigged people, not mannequins: a child at the play table, the
+            therapist in the armchair facing them and a parent beside the
+            therapist, all seated on the room's own furniture at its own heights.
+          */}
+          <Avatar at={[play[0] + 0.02, play[1] + 1.25]} facing={facingOuter} height={1.32} seat={0.32} />
+          <Avatar at={[into(1.9), zc - 2.5]} facing={facingOuter} height={1.66} seat={0.46} animate={frame.active} />
+          <Avatar at={[into(1.9), zc + 0.5]} facing={facingOuter} height={1.7} seat={0.46} turnTowards={0.3} />
         </>
       )}
       {frame.active && (
