@@ -82,6 +82,8 @@ export interface Frame {
   accent: string;
   light: string;
   active: boolean;
+  /** True for the room being entered and the ones beside the corridor stop. */
+  occupied: boolean;
   detail: number;
 }
 
@@ -455,8 +457,12 @@ function ChildRoom({ frame }: { frame: Frame }) {
 
       {/* A soft pendant over the table, and the people who use the room. */}
       <PendantLamp at={[play[0], play[1]]} y={2.62} radius={0.36} color={frame.light} />
-      <Person at={[play[0] + 0.02, play[1] + 1.25]} facing={facingOuter} pose="chair" figure={CHILD} detail={detail} />
-      <Person at={[into(2.0), zc - 1.0]} facing={facingCorridor} pose="chair" figure={THERAPIST} detail={detail} animate={frame.active} />
+      {frame.occupied && (
+        <>
+          <Person at={[play[0] + 0.02, play[1] + 1.25]} facing={facingOuter} pose="chair" figure={CHILD} detail={detail} />
+          <Person at={[into(2.0), zc - 1.0]} facing={facingCorridor} pose="chair" figure={THERAPIST} detail={detail} animate={frame.active} />
+        </>
+      )}
       {frame.active && (
         <spotLight position={[play[0], 2.9, play[1]]} angle={0.72} penumbra={0.85} intensity={9} distance={8} color={frame.light} castShadow={false} />
       )}
@@ -497,8 +503,12 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
       <SideTable at={[into(6.3), zc + 2.4]} />
       <TableLamp at={[into(6.3), zc + 2.4]} y={0.5} color={frame.light} />
 
-      <Person at={[centre[0] - 1.3, centre[1]]} facing={Math.PI / 2} pose="chair" figure={RECOVERY_VISITOR} detail={detail} animate={frame.active} />
-      <Person at={[centre[0] + 1.3, centre[1]]} facing={-Math.PI / 2} pose="chair" figure={THERAPIST} detail={detail} />
+      {frame.occupied && (
+        <>
+          <Person at={[centre[0] - 1.3, centre[1]]} facing={Math.PI / 2} pose="chair" figure={RECOVERY_VISITOR} detail={detail} animate={frame.active} />
+          <Person at={[centre[0] + 1.3, centre[1]]} facing={-Math.PI / 2} pose="chair" figure={THERAPIST} detail={detail} />
+        </>
+      )}
       {frame.active && (
         <spotLight position={[centre[0], 2.9, centre[1]]} angle={0.7} penumbra={0.9} intensity={8} distance={8} color={frame.light} castShadow={false} />
       )}
@@ -542,9 +552,13 @@ function FamilyRoom({ frame }: { frame: Frame }) {
       <SideTable at={[into(2.3), zc + 1.4]} />
       <Glassware at={[centre[0], centre[1] + 0.35]} y={0.46} />
 
-      <Person at={[centre[0] - 0.75, zc - 2.95]} facing={0} pose="chair" figure={MOTHER} detail={detail} />
-      <Person at={[centre[0] + 0.75, zc - 2.95]} facing={0} pose="chair" figure={FATHER} detail={detail} />
-      <Person at={[centre[0] - 2.05, centre[1] + 1.5]} facing={Math.PI / 2.5} pose="chair" figure={THERAPIST} detail={detail} animate={frame.active} />
+      {frame.occupied && (
+        <>
+          <Person at={[centre[0] - 0.75, zc - 2.95]} facing={0} pose="chair" figure={MOTHER} detail={detail} />
+          <Person at={[centre[0] + 0.75, zc - 2.95]} facing={0} pose="chair" figure={FATHER} detail={detail} />
+          <Person at={[centre[0] - 2.05, centre[1] + 1.5]} facing={Math.PI / 2.5} pose="chair" figure={THERAPIST} detail={detail} animate={frame.active} />
+        </>
+      )}
       {frame.active && (
         <spotLight position={[centre[0], 2.9, centre[1]]} angle={0.8} penumbra={0.9} intensity={9} distance={10} color={frame.light} castShadow={false} />
       )}
@@ -589,8 +603,12 @@ function IndividualRoom({ frame }: { frame: Frame }) {
       <Bowl at={[into(4.8), zc + 3.0]} y={0.52} color="#e6dcc6" />
 
       {/* The psychologist behind the desk, and the person they are seeing. */}
-      <Person at={[into(7.15), zc - 0.2]} facing={facingCorridor} pose="desk" figure={THERAPIST} detail={detail} />
-      <Person at={[into(4.55), zc + 0.55]} facing={facingOuter} pose="chair" figure={CLIENT_WOMAN} detail={detail} animate={frame.active} />
+      {frame.occupied && (
+        <>
+          <Person at={[into(7.15), zc - 0.2]} facing={facingCorridor} pose="desk" figure={THERAPIST} detail={detail} />
+          <Person at={[into(4.55), zc + 0.55]} facing={facingOuter} pose="chair" figure={CLIENT_WOMAN} detail={detail} animate={frame.active} />
+        </>
+      )}
       {frame.active && (
         <spotLight position={[desk[0], 2.95, desk[1]]} angle={0.62} penumbra={0.86} intensity={11} distance={9} color={frame.light} castShadow={false} />
       )}
@@ -626,7 +644,9 @@ function CalmRoom({ frame }: { frame: Frame }) {
 
       {/* A paper pendant low over the centre, and one person seated on the floor. */}
       <PendantLamp at={[centre[0], zc - 0.1]} y={2.3} radius={0.34} color="#f4e7cd" />
-      <Person at={[centre[0] + 1.5, zc + 0.1]} facing={-Math.PI / 2} pose="floor" figure={CLIENT_WOMAN} detail={detail} animate={frame.active} />
+      {frame.occupied && (
+        <Person at={[centre[0] + 1.5, zc + 0.1]} facing={-Math.PI / 2} pose="floor" figure={CLIENT_WOMAN} detail={detail} animate={frame.active} />
+      )}
       {frame.active && (
         <spotLight position={[centre[0], 2.8, centre[1]]} angle={0.66} penumbra={0.95} intensity={6} distance={8} color="#f6ecd6" castShadow={false} />
       )}
@@ -666,7 +686,8 @@ function GroupRoom({ frame }: { frame: Frame }) {
       <Plant at={[into(2.4), zc - 3.9]} scale={0.9} leaf="#88a07f" detail={detail} />
 
       {/* The circle is occupied: five people, and the therapist at its head. */}
-      {[0, 1, 2, 4, 6, 8].map((index) => {
+      {frame.occupied &&
+        [0, 1, 2, 4, 6, 8].map((index) => {
         const angle = (index / seats) * Math.PI * 2;
         const x = centre[0] + Math.cos(angle) * 2.0;
         const z = centre[1] + Math.sin(angle) * 2.0;
@@ -743,8 +764,12 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
       <Plant at={[into(2.5), zc + 3.6]} scale={0.85} leaf="#7f9782" detail={detail} />
       <Stool at={[into(3.6), zc + 2.4]} fabric="#8a8878" height={0.44} />
 
-      <Person at={[into(7.25), zc - 0.4]} facing={facingCorridor} pose="desk" figure={ASSESSOR} detail={detail} />
-      <Person at={[into(4.65), zc - 1.1]} facing={facingOuter} pose="chair" figure={CLIENT_MAN} detail={detail} animate={frame.active} />
+      {frame.occupied && (
+        <>
+          <Person at={[into(7.25), zc - 0.4]} facing={facingCorridor} pose="desk" figure={ASSESSOR} detail={detail} />
+          <Person at={[into(4.65), zc - 1.1]} facing={facingOuter} pose="chair" figure={CLIENT_MAN} detail={detail} animate={frame.active} />
+        </>
+      )}
       {frame.active && (
         <spotLight position={[desk[0], 3.0, desk[1]]} angle={0.6} penumbra={0.8} intensity={12} distance={9} color={frame.light} castShadow={false} />
       )}
@@ -785,8 +810,12 @@ function TraumaRoom({ frame }: { frame: Frame }) {
       <Console at={[into(7.3), zc + 3.6]} facing={inward} width={1.6} />
       <ObjectGroup at={[into(7.3), zc + 3.6]} y={0.82} accent="#c8bda4" />
 
-      <Person at={[centre[0] - 1.7, centre[1] + 1.4]} facing={Math.PI / 2.2} pose="group" figure={RECOVERY_VISITOR} detail={detail} animate={frame.active} />
-      <Person at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} pose="group" figure={THERAPIST} detail={detail} />
+      {frame.occupied && (
+        <>
+          <Person at={[centre[0] - 1.7, centre[1] + 1.4]} facing={Math.PI / 2.2} pose="group" figure={RECOVERY_VISITOR} detail={detail} animate={frame.active} />
+          <Person at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} pose="group" figure={THERAPIST} detail={detail} />
+        </>
+      )}
       {frame.active && (
         <spotLight position={[centre[0], 2.9, centre[1]]} angle={0.75} penumbra={0.95} intensity={6} distance={9} color={frame.light} castShadow={false} />
       )}

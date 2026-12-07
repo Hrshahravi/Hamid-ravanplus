@@ -1352,6 +1352,7 @@ function Room({
   side,
   slot,
   active,
+  occupied,
   detail,
   onEnter,
 }: {
@@ -1359,6 +1360,7 @@ function Room({
   side: -1 | 1;
   slot: number;
   active: boolean;
+  occupied: boolean;
   detail: number;
   onEnter: () => void;
 }) {
@@ -1399,6 +1401,7 @@ function Room({
     accent: room.accentHex,
     light: room.lightHex,
     active,
+    occupied,
     detail,
   };
 
@@ -1983,6 +1986,10 @@ export default function RoomsScene({
                 side={roomSide(room.id)}
                 slot={roomSlot(room.id)}
                 active={room.id === activeRoomId}
+                occupied={
+                  room.id === activeRoomId ||
+                  (slot > 0 && Math.abs(roomSlot(room.id) - (slot - 1)) <= 1)
+                }
                 detail={profile === 'high' ? 1 : 0.5}
                 onEnter={() => onSelect(room.id === activeRoomId ? null : room.id)}
               />

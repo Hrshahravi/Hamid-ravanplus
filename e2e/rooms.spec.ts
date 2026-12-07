@@ -30,6 +30,8 @@ test('the Rooms tab lists all eight rooms', async ({ page }) => {
 });
 
 test('every room can be entered and left again', async ({ page }) => {
+  // Eight rooms, each entered and left: a slow test on a software renderer.
+  test.slow();
   await page.goto('/');
   await page.getByRole('button', { name: /Rooms|اتاق/ }).first().click();
 

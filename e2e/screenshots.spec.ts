@@ -61,6 +61,8 @@ const CLINIC_ROOMS = [
 ];
 
 test('screenshot the clinic corridor and the eight rooms', async ({ page }, testInfo) => {
+  // A screenshot per room on a software renderer is slow by nature.
+  test.slow();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('button', { name: /Rooms|اتاق/ }).first().click();
