@@ -40,7 +40,9 @@ async function shootScene(page: Page, name: string): Promise<void> {
 }
 
 test('the corridor and the eight rooms, as they render', async ({ page }) => {
-  test.setTimeout(420_000);
+  // Fourteen software-rendered views of the clinic: the last one needs a turn of
+  // the queue too, so the budget is the run, not a single picture.
+  test.setTimeout(900_000);
   fs.mkdirSync(OUT, { recursive: true });
   const notes: string[] = [];
   page.on('pageerror', (error) => notes.push(`pageerror: ${error.message}`));
@@ -72,7 +74,7 @@ test('the corridor and the eight rooms, as they render', async ({ page }) => {
     for (const id of ROOM_IDS) {
       await page.getByTestId(`room-${id}`).click();
       await expect(page.getByTestId('rooms-active')).toBeVisible();
-      await page.waitForTimeout(3500);
+      await page.waitForTimeout(2800);
       await shootScene(page, `room-${id}`);
       await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
       await page.getByTestId('rooms-back').click();
@@ -81,6 +83,7 @@ test('the corridor and the eight rooms, as they render', async ({ page }) => {
 
     // One desktop view of the reference room, to judge the composition wide.
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForTimeout(1200);
     await page.getByTestId('room-individual-therapy').click();
     await page.waitForTimeout(2800);
     await shootScene(page, 'desktop-individual-therapy');

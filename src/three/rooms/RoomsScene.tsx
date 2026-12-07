@@ -5,6 +5,7 @@ import { LocaleCode } from '../../types/mindsync';
 import { QUALITY_SETTINGS, QualityProfile } from '../quality';
 import {
   artFor,
+  lightPool,
   metricPlane,
   oakFloor,
   runnerFloor,
@@ -1649,8 +1650,7 @@ function WelcomeSign({ lang }: { lang: LocaleCode }) {
   );
 }
 
-/** The far wall: travertine, walnut fins, a large work and a bench. */
-function CorridorEnd() {
+/** The far wall: travertine, walnut fins, a large work and a bench. */function CorridorEnd() {
   const z = CLINIC_FAR;
   const gold = { color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 };
   return (
@@ -1718,6 +1718,35 @@ function LobbyCeiling() {
           look={light}
         />
       ))}
+    </group>
+  );
+}
+
+/**
+ * The corridor's recessed downlights: two rows of real fixtures under the timber
+ * slats, each with the pool of light it throws on the floor. The pools are
+ * painted rather than cast by a light of their own, so a corridor lined with
+ * downlights reads as a properly lit corridor and stays cheap on a phone.
+ */
+const DOWNLIGHT_Z = [11.5, 7.5, 3.5, -0.5, -4.5, -8.5, -12.5, -16.5, -20.5];
+
+function RecessedDownlights() {
+  const trim = { color: '#8b8274', roughness: 0.45, metalness: 0.25 };
+  const lens = { color: '#fff2d6', emissive: '#ffdfae', emissiveIntensity: 1.5 };
+
+  return (
+    <group>
+      {[-1.55, 1.55].map((x) =>
+        DOWNLIGHT_Z.map((z) => (
+          <group key={`downlight-${x}-${z}`}>
+            <Cylinder radius={0.099} height={0.02} segments={22} position={[x, WALL_H - 0.138, z]} look={trim} />
+            <Cylinder radius={0.075} height={0.016} segments={22} position={[x, WALL_H - 0.154, z]} look={lens} />
+            <mesh position={[x, 0.028, z]} rotation={[-Math.PI / 2, 0, 0]} material={lightPool('#ffe3b8', 0.26)}>
+              <circleGeometry args={[1.05, 26]} />
+            </mesh>
+          </group>
+        )),
+      )}
     </group>
   );
 }
@@ -1805,6 +1834,8 @@ function ClinicShell({ lang }: { lang: LocaleCode }) {
       {[-1.295, 0.005, 1.305].map((x) => (
         <Box key={`line-${x}`} size={[0.05, 0.03, length - 1.6]} position={[x, WALL_H - 0.1, midZ]} look={cove} />
       ))}
+
+      <RecessedDownlights />
 
       {/* The wall between the lobby and the rooms, and the entrance wall. */}
       {[-1, 1].map((side) => (

@@ -6,6 +6,7 @@ import {
   ceramicFor,
   feltPanel,
   glassSurface,
+  lightPool,
   litSurface,
   marbleSurface,
   microcementSurface,
@@ -340,6 +341,8 @@ function Ceiling({
           </mesh>
         </>
       )}
+      {/* Recessed downlights in the plaster, and the pools they lay on the floor. */}
+      <Downlights frame={frame} y={y} />
     </group>
   );
 }
@@ -372,6 +375,85 @@ function TimberCeiling({ frame }: { frame: Frame }) {
       <mesh material={wallWash(frame.light, 0.18)} position={[0, -0.12, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[4, HALF * 2 - 0.2]} />
       </mesh>
+      {/* Spots under the battens, and the pools they lay between them. */}
+      <Downlights frame={frame} y={3.25} strength={0.26} />
+    </group>
+  );
+}
+
+/**
+ * The room's recessed downlights: real fixtures sunk into its ceiling, each with
+ * the pool of light it lays on the floor. Two rows of three, set clear of the
+ * walls, so the room is lit in overlapping cones instead of one flat sheet, and
+ * the floor carries the gradient that makes an interior photograph read as lit.
+ */
+function Downlights({
+  frame,
+  y = 3.36,
+  strength = 0.3,
+  xs = [2.55, 6.35],
+  zs = [-2.7, 0, 2.7],
+  spread = 1.15,
+}: {
+  frame: Frame;
+  y?: number;
+  strength?: number;
+  xs?: number[];
+  zs?: number[];
+  spread?: number;
+}) {
+  const trim = { color: '#b6ad9c', roughness: 0.4, metalness: 0.3 };
+  return (
+    <group>
+      {xs.map((dx) =>
+        zs.map((dz) => {
+          const x = frame.into(dx);
+          const z = frame.zc + dz;
+          return (
+            <group key={`down-${dx}-${dz}`}>
+              {/* The fixture: a bronze trim ring and the lens inside it. */}
+              <mesh material={veneerWall()} position={[x, y - 0.006, z]} rotation={[Math.PI / 2, 0, 0]}>
+                <ringGeometry args={[0.072, 0.104, 24]} />
+              </mesh>
+              <mesh material={litSurface(frame.light, 1)} position={[x, y - 0.014, z]} rotation={[Math.PI / 2, 0, 0]}>
+                <circleGeometry args={[0.074, 22]} />
+              </mesh>
+              {/* The pool it throws, painted rather than lit by a light of its own. */}
+              <mesh material={lightPool(frame.light, strength)} position={[x, 0.034, z]} rotation={[-Math.PI / 2, 0, 0]}>
+                <circleGeometry args={[spread, 26]} />
+              </mesh>
+            </group>
+          );
+        }),
+      )}
+    </group>
+  );
+}
+
+/**
+ * The skirting: a walnut board where every wall meets the floor, with a
+ * champagne shadow gap above it. Without it a wall and a floor meet in a raw
+ * edge, which is the single clearest sign of an unfinished room.
+ */
+function Skirting({ frame, height = 0.11 }: { frame: Frame; height?: number }) {
+  const board = veneerWall();
+  const gap = litSurface(frame.light, 0.16);
+  const runs = [
+    { at: [frame.into(4), frame.zc - 4.12] as Pair, width: 7.9, facing: 0 },
+    { at: [frame.into(4), frame.zc + 4.12] as Pair, width: 7.9, facing: Math.PI },
+  ];
+  return (
+    <group>
+      {runs.map((run) => (
+        <group key={`skirt-${run.at[1]}`} position={[run.at[0], 0, run.at[1]]} rotation={[0, run.facing, 0]}>
+          <mesh material={board} position={[0, height / 2, 0.03]} receiveShadow castShadow>
+            <boxGeometry args={[run.width, height, 0.028]} />
+          </mesh>
+          <mesh material={gap} position={[0, height + 0.008, 0.042]}>
+            <planeGeometry args={[run.width, 0.014]} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }
@@ -851,6 +933,17 @@ function darkWoodFor(): THREE.Material {
 /* ------------------------------------------------------------------ mapping */
 
 export function RoomInterior({ room, frame }: { room: RoomDefinition; frame: Frame }) {
+  return (
+    <>
+      {/* Every room meets its floor in a walnut skirting and a shadow gap, so
+          no wall lands on the boards as a raw unfinished edge. */}
+      <Skirting frame={frame} />
+      <RoomBody room={room} frame={frame} />
+    </>
+  );
+}
+
+function RoomBody({ room, frame }: { room: RoomDefinition; frame: Frame }) {
   switch (room.id) {
     case 'child-adolescent':
       return <ChildRoom frame={frame} />;

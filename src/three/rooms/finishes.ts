@@ -1068,6 +1068,39 @@ export function softShadow(): THREE.MeshBasicMaterial | null {
 /* -------------------------------------------------------------- painted light */
 
 const gradients = new Map<string, THREE.MeshBasicMaterial>();
+const pools = new Map<string, THREE.MeshBasicMaterial>();
+
+/**
+ * The pool a recessed downlight throws on the floor. It is painted, not a real
+ * light, so a corridor lined with downlights stays cheap on a phone: the fixture
+ * is seen, the floor under it is brighter, and no extra shader is compiled.
+ */
+export function lightPool(hex: string, strength = 0.3): THREE.MeshBasicMaterial {
+  const key = `pool-${hex}-${strength}`;
+  const cached = pools.get(key);
+  if (cached) return cached;
+  const material = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const context = context2d(128, 128);
+  if (context) {
+    const gradient = context.createRadialGradient(64, 64, 2, 64, 64, 63);
+    gradient.addColorStop(0, hex);
+    gradient.addColorStop(0.4, hex);
+    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 128, 128);
+    material.map = finish(context.canvas, false);
+  } else {
+    material.color = new THREE.Color(hex);
+  }
+  material.opacity = strength;
+  pools.set(key, material);
+  return material;
+}
 
 /**
  * Painted light: the soft wash a cove throws down a wall. It is far cheaper than
