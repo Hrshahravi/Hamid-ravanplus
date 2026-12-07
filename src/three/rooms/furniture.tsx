@@ -8,6 +8,7 @@ import {
   darkBronze,
   darkWood,
   fabricFor,
+  feltPanel,
   floorGlow,
   glassSurface,
   leatherFor,

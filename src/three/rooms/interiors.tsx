@@ -42,6 +42,7 @@ import {
   Sofa,
   StoneTable,
   Stool,
+  TableLamp,
   TaskChair,
   ToyShelf,
 } from './furniture';
@@ -154,7 +155,7 @@ function Partition({
 }) {
   return (
     <Face
-      position={[frame.into(4), 0, near ? frame.zc + 4.16 : frame.zc - 4.16]}
+      position={[frame.into(4), 0, near ? frame.zc + 4.145 : frame.zc - 4.145]}
       rotation={[0, near ? Math.PI : 0, 0]}
       width={7.9}
       height={3.3}
@@ -178,7 +179,7 @@ function OuterFlanks({ frame, material, reveal }: { frame: Frame; material: THRE
       {[1, -1].map((direction) => (
         <Face
           key={`outer-flank-${direction}`}
-          position={[frame.into(7.98), 0, frame.zc + direction * centre]}
+          position={[frame.into(7.89), 0, frame.zc + direction * centre]}
           rotation={[0, inward, 0]}
           width={width}
           height={2.5}
@@ -476,7 +477,7 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
       <Partition frame={frame} material={microcementSurface('#a9a892')} />
       <Partition frame={frame} material={plasterSurface('#cfc7b4')} near />
       <SlatWall frame={frame} at={[into(6.9), zc - 4.12]} facing={0} width={2.8} height={2.7} color="#9aa88a" />
-      <GreenWall at={[into(7.94), zc + 3.0]} facing={inward} width={1.9} height={1.6} />
+      <GreenWall at={[into(7.86), zc + 3.0]} facing={inward} width={1.9} height={1.6} />
       <WallGlow frame={frame} at={[into(2.4), zc - 4.14]} facing={0} width={2.6} />
 
       <TimberCeiling frame={frame} />

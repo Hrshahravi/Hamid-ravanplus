@@ -6,7 +6,10 @@ import path from 'node:path';
  * The clinic as it actually renders, saved as images so the result can be looked
  * at instead of assumed. Run by .github/workflows/visual-review.yml, which
  * builds this branch, serves it and publishes the pictures on a branch of their
- * own: no screenshots are committed by hand and none are faked.
+ * own: no screenshot is committed by hand and none is faked.
+ *
+ * A page that fell back to the room list is a failure here, not a picture: the
+ * fallback is asserted away before every shot.
  */
 
 const OUT = 'visual-review';
@@ -31,29 +34,34 @@ test('the corridor and the eight rooms, as they render', async ({ page }) => {
     if (message.type() === 'error') notes.push(`console: ${message.text()}`);
   });
 
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  await page.getByRole('button', { name: /Rooms|اتاق/ }).first().click();
-  await expect(page.getByTestId('clinic-scene')).toBeVisible();
-  await page.waitForTimeout(3500);
+  try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.getByRole('button', { name: /Rooms|اتاق/ }).first().click();
+    await expect(page.getByTestId('clinic-scene')).toBeVisible();
+    await page.waitForTimeout(3500);
 
-  notes.push(`canvases: ${await page.locator('canvas').count()}`);
-  await page.screenshot({ path: path.join(OUT, '00-corridor.png') });
+    notes.push(`canvases: ${await page.locator('canvas').count()}`);
+    // The 3D view must be the scene itself, never the list it falls back to.
+    await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
+    await page.screenshot({ path: path.join(OUT, '00-corridor.png') });
 
-  for (const id of ROOM_IDS) {
-    await page.getByTestId(`room-${id}`).click();
-    await expect(page.getByTestId('rooms-active')).toBeVisible();
-    await page.waitForTimeout(2500);
-    await page.screenshot({ path: path.join(OUT, `room-${id}.png`) });
-    await page.getByTestId('rooms-back').click();
-    await expect(page.getByTestId('rooms-active')).toHaveCount(0);
+    for (const id of ROOM_IDS) {
+      await page.getByTestId(`room-${id}`).click();
+      await expect(page.getByTestId('rooms-active')).toBeVisible();
+      await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
+      await page.waitForTimeout(2500);
+      await page.screenshot({ path: path.join(OUT, `room-${id}.png`) });
+      await page.getByTestId('rooms-back').click();
+      await expect(page.getByTestId('rooms-active')).toHaveCount(0);
+    }
+
+    // One desktop view of the reference room, to judge the composition wide.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByTestId('room-individual-therapy').click();
+    await page.waitForTimeout(2800);
+    await page.screenshot({ path: path.join(OUT, 'desktop-individual-therapy.png') });
+  } finally {
+    fs.writeFileSync(path.join(OUT, 'notes.txt'), `${notes.join('\n')}\n`);
   }
-
-  // One desktop view of the reference room, to judge the composition wide.
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByTestId('room-individual-therapy').click();
-  await page.waitForTimeout(2800);
-  await page.screenshot({ path: path.join(OUT, 'desktop-individual-therapy.png') });
-
-  fs.writeFileSync(path.join(OUT, 'notes.txt'), `${notes.join('\n')}\n`);
 });
