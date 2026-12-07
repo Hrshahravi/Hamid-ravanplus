@@ -87,12 +87,13 @@ function Dollhouse({ at, facing = 0 }: { at: Pair; facing?: number }) {
   const wall = veneerWall();
   const width = 0.92;
   const depth = 0.42;
-  const floorY = 0.42;
+  // The board the house stands on, on the floor, so the house is not floating.
+  const floorY = 0.07;
   return (
     <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
       <Contact at={[0, 0]} size={[1.5, 1]} strength={0.8} />
-      {/* A low plinth, so the house stands clear of the floor. */}
-      <Solid width={width + 0.1} height={0.07} depth={depth + 0.1} material={timber} position={[0, floorY - 0.035, 0]} radius={0.02} bevel={0.008} />
+      {/* A low plinth on the floor, so the house stands on a base of its own. */}
+      <Solid width={width + 0.1} height={0.07} depth={depth + 0.1} material={timber} position={[0, 0.035, 0]} radius={0.02} bevel={0.008} />
       {/* Back, two floors, two side walls and the centre partition. */}
       <Sheet width={width} height={0.86} material={wall} position={[0, floorY + 0.43, -depth / 2 + 0.02]} rotation={[0, 0, 0]} />
       {[-width / 2, width / 2].map((x) => (
@@ -461,7 +462,7 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
             at={[into(3.4), zc + 0.95]}
             facing={facingOuter}
             height={1.16}
-            seat={0.26}
+            seat={0.31}
             variant={{ outfit: '#d9b96a', skin: '#f0d2b4', hair: '#5d4028' }}
           />
           <Avatar
