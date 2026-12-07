@@ -1968,9 +1968,11 @@ function ClinicCamera({ view }: { view: View }) {
       const side = roomSide(id);
       const z = roomCenterZ(roomSlot(id));
       return {
-        position: new THREE.Vector3(side * 4.0, 1.78, z + 3.15),
-        target: new THREE.Vector3(side * 9.4, 1.26, z - 2.55),
-        fov: 76,
+        position: new THREE.Vector3(side * 3.35, 1.74, z + 3.35),
+        target: new THREE.Vector3(side * 9.1, 1.3, z - 2.3),
+        // Wide enough for four working areas, short of the barrel distortion a
+        // 76-degree lens gave the walls.
+        fov: 68,
       };
     }
     const roomView =

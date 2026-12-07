@@ -101,20 +101,26 @@ function Dollhouse({ at, facing = 0 }: { at: Pair; facing?: number }) {
       <Solid width={width} height={0.04} depth={depth} material={timber} position={[0, floorY, 0]} radius={0.012} bevel={0.006} />
       <Solid width={width} height={0.035} depth={depth} material={timber} position={[0, floorY + 0.44, 0]} radius={0.012} bevel={0.006} />
       <Solid width={0.035} height={0.86} depth={depth} material={timber} position={[0, floorY + 0.43, 0]} radius={0.01} bevel={0.005} />
-      {/* The roof: two pitched panels meeting at a ridge. */}
-      {[-1, 1].map((side) => (
-        <Solid
-          key={`roof-${side}`}
-          width={width / 2 + 0.1}
-          height={0.035}
-          depth={depth + 0.14}
-          material={darkWood()}
-          position={[side * width / 4, floorY + 0.94, 0]}
-          rotation={[0, 0, side * 0.5]}
-          radius={0.01}
-          bevel={0.005}
-        />
-      ))}
+      {/* The roof: two pitched panels that meet at a ridge above the walls, each
+          one rotated about its own centre so its lower edge sits on the eave. */}
+      {[-1, 1].map((side) => {
+        const run = width / 2 + 0.06;
+        const rise = 0.16;
+        const slope = Math.atan2(rise, run);
+        return (
+          <Solid
+            key={`roof-${side}`}
+            width={Math.hypot(run, rise)}
+            height={0.035}
+            depth={depth + 0.16}
+            material={darkWood()}
+            position={[side * run / 2, floorY + 0.86 + rise / 2, 0]}
+            rotation={[0, 0, -side * slope]}
+            radius={0.01}
+            bevel={0.005}
+          />
+        );
+      })}
       {/* A window in each room, and a little furniture in the ground floor. */}
       {[-width / 4, width / 4].map((x) => (
         <mesh key={`doll-window-${x}`} material={glassSurface()} position={[x, floorY + 0.62, -depth / 2 + 0.03]}>
