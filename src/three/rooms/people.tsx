@@ -204,7 +204,13 @@ function Head({
 }) {
   const skin = skinFor(figure.skin);
   const hair = hairFor(figure.hair);
-  const detailOn = detail > 0.55;
+  /*
+   * A face is not a luxury: at 0.55 these features were dropped on every phone,
+   * because the balanced profile passes 0.5, and the figures read as featureless
+   * mannequins there. The smallest forms cost three small meshes, so they stay on
+   * every profile; only the fingers wait for the high one.
+   */
+  const detailOn = detail > 0.4;
 
   return (
     <group ref={headRef}>
@@ -317,7 +323,7 @@ function Hand({
   return (
     <group ref={handRef} rotation={[0.1, 0, side * 0.12]}>
       <Soft width={0.052} height={0.03} depth={0.075} material={skin} />
-      {detail > 0.55 && (
+      {detail > 0.7 && (
         <group position={[0, -0.004, 0.05]}>
           {[0, 1, 2, 3].map((finger) => (
             <Limb
