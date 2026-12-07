@@ -113,13 +113,20 @@ function pose(model: THREE.Group, { seat = 0, standing = false, scale }: Pose & 
   }
 
   /*
-   * Whatever the pose became, the figure is set on the floor by measuring it: a
-   * person never sinks into the floor and never floats above it, and that is
-   * measured from the real geometry rather than assumed from the rig.
+   * A seated person is set by the hips, not by the lowest vertex: their feet may
+   * be flat, tucked or slightly raised, and what must be true is that the hips
+   * land on the seat. A standing person is set by the floor, so their feet rest
+   * on it. Both are measured from the posed geometry rather than assumed.
    */
   model.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(model);
-  model.position.y = -bounds.min.y / scale;
+  const hips = seat > 0 ? bone(model, 'hips') : null;
+  if (hips) {
+    const where = hips.getWorldPosition(new THREE.Vector3());
+    model.position.y += seat - where.y;
+  } else {
+    const bounds = new THREE.Box3().setFromObject(model);
+    model.position.y = -bounds.min.y / scale;
+  }
 }
 
 export interface Variant {
@@ -246,5 +253,14 @@ export function Avatar({
 
   if (!figure) return null;
 
-  return <primitive object={figure} position={[at[0], 0, at[1]]} rotation={[0, facing, 0]} />;
+  /*
+   * The pose sets the figure's own height on the clone, so the placement goes on
+   * a group around it. Putting the position on the primitive would overwrite
+   * that height, and every person would be pinned to the floor standing up.
+   */
+  return (
+    <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
+      <primitive object={figure} />
+    </group>
+  );
 }
