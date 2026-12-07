@@ -140,13 +140,19 @@ function Pane({
   );
 }
 
-/** Daylight behind a window, so a room reads as a room and not as a box. */
+/** Daylight behind a window: sky over ground, so it reads as a view and not a glow. */
 function Daylight({ size, position, rotation }: { size: Pair; position: Vec3; rotation?: Vec3 }) {
   return (
-    <mesh position={position} rotation={rotation}>
-      <planeGeometry args={size} />
-      <meshBasicMaterial color="#e2eef4" side={THREE.DoubleSide} />
-    </mesh>
+    <group position={position} rotation={rotation}>
+      <mesh position={[0, size[1] * 0.19, 0]}>
+        <planeGeometry args={[size[0], size[1] * 0.62]} />
+        <meshBasicMaterial color="#cfdde4" side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, -size[1] * 0.31, 0]}>
+        <planeGeometry args={[size[0], size[1] * 0.38]} />
+        <meshBasicMaterial color="#8e9c93" side={THREE.DoubleSide} />
+      </mesh>
+    </group>
   );
 }
 
@@ -436,7 +442,7 @@ function KidsInterior({ frame }: { frame: Frame }) {
       <Cushion at={[into(2.5), zc - 1.7]} color="#6f9a6f" />
       <Rug at={[into(1.6), zc + 3.1]} size={[1.3, 1.6]} color="#5c7f52" />
       <Plant at={[into(2.5), zc - 3.3]} scale={0.9} />
-      <ArtPanel at={[into(7.86), 2.05, zc + 1.6]} side={side} color={accent} size={[1.5, 0.9]} />
+      <ArtPanel at={[into(7.86), 2.05, zc - 3.15]} side={side} color={accent} size={[1.3, 0.8]} />
     </group>
   );
 }
@@ -456,7 +462,7 @@ function AssessmentInterior({ frame }: { frame: Frame }) {
       <Bookcase at={[into(7.6), zc - 2.9]} facing={facingCorridor} width={1.4} />
       <FloorLamp at={[into(2.6), zc + 3.2]} color="#e6dcc4" />
       <Plant at={[into(2.5), zc - 3.4]} scale={0.85} />
-      <ArtPanel at={[into(7.86), 2.2, zc + 1.7]} side={side} color={accent} size={[1.2, 0.8]} />
+      <ArtPanel at={[into(7.86), 2.2, zc - 3.15]} side={side} color={accent} size={[1.1, 0.75]} />
     </group>
   );
 }
@@ -472,7 +478,7 @@ function PairChairsInterior({ frame }: { frame: Frame }) {
       <RoundTable at={[into(5.9), zc]} radius={0.3} height={0.52} />
       <FloorLamp at={[into(5.9), zc + 0.62]} color="#ffe6bb" />
       <Plant at={[into(2.5), zc - 3.3]} />
-      <ArtPanel at={[into(7.86), 2.0, zc]} side={side} color={accent} size={[1.6, 1.0]} />
+      <ArtPanel at={[into(7.86), 2.0, zc - 3.15]} side={side} color={accent} size={[1.4, 0.9]} />
     </group>
   );
 }
@@ -490,7 +496,7 @@ function FamilyInterior({ frame }: { frame: Frame }) {
       <Stool at={[into(6.4), zc + 2.2]} color={accent} />
       <SideTable at={[into(2.6), zc - 2.9]} />
       <Plant at={[into(2.5), zc + 3.2]} scale={0.95} />
-      <ArtPanel at={[into(7.86), 2.05, zc - 0.6]} side={side} color={accent} size={[1.8, 1.0]} />
+      <ArtPanel at={[into(7.86), 2.05, zc - 3.15]} side={side} color={accent} size={[1.5, 0.9]} />
     </group>
   );
 }
@@ -548,7 +554,7 @@ function ReadingInterior({ frame }: { frame: Frame }) {
       <SideTable at={[into(3.2), zc + 1.2]} />
       <FloorLamp at={[into(3.0), zc - 1.7]} color="#e9fbf7" />
       <Plant at={[into(2.5), zc + 3.4]} scale={0.9} />
-      <ArtPanel at={[into(7.86), 2.4, zc]} side={side} color={accent} size={[1.2, 0.7]} />
+      <ArtPanel at={[into(7.86), 2.4, zc - 3.15]} side={side} color={accent} size={[1.1, 0.65]} />
     </group>
   );
 }
@@ -568,9 +574,9 @@ function GroupInterior({ frame }: { frame: Frame }) {
       })}
       <Whiteboard at={[into(7.84), zc]} facing={(-side * Math.PI) / 2} accent={accent} />
       <SideTable at={[into(6.6), zc - 3.2]} />
-      <WallClock at={[into(7.95), zc - 1.9]} side={side} />
+      <WallClock at={[into(7.95), zc + 3.3]} side={side} />
       <Plant at={[into(2.5), zc + 3.3]} scale={0.95} leaf="#6f9a5f" />
-      <ArtPanel at={[into(7.86), 1.0, zc + 1.6]} side={side} color={accent} size={[1.0, 0.7]} />
+      <ArtPanel at={[into(7.86), 1.95, zc - 3.15]} side={side} color={accent} size={[1.0, 0.7]} />
     </group>
   );
 }
@@ -623,9 +629,9 @@ function Room({
     { size: [0.18, WALL_H, half - 3.3], position: [wallX, WALL_H / 2, zc - (half + 3.3) / 2] },
     { size: [0.18, 1, 2.6], position: [wallX, 0.5, windowZ] },
     { size: [0.18, 0.9, 2.6], position: [wallX, 2.95, windowZ] },
-    { size: [0.18, WALL_H, 2.15], position: [wallX, WALL_H / 2, zc + 0.375] },
-    { size: [0.18, 1.3, 1.5], position: [wallX, 2.75, doorZ] },
-    { size: [0.18, WALL_H, half - 2.95], position: [wallX, WALL_H / 2, zc + (half + 2.95) / 2] },
+    { size: [0.18, WALL_H, 2], position: [wallX, WALL_H / 2, zc + 0.3] },
+    { size: [0.18, 1.3, 1.8], position: [wallX, 2.75, doorZ] },
+    { size: [0.18, WALL_H, 1.15], position: [wallX, WALL_H / 2, zc + 3.675] },
   ];
 
   // The outer wall, with the window the daylight comes through.
@@ -669,11 +675,11 @@ function Room({
       <Box size={[0.2, 1.5, 0.07]} position={[wallX, 1.75, windowZ]} look={{ color: '#3a4640' }} />
 
       {/* Glass door, its frame, the handle and the lit sign above it. */}
-      <Pane size={[1.4, 1.95]} position={[wallX, 1.05, doorZ]} rotation={[0, (side * Math.PI) / 2, 0]} opacity={0.12} />
-      <Box size={[0.2, 2.1, 0.12]} position={[wallX, 1.05, doorZ - 0.75]} look={{ color: '#3a4640' }} />
-      <Box size={[0.2, 2.1, 0.12]} position={[wallX, 1.05, doorZ + 0.75]} look={{ color: '#3a4640' }} />
-      <Box size={[0.2, 0.12, 1.62]} position={[wallX, 2.16, doorZ]} look={{ color: '#3a4640' }} />
-      <Box size={[0.06, 0.06, 0.32]} position={[into(0.06), 1.05, doorZ - 0.5]} look={{ color: METAL_HEX, metalness: 0.7, roughness: 0.35 }} />
+      <Pane size={[1.7, 1.95]} position={[wallX, 1.05, doorZ]} rotation={[0, (side * Math.PI) / 2, 0]} opacity={0.06} />
+      <Box size={[0.2, 2.1, 0.12]} position={[wallX, 1.05, doorZ - 0.9]} look={{ color: '#3a4640' }} />
+      <Box size={[0.2, 2.1, 0.12]} position={[wallX, 1.05, doorZ + 0.9]} look={{ color: '#3a4640' }} />
+      <Box size={[0.2, 0.12, 1.92]} position={[wallX, 2.16, doorZ]} look={{ color: '#3a4640' }} />
+      <Box size={[0.06, 0.06, 0.32]} position={[into(0.06), 1.05, doorZ - 0.6]} look={{ color: METAL_HEX, metalness: 0.7, roughness: 0.35 }} />
       <Box
         size={[0.05, 0.09, 1.5]}
         position={[into(0.11), 2.3, doorZ]}
@@ -688,8 +694,8 @@ function Room({
         <Box key={offset} size={[0.2, 1.5, 0.07]} position={[outerX, 1.85, zc + offset]} look={{ color: '#3a4640' }} />
       ))}
       <Box size={[0.22, 0.08, 4]} position={[outerX, 1.1, zc]} look={{ color: '#3a4640' }} />
-      {[-1.72, 1.72].map((offset) => (
-        <Box key={`curtain-${offset}`} size={[0.04, 1.8, 0.66]} position={[into(7.6), 1.9, zc + offset]} look={{ color: '#b9ab92', roughness: 1 }} />
+      {[-1.62, 1.62].map((offset) => (
+        <Box key={`curtain-${offset}`} size={[0.04, 1.9, 0.9]} position={[into(7.6), 1.9, zc + offset]} look={{ color: '#b9ab92', roughness: 1 }} />
       ))}
 
       <Interior room={room} frame={frame} />
