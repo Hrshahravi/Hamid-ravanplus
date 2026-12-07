@@ -140,36 +140,68 @@ test('every text colour meets the WCAG 2.2 AA contrast ratio', async ({ page }) 
   await page.goto('/');
   const offenders = await page.evaluate(() => {
     type Triple = [number, number, number];
+    // Every way Chromium reports a colour here: oklch() and oklab() from the
+    // tokens, color(srgb ...) from a color-mix() produced by an `/80` opacity,
+    // and plain rgb(). Reading any of them as black reports false failures.
     const parse = (value: string): [number, number, number, number] => {
       const text = value.trim();
-      const oklch = /oklch\(([^)]+)\)/.exec(text);
-      if (oklch) {
-        const parts = oklch[1].split(/[\s/]+/).filter(Boolean);
-        const light = parseFloat(parts[0] ?? '0');
-        const chroma = parseFloat(parts[1] ?? '0');
-        const hue = parseFloat(parts[2] ?? '0');
-        const alpha = parts[3] !== undefined ? parseFloat(parts[3]) : 1;
-        const rad = (hue * Math.PI) / 180;
-        const aAxis = chroma * Math.cos(rad);
-        const bAxis = chroma * Math.sin(rad);
+      const toSrgb = (channel: number): number => {
+        const clamped = Math.min(1, Math.max(0, channel));
+        const encoded =
+          clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * clamped ** (1 / 2.4) - 0.055;
+        return encoded * 255;
+      };
+      const fromOklab = (
+        light: number,
+        aAxis: number,
+        bAxis: number,
+        alpha: number,
+      ): [number, number, number, number] => {
         const lPrime = light + 0.3963377774 * aAxis + 0.2158037573 * bAxis;
         const mPrime = light - 0.1055613458 * aAxis - 0.0638541728 * bAxis;
         const sPrime = light - 0.0894841775 * aAxis - 1.291485548 * bAxis;
         const l = lPrime ** 3;
         const m = mPrime ** 3;
         const s = sPrime ** 3;
-        const toSrgb = (channel: number): number => {
-          const clamped = Math.min(1, Math.max(0, channel));
-          const encoded =
-            clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * clamped ** (1 / 2.4) - 0.055;
-          return encoded * 255;
-        };
         return [
           toSrgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
           toSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
           toSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
           Number.isFinite(alpha) ? alpha : 1,
         ];
+      };
+      const partsOf = (argument: string) => argument.split(/[\s/]+/).filter(Boolean);
+      const alphaOf = (parts: string[]): number => {
+        const alpha = parseFloat(parts[3] ?? '1');
+        return Number.isFinite(alpha) ? alpha : 1;
+      };
+
+      const oklch = /oklch\(([^)]+)\)/.exec(text);
+      if (oklch) {
+        const parts = partsOf(oklch[1]);
+        const light = parseFloat(parts[0] ?? '0');
+        const chroma = parseFloat(parts[1] ?? '0');
+        const rad = (parseFloat(parts[2] ?? '0') * Math.PI) / 180;
+        return fromOklab(light, chroma * Math.cos(rad), chroma * Math.sin(rad), alphaOf(parts));
+      }
+      const oklab = /oklab\(([^)]+)\)/.exec(text);
+      if (oklab) {
+        const parts = partsOf(oklab[1]);
+        return fromOklab(
+          parseFloat(parts[0] ?? '0'),
+          parseFloat(parts[1] ?? '0'),
+          parseFloat(parts[2] ?? '0'),
+          alphaOf(parts),
+        );
+      }
+      const srgb = /color\(\s*srgb\s+([^)]+)\)/.exec(text);
+      if (srgb) {
+        const parts = partsOf(srgb[1]);
+        const channel = (index: number): number => {
+          const value = parseFloat(parts[index] ?? '0');
+          return Number.isFinite(value) ? Math.min(255, Math.max(0, value * 255)) : 0;
+        };
+        return [channel(0), channel(1), channel(2), alphaOf(parts)];
       }
       const match = /rgba?\(([^)]+)\)/.exec(text);
       if (!match) return [0, 0, 0, 0];
