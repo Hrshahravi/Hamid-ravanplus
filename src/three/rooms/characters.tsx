@@ -79,6 +79,12 @@ function bone(root: THREE.Object3D, ...names: string[]): THREE.Object3D | null {
   return found;
 }
 
+/** How a figure is set down: on a seat of this height, or standing. */
+interface Pose {
+  seat?: number;
+  standing?: boolean;
+}
+
 /**
  * Poses the rig. Every rotation is added to the bone's own rest rotation, so the
  * avatar's proportions and its rest pose are kept instead of flattened, and a

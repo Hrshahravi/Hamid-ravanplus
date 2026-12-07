@@ -30,7 +30,7 @@ const toBase64 = (bytes: Uint8Array): string => {
   return btoa(binary);
 };
 
-const fromBase64 = (value: string): Uint8Array => {
+const fromBase64 = (value: string): Uint8Array<ArrayBuffer> => {
   const binary = atob(value);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
@@ -39,7 +39,12 @@ const fromBase64 = (value: string): Uint8Array => {
   return bytes;
 };
 
-async function deriveKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
+/*
+ * `salt` is typed as a plain BufferSource rather than Uint8Array: Web Crypto
+ * wants an ArrayBuffer-backed view, and a bare Uint8Array is generic over any
+ * buffer, which the DOM types refuse. These bytes are always freshly allocated.
+ */
+async function deriveKey(passphrase: string, salt: BufferSource): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey(
     'raw',
     encoder.encode(passphrase),

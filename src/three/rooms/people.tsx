@@ -442,7 +442,7 @@ export function Person({
           </group>
 
           {/* The arms: an upper arm in a sleeve, a forearm, and the hand. */}
-          {[-1, 1].map((side) => (
+          {([-1, 1] as const).map((side) => (
             <group key={`arm-${side}`} position={[side * (0.17 + spec.spread * 0.1), 0.4, 0]} rotation={[-spec.arm, 0, side * spec.spread]}>
               <Limb radius={0.045} length={UPPER_ARM} material={top} position={[0, -UPPER_ARM / 2, 0]} />
               <group position={[0, -UPPER_ARM, 0]} rotation={[-spec.elbow, 0, 0]}>

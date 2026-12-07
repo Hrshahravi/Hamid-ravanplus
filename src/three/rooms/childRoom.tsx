@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import * as THREE from 'three';
 import { Avatar } from './characters';
 import {
@@ -19,6 +18,7 @@ import {
   RoundTable,
   ShelfUnit,
   Sheet,
+  SideTable,
   Sofa,
   Solid,
   TableLamp,
@@ -26,7 +26,6 @@ import {
   ToyShelf,
 } from './furniture';
 import {
-  Ceiling,
   Downlights,
   Floor,
   OuterFlanks,
@@ -37,6 +36,7 @@ import {
   type Frame,
 } from './interiors';
 import {
+  ceilingPlaster,
   ceramicFor,
   darkBronze,
   darkWood,
@@ -94,7 +94,7 @@ function Dollhouse({ at, facing = 0 }: { at: Pair; facing?: number }) {
       {/* A low plinth, so the house stands clear of the floor. */}
       <Solid width={width + 0.1} height={0.07} depth={depth + 0.1} material={timber} position={[0, floorY - 0.035, 0]} radius={0.02} bevel={0.008} />
       {/* Back, two floors, two side walls and the centre partition. */}
-      <Sheet width={width} height={0.86} material={wall} position={[0, floorY + 0.43, -depth / 2 + 0.02]} />
+      <Sheet width={width} height={0.86} material={wall} position={[0, floorY + 0.43, -depth / 2 + 0.02]} rotation={[0, 0, 0]} />
       {[-width / 2, width / 2].map((x) => (
         <Solid key={`doll-side-${x}`} width={0.04} height={0.86} depth={depth} material={timber} position={[x, floorY + 0.43, 0]} radius={0.012} bevel={0.006} />
       ))}
@@ -348,10 +348,22 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
       <WallPanels frame={frame} at={[into(6.2), zc - 4.1]} facing={0} width={3.2} height={2.5} y={1.45} />
       <WallGlow frame={frame} at={[into(4.4), zc - 4.14]} facing={0} width={1.6} y={2.2} />
 
-      {/* A timber ceiling over the play half, plaster with a light slot over the
-          desk half: two ceiling treatments, one room. */}
+      {/* The ceiling is one timber soffit, with a lit channel recessed over the
+          desk half. A second full plaster ceiling would sit below the battens
+          and hide them, so the channel is built here rather than by stacking
+          two room-wide ceilings. */}
       <TimberCeiling frame={frame} />
-      <Ceiling frame={frame} color="#eee6d6" y={3.34} slot={{ x: desk[0], z: desk[1], width: 0.16, depth: 3.0 }} />
+      <group position={[desk[0], 3.29, desk[1]]}>
+        <mesh material={ceilingPlaster('#d9d2c2')} rotation={[Math.PI / 2, 0, 0]} position={[0, 0.006, 0]}>
+          <planeGeometry args={[0.28, 2.8]} />
+        </mesh>
+        <mesh material={litSurface(frame.light, 0.55)} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.004, 0]}>
+          <planeGeometry args={[0.17, 2.7]} />
+        </mesh>
+        <mesh material={wallWash(frame.light, 0.1)} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.014, 0]}>
+          <planeGeometry args={[0.24, 3.4]} />
+        </mesh>
+      </group>
       <Downlights frame={frame} y={3.3} strength={0.28} xs={[2.2, 4.4, 6.8]} zs={[-2.6, 0.3, 2.4]} spread={1.2} />
 
       {/* The child's own gallery on the near partition: three drawings and a
