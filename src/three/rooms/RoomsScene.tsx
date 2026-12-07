@@ -1942,13 +1942,37 @@ function ClinicShell({ lang }: { lang: LocaleCode }) {
 
 type View = { kind: 'corridor'; slot: number } | { kind: 'room'; id: string };
 
+/** Where the camera should end up, and the lens to do it with. */
+interface CameraGoal {
+  position: THREE.Vector3;
+  target: THREE.Vector3;
+  /** A lens for this view alone, overriding the aspect-based one. */
+  fov?: number;
+}
+
 function ClinicCamera({ view }: { view: View }) {
   const { camera } = useThree();
   const look = useRef(new THREE.Vector3(0, 1.5, 6));
   const slot = view.kind === 'corridor' ? view.slot : -1;
   const id = view.kind === 'room' ? view.id : '';
 
-  const goal = useMemo(() => {
+  const goal = useMemo<CameraGoal>(() => {
+    /*
+     * The child room is four working areas in one space, so it is framed from
+     * the corner by its door, looking diagonally across the play rug, the
+     * assessment desk, the adolescent lounge and the psychologist's desk, with
+     * a wider lens than the other rooms: from the doorway of a room that size
+     * the four areas do not fit in a narrower one.
+     */
+    if (id === 'child-adolescent') {
+      const side = roomSide(id);
+      const z = roomCenterZ(roomSlot(id));
+      return {
+        position: new THREE.Vector3(side * 4.0, 1.78, z + 3.15),
+        target: new THREE.Vector3(side * 9.4, 1.26, z - 2.55),
+        fov: 76,
+      };
+    }
     const roomView =
       id === ''
         ? null
@@ -1987,7 +2011,9 @@ function ClinicCamera({ view }: { view: View }) {
     // little there and stays narrower where the screen is wide. A very wide
     // portrait lens was pulling the near floor up into half the picture.
     const aspect = size.width / Math.max(1, size.height);
-    const fov = aspect < 0.8 ? 60 : aspect < 1.2 ? 55 : 49;
+    // A room may ask for its own lens: the child room holds four working areas
+    // and needs the wider one to show them.
+    const fov = goal.fov ?? (aspect < 0.8 ? 60 : aspect < 1.2 ? 55 : 49);
     const perspective = camera as THREE.PerspectiveCamera;
     if (Math.abs(perspective.fov - fov) > 0.05) {
       perspective.fov = fov;
