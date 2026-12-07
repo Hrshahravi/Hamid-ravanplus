@@ -2076,14 +2076,16 @@ export default function RoomsScene({
             <fog attach="fog" args={['#101410', 36, 84]} />
             <StudioLight />
             {/*
-              A low ambient fill with a stronger key light: the rooms read as
-              lit spaces with direction and depth, not as evenly lit boxes.
+              A lower ambient fill under a stronger key light: the walls fall off
+              towards the corners, the downlights pool on the floor and the rooms
+              read as lit spaces with direction and depth instead of evenly lit
+              boxes. Shadows stay off where the profile cannot afford them.
             */}
-            <ambientLight intensity={0.34} color="#f8eedf" />
-            <hemisphereLight args={['#e7eef3', '#222b22', 0.24]} />
+            <ambientLight intensity={0.26} color="#f8eedf" />
+            <hemisphereLight args={['#e7eef3', '#222b22', 0.18]} />
             <directionalLight
               position={[9, 17, 16]}
-              intensity={0.82}
+              intensity={1.02}
               color="#fff0d4"
               castShadow={quality.shadows}
               shadow-mapSize={[1024, 1024]}

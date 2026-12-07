@@ -15,6 +15,15 @@ import path from 'node:path';
 
 const OUT = 'visual-review';
 
+/*
+ * The pictures belong to the visual-review workflow, which renders them and
+ * publishes them on a branch of their own. The browser E2E job runs every other
+ * spec, so this one is skipped there unless the workflow asks for it: rendering
+ * fourteen software-rendered views twice made the deploy gate wait seven extra
+ * minutes for pictures it does not use.
+ */
+const RENDER_SHOTS = Boolean(process.env.VISUAL_REVIEW);
+
 const ROOM_IDS = [
   'child-adolescent',
   'clinical-psychology',
@@ -40,6 +49,7 @@ async function shootScene(page: Page, name: string): Promise<void> {
 }
 
 test('the corridor and the eight rooms, as they render', async ({ page }) => {
+  test.skip(!RENDER_SHOTS, 'the visual-review workflow renders these pictures');
   // Fourteen software-rendered views of the clinic: the last one needs a turn of
   // the queue too, so the budget is the run, not a single picture.
   test.setTimeout(900_000);

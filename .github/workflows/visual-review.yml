@@ -39,6 +39,8 @@ jobs:
           cat preview.log >&2
           exit 1
       - name: Render the clinic
+        env:
+          VISUAL_REVIEW: '1'
         run: npx playwright test e2e/visual-review.spec.ts
       - name: Publish the pictures
         if: always()
