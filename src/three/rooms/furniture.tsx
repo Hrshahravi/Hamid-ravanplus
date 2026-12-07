@@ -36,7 +36,7 @@ export type Vec3 = [number, number, number];
 
 /* ------------------------------------------------------------------- pieces */
 
-function Solid({
+export function Solid({
   width,
   height,
   depth,
@@ -64,7 +64,7 @@ function Solid({
   );
 }
 
-function CushionPiece({
+export function CushionPiece({
   width,
   height,
   depth,
@@ -101,7 +101,7 @@ function Shade({
   return <mesh geometry={geometry} material={material} position={position} castShadow />;
 }
 
-function Turned({
+export function Turned({
   radius,
   height,
   material,
@@ -120,7 +120,7 @@ function Turned({
   );
 }
 
-function Disc({
+export function Disc({
   radius,
   height,
   material,
@@ -155,7 +155,7 @@ export function Contact({ at, size, strength = 1 }: { at: Pair; size: Pair; stre
 }
 
 /** Paint on a wall: a flat plane standing square to the wall it belongs to. */
-function Sheet({
+export function Sheet({
   width,
   height,
   material,

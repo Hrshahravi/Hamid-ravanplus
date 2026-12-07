@@ -19,7 +19,7 @@ import {
   veneerWall,
   wallWash,
 } from './finishes';
-import { Avatar } from './characters';
+import { ChildAdolescentRoom } from './childRoom';
 import {
   Armchair,
   Artwork,
@@ -47,7 +47,6 @@ import {
   Stool,
   TableLamp,
   TaskChair,
-  ToyShelf,
 } from './furniture';
 import {
   ASSESSOR,
@@ -103,7 +102,7 @@ type Pair = [number, number];
  * The tile is measured from the building, so the boards line up with the
  * boards in the corridor outside the door.
  */
-function Floor({ frame, material, tile = 2.4 }: { frame: Frame; material: THREE.Material; tile?: number }) {
+export function Floor({ frame, material, tile = 2.4 }: { frame: Frame; material: THREE.Material; tile?: number }) {
   return (
     <FloorSurface
       size={[7.9, HALF * 2 - 0.1]}
@@ -152,7 +151,7 @@ function Face({
 }
 
 /** A partition of the room, in its own finish: the far one, or the one behind. */
-function Partition({
+export function Partition({
   frame,
   material,
   reveal,
@@ -180,7 +179,7 @@ function Partition({
  * The outer wall, finished in the two solid returns either side of the window:
  * the daylight itself is never covered by a wall face.
  */
-function OuterFlanks({ frame, material, reveal }: { frame: Frame; material: THREE.Material; reveal?: string }) {
+export function OuterFlanks({ frame, material, reveal }: { frame: Frame; material: THREE.Material; reveal?: string }) {
   const inward = (-frame.side * Math.PI) / 2;
   const width = HALF - WINDOW_HALF;
   const centre = (HALF + WINDOW_HALF) / 2;
@@ -203,7 +202,7 @@ function OuterFlanks({ frame, material, reveal }: { frame: Frame; material: THRE
 }
 
 /** Vertical timber battens over felt: acoustic comfort that also looks calm. */
-function SlatWall({
+export function SlatWall({
   frame,
   at,
   facing,
@@ -299,7 +298,7 @@ function leafMaterial(seed: number): THREE.Material {
 }
 
 /** A plaster ceiling of the room's own, with a lit slot or a lit ring in it. */
-function Ceiling({
+export function Ceiling({
   frame,
   color,
   y = 3.36,
@@ -349,7 +348,7 @@ function Ceiling({
 }
 
 /** A lit timber ceiling: battens under a warm soffit, with light between them. */
-function TimberCeiling({ frame }: { frame: Frame }) {
+export function TimberCeiling({ frame }: { frame: Frame }) {
   const width = 7.9;
   const count = 26;
   const pitch = width / count;
@@ -388,7 +387,7 @@ function TimberCeiling({ frame }: { frame: Frame }) {
  * walls, so the room is lit in overlapping cones instead of one flat sheet, and
  * the floor carries the gradient that makes an interior photograph read as lit.
  */
-function Downlights({
+export function Downlights({
   frame,
   y = 3.36,
   strength = 0.3,
@@ -460,7 +459,7 @@ function Skirting({ frame, height = 0.11 }: { frame: Frame; height?: number }) {
 }
 
 /** Wall washing: a soft painted gradient, so the stone is lit from the cove. */
-function WallGlow({ frame, at, facing, width, y = 2.1 }: { frame: Frame; at: Pair; facing: number; width: number; y?: number }) {
+export function WallGlow({ frame, at, facing, width, y = 2.1 }: { frame: Frame; at: Pair; facing: number; width: number; y?: number }) {
   return (
     <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
       <mesh material={wallWash(frame.light, 0.2)} position={[0, y, 0.02]}>
@@ -497,131 +496,6 @@ function Niche({ frame, at, facing }: { frame: Frame; at: Pair; facing: number }
 }
 
 /* ------------------------------------------------------------------- rooms */
-
-function ChildRoom({ frame }: { frame: Frame }) {
-  const { into, zc, side, detail } = frame;
-  const facingOuter = (side * Math.PI) / 2;
-  const facingCorridor = (-side * Math.PI) / 2;
-  const inward = facingCorridor;
-  const play: Pair = [into(4.9), zc - 1.5];
-  return (
-    <group>
-      <Floor frame={frame} material={oakFloor()} tile={2.4} />
-
-      {/* Soft pastel plaster, a timber slat wall, the child's own gallery. */}
-      <OuterFlanks frame={frame} material={plasterSurface('#dcd3c0')} reveal={frame.light} />
-      <Partition frame={frame} material={plasterSurface('#cfc9b6')} reveal={frame.light} />
-      <Partition frame={frame} material={plasterSurface('#d7d0be')} near />
-      <SlatWall frame={frame} at={[into(6.9), zc - 4.12]} facing={0} width={3.0} height={2.6} color="#c9a86a" />
-      <WallGlow frame={frame} at={[into(2.4), zc - 4.14]} facing={0} width={2.4} y={2.2} />
-
-      <TimberCeiling frame={frame} />
-
-      {/* A big soft work on the partition, and the children's drawings by it. */}
-      <Artwork at={[into(3.4), zc - 4.08]} facing={0} size={[1.6, 1.05]} accent={frame.accent} y={2.16} />
-      {[-0.85, 0, 0.85].map((offset, index) => (
-        <Artwork
-          key={`drawing-${index}`}
-          at={[into(6.2) + offset * 0.6, zc - 4.08]}
-          facing={0}
-          size={[0.46, 0.36]}
-          accent={['#e8b4c8', '#a9c3d8', '#c9d39a'][index]}
-          y={1.94}
-        />
-      ))}
-
-      {/* The play table, the child chairs and the soft rug under them. */}
-      <FloorRug at={play} size={[3.6, 3.2]} color="#5d6156" />
-      <RoundTable at={play} radius={0.62} height={0.46} />
-      {[
-        [play[0] - 0.95, play[1] + 0.15],
-        [play[0] + 0.95, play[1] + 0.15],
-        [play[0], play[1] - 1.02],
-      ].map(([x, z], index) => (
-        <Chair key={`child-chair-${index}`} at={[x, z]} facing={Math.atan2(play[0] - x, play[1] - z)} fabric={['#d9b96a', '#a9bfa4', '#c9a3a0'][index]} scale={0.74} />
-      ))}
-
-      {/*
-        The therapist and a parent sit either side of the play table, facing it
-        and the child, instead of against the corridor glass where the room's own
-        camera never sees them.
-      */}
-      <Armchair at={[into(6.6), zc - 3.3]} facing={Math.PI / 2} fabric="#6f8574" />
-      <Armchair at={[into(6.6), zc + 0.3]} facing={Math.PI / 2} fabric="#6f8574" />
-      <Stool at={[into(2.4), zc - 1.0]} fabric="#9a8a6c" height={0.42} />
-
-      {/* Storage a child can reach, and a reading corner of cushions. */}
-      <ToyShelf at={[into(7.3), zc + 3.3]} facing={inward} width={1.9} detail={detail} />
-      <ShelfUnit at={[into(3.2), zc + 4.06]} facing={Math.PI} width={1.8} height={1.9} detail={detail} />
-      <Cushion at={[into(6.6), zc + 2.5]} facing={0.6} color="#8fa4a0" />
-      <Cushion at={[into(6.9), zc + 3.2]} facing={-0.4} color="#c2a468" />
-      <Plant at={[into(2.4), zc + 3.9]} scale={0.8} leaf="#7f9782" detail={detail} />
-
-      {/*
-        The play table is in use: a few blocks out of the shelf, at a child's own
-        scale, each one sitting on the top instead of floating over it. Children
-        read the room as a place to do something, and the table stops looking
-        like furniture laid out for a photograph.
-      */}
-      {[
-        [-0.19, 0.1, '#e8b4c8', 0.072],
-        [-0.04, 0.21, '#a9c3d8', 0.06],
-        [0.17, 0.12, '#d9c07a', 0.055],
-        [0.08, -0.13, '#a9bfa4', 0.066],
-        [-0.16, -0.14, '#c9a3a0', 0.052],
-      ].map(([dx, dz, tint, size], index) => (
-        <mesh
-          key={`play-block-${index}`}
-          material={ceramicFor(tint as string)}
-          position={[play[0] + (dx as number), 0.49 + (size as number) / 2, play[1] + (dz as number)]}
-          rotation={[0, index * 0.57, 0]}
-          castShadow
-          receiveShadow
-        >
-          <boxGeometry args={[size as number, size as number, size as number]} />
-        </mesh>
-      ))}
-
-      {/* A soft pendant over the table, and the people who use the room. */}
-      <PendantLamp at={[play[0], play[1]]} y={2.62} radius={0.36} color={frame.light} />
-      {frame.occupied && (
-        <>
-          {/*
-            Real rigged people, not mannequins: a child at the play table, the
-            therapist in the armchair facing it and a parent beside them, each
-            seated at the real height of the room's own furniture.
-          */}
-          <Avatar
-            at={[play[0], play[1] - 1.02]}
-            facing={Math.atan2(play[0] - play[0], play[1] - (play[1] - 1.02))}
-            height={1.28}
-            seat={0.34}
-            variant={{ outfit: '#d9b96a', skin: '#ffe0c8', hair: '#6b4a33' }}
-          />
-          <Avatar
-            at={[into(6.6), zc - 3.3]}
-            facing={Math.PI / 2}
-            height={1.66}
-            seat={0.44}
-            animate={frame.active}
-            variant={{ outfit: '#8ea3b8', skin: '#e6c3a6', hair: '#3b2a20' }}
-          />
-          <Avatar
-            at={[into(6.6), zc + 0.3]}
-            facing={Math.PI / 2}
-            height={1.72}
-            seat={0.44}
-            turnTowards={0.3}
-            variant={{ outfit: '#c9a3a0', skin: '#d3a583', hair: '#241a14' }}
-          />
-        </>
-      )}
-      {frame.active && (
-        <spotLight position={[play[0], 2.9, play[1]]} angle={0.72} penumbra={0.85} intensity={9} distance={8} color={frame.light} castShadow={false} />
-      )}
-    </group>
-  );
-}
 
 function RecoveryRoom({ frame }: { frame: Frame }) {
   const { into, zc, side, detail } = frame;
@@ -1000,9 +874,10 @@ export function RoomInterior({ room, frame }: { room: RoomDefinition; frame: Fra
 }
 
 function RoomBody({ room, frame }: { room: RoomDefinition; frame: Frame }) {
+  // The child and adolescent room is built in its own module: four working
+  // zones, its own furniture and its own people.
+  if (room.id === 'child-adolescent') return <ChildAdolescentRoom frame={frame} />;
   switch (room.id) {
-    case 'child-adolescent':
-      return <ChildRoom frame={frame} />;
     case 'addiction':
       return <RecoveryRoom frame={frame} />;
     case 'couples-family':
