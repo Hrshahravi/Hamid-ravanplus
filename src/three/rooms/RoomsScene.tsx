@@ -1634,6 +1634,35 @@ function CorridorEnd() {
   );
 }
 
+/** The lobby's own ceiling: oak slats across it, with a line of light between. */
+function LobbyCeiling() {
+  const from = ROOMS_NEAR + 0.5;
+  const to = CLINIC_NEAR - 0.9;
+  const count = 18;
+  const pitch = (to - from) / count;
+  const light = { color: '#ffe3bd', emissive: '#ffd9a8', emissiveIntensity: 0.9 };
+  return (
+    <group>
+      {Array.from({ length: count }, (_, index) => (
+        <Box
+          key={`lobby-slat-${index}`}
+          size={[OUTER_X * 2 - 1.4, 0.07, Math.min(0.18, pitch * 0.68)]}
+          position={[0, WALL_H - 0.085, from + pitch / 2 + index * pitch]}
+          look={{ color: WOOD_HEX, roughness: 0.55 }}
+        />
+      ))}
+      {[-6.4, -2.4, 2.4, 6.4].map((x) => (
+        <Box
+          key={`lobby-line-${x}`}
+          size={[0.05, 0.03, to - from]}
+          position={[x, WALL_H - 0.15, (from + to) / 2]}
+          look={light}
+        />
+      ))}
+    </group>
+  );
+}
+
 function ClinicShell({ lang }: { lang: LocaleCode }) {
   const length = CLINIC_NEAR - CLINIC_FAR;
   const midZ = (CLINIC_NEAR + CLINIC_FAR) / 2;
@@ -1746,6 +1775,7 @@ function ClinicShell({ lang }: { lang: LocaleCode }) {
       ))}
 
       <CorridorEnd />
+      <LobbyCeiling />
 
       {/* The far wall closes the corridor and the entrance closes the lobby. */}
       <Box size={[6, 0.5, 0.18]} position={[0, 3.15, CLINIC_NEAR]} look={{ color: PLASTER_HEX, roughness: 1 }} />
@@ -1819,28 +1849,42 @@ function ClinicCamera({ view }: { view: View }) {
         : (() => {
             const side = roomSide(id);
             const z = roomCenterZ(roomSlot(id));
+            // Stand just inside the doorway at eye height and look diagonally
+            // across the room, so the desk, the person, the far wall and the
+            // ceiling all sit in the frame instead of the near floor.
             return {
-              position: new THREE.Vector3(side * 3.6, 1.68, z + 2.6),
-              target: new THREE.Vector3(side * 8.4, 1.2, z - 0.8),
+              position: new THREE.Vector3(side * 3.45, 1.62, z + 3.25),
+              target: new THREE.Vector3(side * 9.0, 1.44, z - 1.7),
             };
           })();
     if (roomView) return roomView;
-    // Stop 1 stands in the lobby, looking across reception and the welcome wall;
-    // the four stops after it walk down the corridor itself.
+    // Stop 1 stands in the entrance and looks along the lobby to the corridor
+    // mouth, with reception and the welcome wall on the right.
     if (slot === 0) {
       return {
-        position: new THREE.Vector3(0, 1.88, 20.3),
-        target: new THREE.Vector3(4.4, 1.32, 14.6),
+        position: new THREE.Vector3(2.0, 1.72, 21.2),
+        target: new THREE.Vector3(2.2, 1.46, 12.4),
       };
     }
+    // The four stops after it walk down the corridor itself.
     const z = roomCenterZ(slot - 1);
     return {
       position: new THREE.Vector3(0, 1.68, z + 3.8),
-      target: new THREE.Vector3(0, 1.44, z - 8),
+      target: new THREE.Vector3(0, 1.46, z - 8),
     };
   }, [slot, id]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
+    const { camera, size } = state;
+    // A portrait phone sees a narrow slice of the room, so the lens opens up
+    // there and stays narrower where the screen is wide.
+    const aspect = size.width / Math.max(1, size.height);
+    const fov = aspect < 0.8 ? 74 : aspect < 1.2 ? 64 : 56;
+    const perspective = camera as THREE.PerspectiveCamera;
+    if (Math.abs(perspective.fov - fov) > 0.05) {
+      perspective.fov = fov;
+      perspective.updateProjectionMatrix();
+    }
     camera.position.x = THREE.MathUtils.damp(camera.position.x, goal.position.x, 3, delta);
     camera.position.y = THREE.MathUtils.damp(camera.position.y, goal.position.y, 3, delta);
     camera.position.z = THREE.MathUtils.damp(camera.position.z, goal.position.z, 3, delta);

@@ -485,7 +485,7 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
       <Niche frame={frame} at={[into(3.0), zc - 4.1]} facing={0} />
 
       {/* Two deep seats facing one another, a table between them, stone under. */}
-      <FloorRug at={centre} size={[3.8, 3.6]} color="#4a5346" />
+      <FloorRug at={centre} size={[3.2, 3.0]} color="#4a5346" />
       <Armchair at={[centre[0] - 1.25, centre[1]]} facing={Math.PI / 2} fabric="#5f6f60" />
       <Armchair at={[centre[0] + 1.25, centre[1]]} facing={-Math.PI / 2} fabric="#5f6f60" />
       <RoundTable at={[centre[0], centre[1]]} radius={0.34} height={0.5} />
@@ -530,7 +530,7 @@ function FamilyRoom({ frame }: { frame: Frame }) {
       <Ceiling frame={frame} color="#e8e0d0" slot={{ x: into(4.8), z: zc - 0.4, width: 3.4, depth: 0.16 }} />
 
       {/* A three-seat sofa, two armchairs, a central table and a rug. */}
-      <FloorRug at={centre} size={[4.8, 3.8]} color="#4c473d" />
+      <FloorRug at={centre} size={[4.2, 3.2]} color="#4c473d" />
       <Sofa at={[centre[0], zc - 3.0]} facing={0} fabric="#6b6553" seats={3} />
       <CoffeeTable at={[centre[0], centre[1] + 0.35]} width={1.7} depth={0.95} />
       <Armchair at={[centre[0] - 2.0, centre[1] + 1.5]} facing={Math.PI / 2.5} fabric="#716a58" />
@@ -573,7 +573,7 @@ function IndividualRoom({ frame }: { frame: Frame }) {
       <Ceiling frame={frame} color="#ece4d4" slot={{ x: into(6.2), z: zc - 0.2, width: 0.14, depth: 3.0 }} />
 
       {/* The desk, its top in marble, and the seats on the visitor's side. */}
-      <FloorRug at={[into(4.8), zc - 0.2]} size={[4.6, 4.2]} color="#3f3b32" />
+      <FloorRug at={[into(4.8), zc - 0.2]} size={[3.6, 3.2]} color="#3f3b32" />
       <Desk at={desk} facing={facingCorridor} width={2.3} depth={0.95} top={marbleSurface()} />
       <TaskChair at={[into(7.1), zc - 0.2]} facing={facingCorridor} fabric="#3f4a44" />
       <Chair at={[into(4.6), zc - 0.85]} facing={facingOuter} fabric="#54655a" />
@@ -616,7 +616,7 @@ function CalmRoom({ frame }: { frame: Frame }) {
       <Ceiling frame={frame} color="#e3ddcc" slot={{ x: into(4.5), z: zc, width: 3.6, depth: 0.1 }} />
 
       {/* Cushions on a woven field, and a low stone table with one bowl. */}
-      <FloorRug at={[centre[0], zc - 0.2]} size={[4.6, 3.8]} color="#57554a" />
+      <FloorRug at={[centre[0], zc - 0.2]} size={[3.8, 3.2]} color="#57554a" />
       <Cushion at={[centre[0] - 1.35, zc - 1.2]} facing={1.2} color="#8f9276" />
       <Cushion at={[centre[0] - 1.35, zc + 1.0]} facing={-1.2} color="#a39a80" />
       <StoneTable at={[centre[0], zc - 0.1]} radius={0.34} height={0.3} color="#cfc4ad" />
@@ -654,7 +654,7 @@ function GroupRoom({ frame }: { frame: Frame }) {
       {/* A plaster ceiling with a lit ring above the circle, and no table inside. */}
       <Ceiling frame={frame} color="#e9e1d1" ring={{ x: centre[0], z: centre[1], inner: 1.5, outer: 1.72 }} />
 
-      <FloorRug at={centre} size={[5.6, 5.6]} color="#43433a" />
+      <FloorRug at={centre} size={[4.9, 4.9]} color="#43433a" />
       {Array.from({ length: seats }, (_, index) => {
         const angle = (index / seats) * Math.PI * 2;
         const x = centre[0] + Math.cos(angle) * 2.0;
@@ -773,7 +773,7 @@ function TraumaRoom({ frame }: { frame: Frame }) {
       <Ceiling frame={frame} color="#e6dfcf" slot={{ x: into(4.6), z: zc - 0.4, width: 2.2, depth: 0.1 }} />
 
       {/* Two generous seats, a low table and a woven rug: nothing loud. */}
-      <FloorRug at={centre} size={[4.4, 3.8]} color="#4f4a3f" />
+      <FloorRug at={centre} size={[3.6, 3.0]} color="#4f4a3f" />
       <Sofa at={[centre[0], zc - 3.0]} facing={0} fabric="#6b6a5c" seats={2} />
       <Armchair at={[centre[0] - 1.7, centre[1] + 1.4]} facing={Math.PI / 2.2} fabric="#6f6c5e" />
       <Armchair at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} fabric="#6f6c5e" />
