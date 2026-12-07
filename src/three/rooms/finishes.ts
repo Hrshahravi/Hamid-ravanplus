@@ -1142,6 +1142,64 @@ export function floorGlow(hex: string, strength = 0.4): THREE.MeshBasicMaterial 
 
 const emitters = new Map<string, THREE.MeshBasicMaterial>();
 
+const views = new Map<string, THREE.MeshBasicMaterial>();
+
+/**
+ * The view beyond a window: a soft sky, a warm horizon, the crowns of distant
+ * trees and the haze in front of them, so the glazing looks out on daylight
+ * instead of showing one flat panel of colour.
+ */
+export function skyView(): THREE.MeshBasicMaterial {
+  const cached = views.get('sky');
+  if (cached) return cached;
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false });
+  const context = context2d(256, 512);
+  if (context) {
+    const sky = context.createLinearGradient(0, 0, 0, 512);
+    sky.addColorStop(0, '#ecf2f4');
+    sky.addColorStop(0.42, '#e0e8e9');
+    sky.addColorStop(0.6, '#efeade');
+    sky.addColorStop(0.65, '#c3cdc0');
+    sky.addColorStop(1, '#7f8c7e');
+    context.fillStyle = sky;
+    context.fillRect(0, 0, 256, 512);
+
+    const haze = context.createLinearGradient(0, 250, 0, 340);
+    haze.addColorStop(0, 'rgba(255, 244, 222, 0)');
+    haze.addColorStop(1, 'rgba(255, 242, 214, 0.5)');
+    context.fillStyle = haze;
+    context.fillRect(0, 250, 256, 90);
+
+    // The distant crowns, soft enough never to read as decoration.
+    const random = ledger(71);
+    for (let crown = 0; crown < 26; crown += 1) {
+      const x = random() * 256;
+      const y = 318 + random() * 44;
+      const radius = 14 + random() * 30;
+      const tone = random() > 0.5 ? '84, 102, 82' : '70, 88, 74';
+      const shade = context.createRadialGradient(x, y, 1, x, y, radius);
+      shade.addColorStop(0, `rgba(${tone}, ${0.4 + random() * 0.25})`);
+      shade.addColorStop(1, `rgba(${tone}, 0)`);
+      context.fillStyle = shade;
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    const depth = context.createLinearGradient(0, 330, 0, 512);
+    depth.addColorStop(0, 'rgba(238, 234, 222, 0.16)');
+    depth.addColorStop(1, 'rgba(228, 228, 216, 0.48)');
+    context.fillStyle = depth;
+    context.fillRect(0, 330, 256, 182);
+
+    material.map = finish(context.canvas, false);
+  } else {
+    material.color = new THREE.Color('#cfdae0');
+  }
+  views.set('sky', material);
+  return material;
+}
+
 /** A lit surface: a cove strip, a light line, a lit shelf or a lit niche. */
 export function litSurface(hex: string, level = 1): THREE.MeshBasicMaterial {
   const key = `lit-${hex}-${level}`;
@@ -1172,6 +1230,36 @@ export function artFor(accent: string): THREE.Material {
   return material;
 }
 
+/**
+ * A floor plane whose texture is mapped in metres measured from the building
+ * itself, not from the plane's own corners. Two planes that meet therefore
+ * share their joints instead of restarting the pattern, which is what keeps
+ * the entrance, the lobby and the corridor one continuous floor.
+ *
+ * `alongZ` turns the timber a quarter turn, so its planks run down the
+ * corridor instead of across it.
+ */
+export function metricPlane(
+  width: number,
+  depth: number,
+  tile: number,
+  centreX: number,
+  centreZ: number,
+  alongZ = false,
+): THREE.PlaneGeometry {
+  const geometry = new THREE.PlaneGeometry(width, depth);
+  const uv = geometry.attributes.uv;
+  for (let index = 0; index < uv.count; index += 1) {
+    // The plane is laid flat, so its local +y runs down the building's −z.
+    const x = centreX + (uv.getX(index) - 0.5) * width;
+    const z = centreZ - (uv.getY(index) - 0.5) * depth;
+    if (alongZ) uv.setXY(index, z / tile, x / tile);
+    else uv.setXY(index, x / tile, z / tile);
+  }
+  uv.needsUpdate = true;
+  return geometry;
+}
+
 /** A plane whose texture repeats every `tile` metres, whatever its size. */
 export function tiledPlane(width: number, height: number, tile: number): THREE.PlaneGeometry {
   const geometry = new THREE.PlaneGeometry(width, height);
@@ -1195,8 +1283,16 @@ const titleMaterials = new Map<string, THREE.Material>();
  * A long name breaks onto two balanced lines so the letters stay generous, and
  * each line carries a dark edge under a bright face, which reads as raised type.
  */
-export function titlePanel(key: string, lines: string[]): THREE.Material | null {
-  const cached = titleMaterials.get(key);
+/**
+ * The suspended sign of a room, read from either side of the corridor.
+ *
+ * `back` returns the same plaque as it is seen from behind: the same texture,
+ * flipped across its own centre, so the Persian type is never mirror-written
+ * on the second face of a hanging sign.
+ */
+export function titlePanel(key: string, lines: string[], back = false): THREE.Material | null {
+  const cacheKey = back ? `${key}-back` : key;
+  const cached = titleMaterials.get(cacheKey);
   if (cached) return cached;
 
   let map = titleMaps.get(key);
@@ -1242,17 +1338,27 @@ export function titlePanel(key: string, lines: string[]): THREE.Material | null 
     titleMaps.set(key, map);
   }
 
+  const face = back ? mirrored(map) : map;
   const material = new THREE.MeshStandardMaterial({
-    map,
+    map: face,
     emissive: '#ffe8c4',
-    emissiveMap: map,
+    emissiveMap: face,
     emissiveIntensity: 0.9,
     roughness: 0.5,
     metalness: 0.05,
     envMapIntensity: 0.3,
   });
-  titleMaterials.set(key, material);
+  titleMaterials.set(cacheKey, material);
   return material;
+}
+
+/** The same plaque as the far face of a sign shows it: the type still reads. */
+function mirrored(map: THREE.CanvasTexture): THREE.CanvasTexture {
+  const flipped = map.clone();
+  flipped.repeat.x = -1;
+  flipped.offset.x = 1;
+  flipped.needsUpdate = true;
+  return flipped;
 }
 
 const welcomeMaps = new Map<string, THREE.CanvasTexture>();

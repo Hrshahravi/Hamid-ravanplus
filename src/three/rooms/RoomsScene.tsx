@@ -1,12 +1,14 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { LocaleCode } from '../../types/mindsync';
 import { QUALITY_SETTINGS, QualityProfile } from '../quality';
 import {
   artFor,
+  metricPlane,
   oakFloor,
   runnerFloor,
+  skyView,
   softShadow,
   studioEnvironment,
   timberCeiling,
@@ -185,21 +187,34 @@ function Slab({
   );
 }
 
-/** A plane whose texture keeps its real scale, whatever the plane's size. */
+/**
+ * A plane whose texture keeps its real scale, whatever the plane's size.
+ * With `metres`, the tile is measured from the building's own axes, so the
+ * entrance, the lobby and the corridor share one continuous floor instead of
+ * each plane restarting the pattern at its own corner.
+ */
 function Surfaced({
   size,
   position,
   rotation = [-Math.PI / 2, 0, 0],
   tile = 2.4,
   material,
+  metres,
 }: {
   size: Pair;
   position: Vec3;
   rotation?: Vec3;
   tile?: number;
   material: THREE.Material;
+  metres?: { tile: number; alongZ?: boolean };
 }) {
-  const geometry = useMemo(() => tiledPlane(size[0], size[1], tile), [size[0], size[1], tile]);
+  const geometry = useMemo(
+    () =>
+      metres
+        ? metricPlane(size[0], size[1], metres.tile, position[0], position[2], metres.alongZ)
+        : tiledPlane(size[0], size[1], tile),
+    [size[0], size[1], tile, metres?.tile, metres?.alongZ, position[0], position[2]],
+  );
   useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh geometry={geometry} material={material} position={position} rotation={rotation} receiveShadow />;
 }
@@ -225,19 +240,12 @@ function Pane({
   );
 }
 
-/** Daylight behind a window: sky over ground, so it reads as a view and not a glow. */
+/** Daylight behind a window: sky, horizon and distant trees, not a flat panel. */
 function Daylight({ size, position, rotation }: { size: Pair; position: Vec3; rotation?: Vec3 }) {
   return (
-    <group position={position} rotation={rotation}>
-      <mesh position={[0, size[1] * 0.19, 0]}>
-        <planeGeometry args={[size[0], size[1] * 0.62]} />
-        <meshBasicMaterial color="#cfdde4" side={THREE.DoubleSide} />
-      </mesh>
-      <mesh position={[0, -size[1] * 0.31, 0]}>
-        <planeGeometry args={[size[0], size[1] * 0.38]} />
-        <meshBasicMaterial color="#8e9c93" side={THREE.DoubleSide} />
-      </mesh>
-    </group>
+    <mesh position={position} rotation={rotation} material={skyView()}>
+      <planeGeometry args={size} />
+    </mesh>
   );
 }
 
@@ -1161,55 +1169,85 @@ function Glyph({ kind }: { kind: GlyphKind }) {
   }
 }
 
-/** The plaque above a door: the room's Persian title alone, large and backlit. */
-function DoorSign({
+/**
+ * A suspended blade sign: a double-faced plaque hung from the ceiling on two
+ * bronze rods, standing out from the wall in front of its own door, so the
+ * visitor walking down the corridor reads the room's Persian title head-on
+ * instead of passing a plaque flat on the wall. Both faces carry the type, the
+ * second one unmirrored, and the whole sign is the button: tapping it enters
+ * the room, exactly as tapping the door does.
+ */
+function HangingSign({
   room,
   side,
   doorZ,
+  onEnter,
 }: {
   room: RoomDefinition;
   side: -1 | 1;
   doorZ: number;
+  onEnter: (id: string) => void;
 }) {
-  const panel = titlePanel(`title-${room.id}`, TITLE_LINES[room.id] ?? [room.nameFa]);
-  const gold = { color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 };
+  const lines = TITLE_LINES[room.id] ?? [room.nameFa];
+  const front = titlePanel(`title-${room.id}`, lines);
+  const back = titlePanel(`title-${room.id}`, lines, true);
+  const gold = { color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.28 };
+  const dark = { color: DARK_WOOD_HEX, roughness: 0.5 };
 
   return (
-    <group
-      position={[side * (CORRIDOR_HALF - 0.09), 2.72, doorZ]}
-      rotation={[0, (-side * Math.PI) / 2, 0]}
-    >
-      {/* The halo behind the plaque, so the title is seen and not just lit. */}
-      <mesh position={[0, 0, 0.012]}>
-        <planeGeometry args={[2.46, 0.98]} />
-        <meshBasicMaterial color={room.accentHex} transparent opacity={0.26} toneMapped={false} />
-      </mesh>
-      {/* A clear acrylic face sits over the type: a thin, quiet reflection. */}
-      <mesh position={[0, 0, 0.09]}>
-        <planeGeometry args={[2.2, 0.84]} />
-        <meshBasicMaterial color="#f3e6cf" transparent opacity={0.05} toneMapped={false} />
-      </mesh>
-
-      <Box size={[2.34, 0.9, 0.05]} position={[0, 0, 0.05]} look={{ color: DARK_WOOD_HEX, roughness: 0.55 }} />
-      {panel && (
-        <mesh position={[0, 0, 0.078]} material={panel}>
-          <planeGeometry args={[2.12, 0.8]} />
-        </mesh>
-      )}
-
-      {/* Champagne mounting: a frame, four standoffs and a line of light above. */}
-      <Box size={[2.44, 0.03, 0.08]} position={[0, 0.475, 0.06]} look={gold} />
-      <Box size={[2.44, 0.03, 0.08]} position={[0, -0.475, 0.06]} look={gold} />
-      <Box size={[0.03, 0.98, 0.08]} position={[-1.205, 0, 0.06]} look={gold} />
-      <Box size={[0.03, 0.98, 0.08]} position={[1.205, 0, 0.06]} look={gold} />
-      <Box
-        size={[2.1, 0.03, 0.06]}
-        position={[0, 0.55, 0.11]}
-        look={{ color: '#ffe9c8', emissive: '#ffe9c8', emissiveIntensity: 1 }}
-      />
-      {[-0.98, 0.98].map((x) => (
-        <Box key={`standoff-${x}`} size={[0.05, 0.05, 0.06]} position={[x, -0.44, 0.085]} look={gold} />
+    <group position={[side * (CORRIDOR_HALF - 1.34), 2.72, doorZ + 0.42]}>
+      {/* The rods that carry it, and the plates they are fixed to in the ceiling. */}
+      {[-0.6, 0.6].map((x) => (
+        <group key={`hanger-${x}`}>
+          <Cylinder radius={0.011} height={0.32} segments={10} position={[x, 0.5, 0]} look={gold} />
+          <Cylinder radius={0.048} height={0.018} segments={18} position={[x, 0.67, 0]} look={gold} />
+          <Cylinder radius={0.026} height={0.03} segments={12} position={[x, 0.325, 0]} look={gold} />
+        </group>
       ))}
+
+      {/* The panel: a walnut core, a lit face on each side and a bronze frame. */}
+      <group rotation={[0.16, 0, 0]}>
+        <Box size={[1.66, 0.6, 0.055]} look={dark} />
+        {front && (
+          <mesh position={[0, 0, 0.032]} material={front}>
+            <planeGeometry args={[1.58, 0.586]} />
+          </mesh>
+        )}
+        {back && (
+          <mesh position={[0, 0, -0.032]} rotation={[0, Math.PI, 0]} material={back}>
+            <planeGeometry args={[1.58, 0.586]} />
+          </mesh>
+        )}
+        {[0.312, -0.312].map((y) => (
+          <Box key={`sign-rail-${y}`} size={[1.76, 0.024, 0.072]} position={[0, y, 0]} look={gold} />
+        ))}
+        {[-0.868, 0.868].map((x) => (
+          <Box key={`sign-stile-${x}`} size={[0.024, 0.648, 0.072]} position={[x, 0, 0]} look={gold} />
+        ))}
+        {/* The line of light under the panel, which also lights the threshold. */}
+        <Box
+          size={[1.46, 0.014, 0.04]}
+          position={[0, -0.35, 0]}
+          look={{ color: room.lightHex, emissive: room.lightHex, emissiveIntensity: 1 }}
+        />
+      </group>
+
+      {/* The whole sign is tappable, on a phone as much as with a mouse. */}
+      <mesh
+        onClick={(event) => {
+          event.stopPropagation();
+          onEnter(room.id);
+        }}
+        onPointerOver={() => {
+          document.body.style.cursor = 'pointer';
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = 'auto';
+        }}
+      >
+        <boxGeometry args={[1.82, 0.74, 0.22]} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      </mesh>
     </group>
   );
 }
@@ -1279,10 +1317,12 @@ function RoomWalls({
   room,
   side,
   zc,
+  onEnter,
 }: {
   room: RoomDefinition;
   side: -1 | 1;
   zc: number;
+  onEnter: (id: string) => void;
 }) {
   const half = ROOM_DEPTH / 2;
   const doorZ = zc + 2.2;
@@ -1340,14 +1380,30 @@ function RoomWalls({
         />
       ))}
 
+      {/* A shadow gap at the foot of the wall: the skirting reads as real. */}
+      <Box
+        size={[0.028, 0.026, firstTo - firstFrom]}
+        position={[side * (CORRIDOR_HALF - 0.088), 0.013, (firstFrom + firstTo) / 2]}
+        look={{ color: '#191d19', roughness: 1 }}
+      />
+      <Box
+        size={[0.028, 0.026, secondTo - secondFrom]}
+        position={[side * (CORRIDOR_HALF - 0.088), 0.013, (secondFrom + secondTo) / 2]}
+        look={{ color: '#191d19', roughness: 1 }}
+      />
+
       <Niche side={side} zc={zc} />
       <DoorEmblem room={room} side={side} doorZ={doorZ} />
-      <DoorSign room={room} side={side} doorZ={doorZ} />
+      <HangingSign room={room} side={side} doorZ={doorZ} onEnter={onEnter} />
     </group>
   );
 }
 
-function Room({
+/**
+ * One room, memoised on primitive props: stepping into a room then rebuilds
+ * only the rooms whose state actually changed, not all eight of them.
+ */
+const Room = memo(function Room({
   room,
   side,
   slot,
@@ -1362,7 +1418,7 @@ function Room({
   active: boolean;
   occupied: boolean;
   detail: number;
-  onEnter: () => void;
+  onEnter: (id: string) => void;
 }) {
   const zc = roomCenterZ(slot);
   const half = ROOM_DEPTH / 2;
@@ -1469,10 +1525,10 @@ function Room({
       ))}
 
       <RoomInterior room={room} frame={frame} />
-      <RoomWalls room={room} side={side} zc={zc} />
+      <RoomWalls room={room} side={side} zc={zc} onEnter={onEnter} />
 
       {/* The room's own light: every room builds its own ceiling composition. */}
-      <pointLight position={[into(4), 3, zc]} intensity={active ? 20 : 13} distance={15} color={room.lightHex} />
+      <pointLight position={[into(4), 3, zc]} intensity={active ? 15 : 10} distance={15} color={room.lightHex} />
 
       {/* The doorway: one tap on the corridor side steps in, one more steps out. */}
       <mesh
@@ -1480,7 +1536,7 @@ function Room({
         rotation={[0, (side * Math.PI) / 2, 0]}
         onClick={(event) => {
           event.stopPropagation();
-          onEnter();
+          onEnter(room.id);
         }}
       >
         <planeGeometry args={[2.4, 2.6]} />
@@ -1488,7 +1544,7 @@ function Room({
       </mesh>
     </group>
   );
-}
+});
 
 /* ------------------------------------------------------------------- ceiling */
 
@@ -1675,41 +1731,57 @@ function ClinicShell({ lang }: { lang: LocaleCode }) {
   const corridorLength = ROOMS_NEAR - CLINIC_FAR;
   const corridorZ = (ROOMS_NEAR + CLINIC_FAR) / 2;
   const gold = { color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 };
-  const cove = { color: '#ffe3bd', emissive: '#ffd9a8', emissiveIntensity: 0.8 };
+  const cove = { color: '#ffe3bd', emissive: '#ffd9a8', emissiveIntensity: 0.6 };
 
   return (
     <group>
-      {/* The stone under the rooms, the oak along the corridor and the lobby. */}
+      {/*
+        The stone under the rooms, the oak along the corridor and the lobby.
+        The boards are measured in metres from the building itself, so the
+        corridor and the lobby are one continuous floor: the planks run on
+        through the entrance instead of restarting at the joint.
+      */}
       <Slab size={[width + 0.6, length + 0.6]} position={[0, 0, midZ]} look={{ color: FLOOR_HEX, roughness: 0.85 }} />
       <Surfaced
         size={[CORRIDOR_HALF * 2, corridorLength]}
         position={[0, 0.018, corridorZ]}
         material={oakFloor()}
+        metres={{ tile: 2.4, alongZ: true }}
       />
-      <Surfaced size={[width + 0.6, lobbyDepth]} position={[0, 0.018, lobbyZ]} material={oakFloor()} />
+      <Surfaced
+        size={[width + 0.6, lobbyDepth]}
+        position={[0, 0.018, lobbyZ]}
+        material={oakFloor()}
+        metres={{ tile: 2.4, alongZ: true }}
+      />
 
       {/* A slightly deeper oak walk between two brass inlay lines. */}
       <Surfaced
         size={[1.5, corridorLength - 1.2]}
         position={[0, 0.021, corridorZ]}
         material={runnerFloor()}
+        metres={{ tile: 2.4, alongZ: true }}
       />
       {[-0.81, 0.81].map((x) => (
         <Box
           key={`inlay-${x}`}
-          size={[0.028, 0.01, corridorLength - 1.2]}
-          position={[x, 0.03, corridorZ]}
+          size={[0.028, 0.008, corridorLength - 1.2]}
+          position={[x, 0.0242, corridorZ]}
           look={gold}
         />
       ))}
 
-      {/* The entrance threshold in honed travertine. */}
+      {/* The entrance threshold in honed travertine, flush with the oak. */}
       <Surfaced
         size={[width, 1.5]}
-        tile={1.2}
-        position={[0, 0.026, CLINIC_NEAR - 1]}
+        position={[0, 0.0235, CLINIC_NEAR - 1]}
         material={travertineSurface()}
+        metres={{ tile: 1.2 }}
       />
+      <Box size={[width, 0.012, 0.06]} position={[0, 0.0235, CLINIC_NEAR - 1.78]} look={gold} />
+
+      {/* A champagne strip across the corridor mouth, where the lobby begins. */}
+      <Box size={[CORRIDOR_HALF * 2, 0.009, 0.05]} position={[0, 0.0238, ROOMS_NEAR]} look={gold} />
 
       {/* The ceiling: a warm ivory soffit, walnut slats and the light lines. */}
       <Slab
@@ -1856,8 +1928,8 @@ function ClinicCamera({ view }: { view: View }) {
             // across the room, so the desk, the person, the far wall and the
             // ceiling all sit in the frame instead of the near floor.
             return {
-              position: new THREE.Vector3(side * 3.45, 1.62, z + 3.25),
-              target: new THREE.Vector3(side * 9.0, 1.44, z - 1.7),
+              position: new THREE.Vector3(side * 3.45, 1.9, z + 3.25),
+              target: new THREE.Vector3(side * 9.0, 1.3, z - 1.7),
             };
           })();
     if (roomView) return roomView;
@@ -1916,6 +1988,12 @@ export default function RoomsScene({
   const [slot, setSlot] = useState(0);
   const [lost, setLost] = useState(false);
   const quality = QUALITY_SETTINGS[profile];
+  // One stable handler, so a memoised room is not rebuilt when the scene
+  // re-renders for an unrelated reason.
+  const handleEnter = useCallback(
+    (id: string) => onSelect(id === activeRoomId ? null : id),
+    [onSelect, activeRoomId],
+  );
   const activeRoom = activeRoomId ? ROOMS.find((room) => room.id === activeRoomId) ?? null : null;
   const view: View = activeRoom ? { kind: 'room', id: activeRoom.id } : { kind: 'corridor', slot };
   const place = activeRoom
@@ -1951,7 +2029,7 @@ export default function RoomsScene({
             onPointerMissed={() => onSelect(null)}
             onCreated={({ gl }) => {
               // A gentle exposure keeps the oak and the light lines from blowing out.
-              gl.toneMappingExposure = 0.94;
+              gl.toneMappingExposure = 0.98;
               // A phone can lose the WebGL context under memory pressure; say so
               // instead of leaving a black canvas behind.
               gl.domElement.addEventListener('webglcontextlost', (event) => {
@@ -1964,11 +2042,15 @@ export default function RoomsScene({
             <color attach="background" args={['#101410']} />
             <fog attach="fog" args={['#101410', 36, 84]} />
             <StudioLight />
-            <ambientLight intensity={0.5} color="#f8eedf" />
-            <hemisphereLight args={['#e7eef3', '#222b22', 0.36]} />
+            {/*
+              A low ambient fill with a stronger key light: the rooms read as
+              lit spaces with direction and depth, not as evenly lit boxes.
+            */}
+            <ambientLight intensity={0.34} color="#f8eedf" />
+            <hemisphereLight args={['#e7eef3', '#222b22', 0.24]} />
             <directionalLight
               position={[9, 17, 16]}
-              intensity={0.6}
+              intensity={0.82}
               color="#fff0d4"
               castShadow={quality.shadows}
               shadow-mapSize={[1024, 1024]}
@@ -1991,7 +2073,7 @@ export default function RoomsScene({
                   (slot > 0 && Math.abs(roomSlot(room.id) - (slot - 1)) <= 1)
                 }
                 detail={profile === 'high' ? 1 : 0.5}
-                onEnter={() => onSelect(room.id === activeRoomId ? null : room.id)}
+                onEnter={handleEnter}
               />
             ))}
             <ClinicCamera view={view} />

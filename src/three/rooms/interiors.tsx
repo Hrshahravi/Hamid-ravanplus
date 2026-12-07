@@ -96,7 +96,11 @@ type Pair = [number, number];
 
 /* ------------------------------------------------------------- architecture */
 
-/** The room's floor, in its own finished material and at its own tile size. */
+/**
+ * The room's floor, in its own finished material and at its own tile size.
+ * The tile is measured from the building, so the boards line up with the
+ * boards in the corridor outside the door.
+ */
 function Floor({ frame, material, tile = 2.4 }: { frame: Frame; material: THREE.Material; tile?: number }) {
   return (
     <FloorSurface
@@ -104,6 +108,7 @@ function Floor({ frame, material, tile = 2.4 }: { frame: Frame; material: THREE.
       position={[frame.into(4), 0.022, frame.zc]}
       tile={tile}
       material={material}
+      origin={[frame.into(4), frame.zc]}
     />
   );
 }
@@ -312,18 +317,28 @@ function Ceiling({
       </mesh>
       {slot && (
         <>
-          <mesh material={litSurface(frame.light, 1)} position={[slot.x, y - 0.02, slot.z]} rotation={[Math.PI / 2, 0, 0]}>
+          {/* A dark reveal round the channel, so the light is recessed in the
+              plaster instead of laid on top of it, and a dimmer line inside. */}
+          <mesh material={ceilingPlaster('#c9c2b2')} position={[slot.x, y - 0.006, slot.z]} rotation={[Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[slot.width + 0.09, slot.depth + 0.09]} />
+          </mesh>
+          <mesh material={litSurface(frame.light, 0.55)} position={[slot.x, y - 0.018, slot.z]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[slot.width, slot.depth]} />
           </mesh>
-          <mesh material={wallWash(frame.light, 0.14)} position={[slot.x, y - 0.03, slot.z]} rotation={[Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[slot.width * 2.2, slot.depth * 8]} />
+          <mesh material={wallWash(frame.light, 0.09)} position={[slot.x, y - 0.03, slot.z]} rotation={[Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[slot.width * 1.35, slot.depth * 4.5]} />
           </mesh>
         </>
       )}
       {ring && (
-        <mesh material={litSurface(frame.light, 0.9)} position={[ring.x, y - 0.02, ring.z]} rotation={[Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[ring.inner, ring.outer, 40]} />
-        </mesh>
+        <>
+          <mesh material={ceilingPlaster('#c9c2b2')} position={[ring.x, y - 0.006, ring.z]} rotation={[Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[ring.inner - 0.06, ring.outer + 0.06, 40]} />
+          </mesh>
+          <mesh material={litSurface(frame.light, 0.58)} position={[ring.x, y - 0.018, ring.z]} rotation={[Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[ring.inner, ring.outer, 40]} />
+          </mesh>
+        </>
       )}
     </group>
   );

@@ -60,13 +60,13 @@ interface PoseSpec {
 /** What each pose does to the same body, so one figure serves every room. */
 const POSES: Record<Pose, PoseSpec> = {
   // Behind a desk: the hips on the seat, both forearms resting on the top.
-  desk: { hip: HIP, thigh: 1.5, knee: 1.46, lean: 0.1, arm: 0.99, elbow: 0.58, spread: 0.03 },
+  desk: { hip: 0.55, thigh: 1.5, knee: 1.46, lean: 0.1, arm: 0.99, elbow: 0.58, spread: 0.03 },
   // In a consultation chair, hands on the thighs, back against the seat.
-  chair: { hip: HIP, thigh: 1.52, knee: 1.5, lean: 0.02, arm: 0.5, elbow: 0.62, spread: 0.02 },
+  chair: { hip: 0.52, thigh: 1.52, knee: 1.5, lean: 0.02, arm: 0.5, elbow: 0.62, spread: 0.02 },
   // In the circle: upright, hands on the knees, turned a little inwards.
-  group: { hip: HIP, thigh: 1.54, knee: 1.5, lean: 0.04, arm: 0.44, elbow: 0.68, spread: 0.05 },
+  group: { hip: 0.52, thigh: 1.54, knee: 1.5, lean: 0.04, arm: 0.44, elbow: 0.68, spread: 0.05 },
   // On the floor: cross-legged, hands on the knees, spine long.
-  floor: { hip: 0.16, thigh: 1.5, knee: 2.1, lean: 0.03, arm: 0.42, elbow: 1.05, spread: 0.28 },
+  floor: { hip: 0.2, thigh: 1.5, knee: 2.1, lean: 0.03, arm: 0.42, elbow: 1.05, spread: 0.28 },
   // Standing, listening, with the weight on both feet.
   standing: { hip: 0.9, thigh: 0.03, knee: 0.03, lean: 0, arm: 0.12, elbow: 0.18, spread: 0.02 },
 };
@@ -235,8 +235,13 @@ function Head({
         </group>
       )}
 
-      {/* Hair: a cap over the skull, then the length of the chosen style. */}
-      <Ball radius={0.108} material={hair} position={[0, 0.03, -0.006]} scale={[0.98, 1.06, 1.02]} rotation={[0.06, 0, 0]} />
+      {/*
+        Hair: a cap that sits on the skull and stops at the hairline, so the
+        brow, the eyes and the jaw are seen as a face and not as a helmet.
+      */}
+      <Ball radius={0.104} material={hair} position={[0, 0.052, -0.012]} scale={[1.02, 0.88, 1.04]} rotation={[0.08, 0, 0]} />
+      {/* A little more volume at the crown and the back of the head. */}
+      <Ball radius={0.062} material={hair} position={[0, 0.088, -0.056]} scale={[1.2, 0.7, 0.9]} />
       {figure.hairStyle === 'bob' && (
         <group>
           {[-1, 1].map((side) => (
@@ -385,9 +390,26 @@ export function Person({
         <Soft width={0.3} height={0.17} depth={0.22} material={bottom} position={[0, 0.01, 0]} />
 
         <group ref={chest}>
+          {/* The body: a waist, a chest and sloping shoulders, so the jacket
+              tapers like a person instead of reading as one upright box. */}
+          <Soft width={0.31} height={0.13} depth={0.195} material={top} position={[0, 0.115, 0]} rotation={[spec.lean, 0, 0]} />
           {/* The torso in a jacket, the shirt beneath it and the collar. */}
           <Soft width={0.33} height={0.36} depth={0.2} material={inner} position={[0, 0.26, 0]} rotation={[spec.lean, 0, 0]} />
           <Soft width={0.36} height={0.34} depth={0.225} material={top} position={[0, 0.25, -0.004]} rotation={[spec.lean, 0, 0]} />
+          {/* The shirt collar, open at the throat, and the jacket's own collar. */}
+          {detail > 0.55 &&
+            [-1, 1].map((side) => (
+              <Slab
+                key={`collar-${side}`}
+                width={0.05}
+                height={0.1}
+                depth={0.02}
+                material={inner}
+                position={[side * 0.038, 0.44, 0.088]}
+                radius={0.01}
+                rotation={[spec.lean + 0.16, side * 0.2, side * 0.42]}
+              />
+            ))}
           {/* Lapels: two narrow panels angled off the jacket. */}
           {detail > 0.55 &&
             [-1, 1].map((side) => (
@@ -404,7 +426,7 @@ export function Person({
             ))}
           {/* Shoulders, then the neck. */}
           {[-1, 1].map((side) => (
-            <Ball key={`shoulder-${side}`} radius={0.072} material={top} position={[side * 0.152, 0.41, 0]} scale={[1, 0.9, 1]} />
+            <Ball key={`shoulder-${side}`} radius={0.071} material={top} position={[side * 0.148, 0.398, 0]} scale={[1, 0.82, 1]} />
           ))}
           <Limb radius={0.04} length={0.075} material={skin} position={[0, 0.475, 0.004]} taper={0.9} />
           <group position={[0, 0.56, 0.004]} rotation={[spec.lean * 0.5, 0, 0]}>
@@ -417,6 +439,8 @@ export function Person({
               <Limb radius={0.045} length={UPPER_ARM} material={top} position={[0, -UPPER_ARM / 2, 0]} />
               <group position={[0, -UPPER_ARM, 0]} rotation={[-spec.elbow, 0, 0]}>
                 <Limb radius={0.038} length={FOREARM} material={inner} position={[0, -FOREARM / 2, 0]} />
+                {/* The cuff of the sleeve, turned back at the wrist. */}
+                <Limb radius={0.041} length={0.035} material={top} position={[0, -FOREARM + 0.018, 0]} taper={1} />
                 <group position={[0, -FOREARM - 0.012, 0.008]}>
                   <Hand figure={figure} detail={detail} handRef={side < 0 ? leftHand : rightHand} side={side} />
                 </group>

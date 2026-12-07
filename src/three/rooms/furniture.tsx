@@ -14,6 +14,7 @@ import {
   leatherFor,
   litSurface,
   marbleSurface,
+  metricPlane,
   oakWood,
   rugFor,
   softShadow,
@@ -1090,21 +1091,36 @@ export function Glassware({ at, y = 0.45 }: { at: Pair; y?: number }) {
   );
 }
 
-/** A quiet floor finish: a real surface, tiled to scale, that a room stands on. */
+/**
+ * A quiet floor finish: a real surface, tiled to scale, that a room stands on.
+ * Given `origin`, the tile is measured in metres from the building's own axes,
+ * so a room's floor still lines up with the boards in the corridor outside it.
+ */
 export function FloorSurface({
   size,
   position,
   rotation = [-Math.PI / 2, 0, 0],
   tile = 2.4,
   material,
+  origin,
+  alongZ = false,
 }: {
   size: Pair;
   position: Vec3;
   rotation?: Vec3;
   tile?: number;
   material: THREE.Material;
+  origin?: Pair;
+  alongZ?: boolean;
 }) {
-  const geometry = useMemo(() => tiledPlane(size[0], size[1], tile), [size[0], size[1], tile]);
+  const geometry = useMemo(
+    () =>
+      origin
+        ? metricPlane(size[0], size[1], tile, origin[0], origin[1], alongZ)
+        : tiledPlane(size[0], size[1], tile),
+    // Primitive deps only: the arrays are re-made every render by the caller.
+    [size[0], size[1], tile, origin?.[0], origin?.[1], alongZ],
+  );
   useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh geometry={geometry} material={material} position={position} rotation={rotation} receiveShadow />;
 }
