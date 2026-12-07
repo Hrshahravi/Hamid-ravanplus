@@ -44,7 +44,6 @@ import {
   Stool,
   TaskChair,
   ToyShelf,
-  WallSconce,
 } from './furniture';
 import {
   ASSESSOR,
@@ -65,9 +64,12 @@ import {
  *
  * Every room is built the same way and none of them looks the same: a finished
  * floor, layered walls, a ceiling of its own, a lighting composition, fitted
- * furniture and, where the room calls for it, the people who use it. The corridor
- * shell, the doors, the windows and the camera are left exactly as they were —
- * this file only dresses what is behind them.
+ * furniture and, where the room calls for it, the people who use it.
+ *
+ * The corridor shell, the doors, the windows and the camera are untouched: this
+ * file only dresses what is behind them. The daylight window on the outer wall
+ * is always left open — the wall finishes stop at its two solid returns, and
+ * nothing is hung across it.
  */
 
 export interface Frame {
@@ -82,6 +84,8 @@ export interface Frame {
 }
 
 const HALF = 4.25;
+/** The outer window runs from zc − 1.9 to zc + 1.9. */
+const WINDOW_HALF = 1.9;
 
 type Vec3 = [number, number, number];
 type Pair = [number, number];
@@ -100,10 +104,9 @@ function Floor({ frame, material, tile = 2.4 }: { frame: Frame; material: THREE.
   );
 }
 
-/** A finished face on one of the room's walls, with an optional reveal. */
+/** A plane of a given material, standing on a wall, optionally lit at its edges. */
 function Face({
-  frame,
-  at,
+  position,
   rotation,
   width,
   height,
@@ -111,8 +114,7 @@ function Face({
   material,
   reveal,
 }: {
-  frame: Frame;
-  at: Vec3;
+  position: Vec3;
   rotation: Vec3;
   width: number;
   height: number;
@@ -123,26 +125,68 @@ function Face({
   const geometry = useMemo(() => new THREE.PlaneGeometry(width, height), [width, height]);
   return (
     <group>
-      <mesh geometry={geometry} material={material} position={[at[0], y, at[2]]} rotation={rotation} receiveShadow />
+      <mesh geometry={geometry} material={material} position={[position[0], y, position[2]]} rotation={rotation} receiveShadow />
       {reveal && (
         <>
-          <mesh
-            material={litSurface(reveal, 0.5)}
-            position={[at[0], y + height / 2 + 0.015, at[2]]}
-            rotation={rotation}
-          >
-            <planeGeometry args={[width, 0.02]} />
+          <mesh material={litSurface(reveal, 0.5)} position={[position[0], y + height / 2 + 0.012, position[2]]} rotation={rotation}>
+            <planeGeometry args={[width, 0.018]} />
           </mesh>
-          <mesh
-            material={litSurface(reveal, 0.4)}
-            position={[at[0], y - height / 2 - 0.015, at[2]]}
-            rotation={rotation}
-          >
-            <planeGeometry args={[width, 0.02]} />
+          <mesh material={litSurface(reveal, 0.35)} position={[position[0], y - height / 2 - 0.012, position[2]]} rotation={rotation}>
+            <planeGeometry args={[width, 0.018]} />
           </mesh>
         </>
       )}
-      <group />
+    </group>
+  );
+}
+
+/** A partition of the room, in its own finish: the far one, or the one behind. */
+function Partition({
+  frame,
+  material,
+  reveal,
+  near = false,
+}: {
+  frame: Frame;
+  material: THREE.Material;
+  reveal?: string;
+  near?: boolean;
+}) {
+  return (
+    <Face
+      position={[frame.into(4), 0, near ? frame.zc + 4.16 : frame.zc - 4.16]}
+      rotation={[0, near ? Math.PI : 0, 0]}
+      width={7.9}
+      height={3.3}
+      y={1.66}
+      material={material}
+      reveal={reveal}
+    />
+  );
+}
+
+/**
+ * The outer wall, finished in the two solid returns either side of the window:
+ * the daylight itself is never covered by a wall face.
+ */
+function OuterFlanks({ frame, material, reveal }: { frame: Frame; material: THREE.Material; reveal?: string }) {
+  const inward = (-frame.side * Math.PI) / 2;
+  const width = HALF - WINDOW_HALF;
+  const centre = (HALF + WINDOW_HALF) / 2;
+  return (
+    <group>
+      {[1, -1].map((direction) => (
+        <Face
+          key={`outer-flank-${direction}`}
+          position={[frame.into(7.98), 0, frame.zc + direction * centre]}
+          rotation={[0, inward, 0]}
+          width={width}
+          height={2.5}
+          y={1.5}
+          material={material}
+          reveal={reveal}
+        />
+      ))}
     </group>
   );
 }
@@ -185,7 +229,6 @@ function SlatWall({
           key={`batten-colour-${index}`}
           material={litSurface(color, 0.35)}
           position={[-width / 2 + pitch / 2 + index * pitch, height / 2 - 0.02, 0.042]}
-          rotation={[0, 0, 0]}
         >
           <planeGeometry args={[0.012, height - 0.14]} />
         </mesh>
@@ -194,18 +237,8 @@ function SlatWall({
   );
 }
 
-/** A living green wall in a bronze frame: a real biophilic surface. */
-function GreenWall({
-  at,
-  facing,
-  width,
-  height,
-}: {
-  at: Pair;
-  facing: number;
-  width: number;
-  height: number;
-}) {
+/** A living green wall in a felt field: a real biophilic surface. */
+function GreenWall({ at, facing, width, height }: { at: Pair; facing: number; width: number; height: number }) {
   const columns = 6;
   const rows = 5;
   return (
@@ -220,7 +253,7 @@ function GreenWall({
         return (
           <mesh
             key={`living-${index}`}
-            material={PlanterLeaf(seed)}
+            material={leafMaterial(seed)}
             position={[
               -width / 2 + (width / columns) * (column + 0.5),
               0.5 + (height / rows) * (row + 0.5),
@@ -240,7 +273,7 @@ function GreenWall({
 
 const leafMaterials = new Map<number, THREE.Material>();
 
-function PlanterLeaf(seed: number): THREE.Material {
+function leafMaterial(seed: number): THREE.Material {
   const key = seed % 3;
   const cached = leafMaterials.get(key);
   if (cached) return cached;
@@ -254,41 +287,47 @@ function PlanterLeaf(seed: number): THREE.Material {
   return material;
 }
 
-/** A plaster ceiling of the room's own, with a lit slot or a cove cut into it. */
+/** A plaster ceiling of the room's own, with a lit slot or a lit ring in it. */
 function Ceiling({
   frame,
   color,
-  width = 7.9,
-  depth = HALF * 2 - 0.1,
   y = 3.36,
   slot,
+  ring,
 }: {
   frame: Frame;
   color: string;
-  width?: number;
-  depth?: number;
   y?: number;
   slot?: { x: number; z: number; width: number; depth: number };
+  ring?: { x: number; z: number; inner: number; outer: number };
 }) {
-  const material = ceilingPlaster(color);
-  const bore = slot ?? { x: frame.into(4), z: frame.zc, width: 2.6, depth: 0.14 };
   return (
     <group>
-      <mesh material={material} position={[frame.into(4), y, frame.zc]} rotation={[Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[width, depth]} />
+      <mesh material={ceilingPlaster(color)} position={[frame.into(4), y, frame.zc]} rotation={[Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[7.9, HALF * 2 - 0.1]} />
       </mesh>
-      <mesh material={litSurface(frame.light, 1)} position={[bore.x, y - 0.02, bore.z]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[bore.width, bore.depth]} />
-      </mesh>
-      <mesh material={wallWash(frame.light, 0.16)} position={[bore.x, y - 0.03, bore.z]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[bore.width * 2.4, bore.depth * 9]} />
-      </mesh>
+      {slot && (
+        <>
+          <mesh material={litSurface(frame.light, 1)} position={[slot.x, y - 0.02, slot.z]} rotation={[Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[slot.width, slot.depth]} />
+          </mesh>
+          <mesh material={wallWash(frame.light, 0.14)} position={[slot.x, y - 0.03, slot.z]} rotation={[Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[slot.width * 2.2, slot.depth * 8]} />
+          </mesh>
+        </>
+      )}
+      {ring && (
+        <mesh material={litSurface(frame.light, 0.9)} position={[ring.x, y - 0.02, ring.z]} rotation={[Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[ring.inner, ring.outer, 40]} />
+        </mesh>
+      )}
     </group>
   );
 }
 
 /** A lit timber ceiling: battens under a warm soffit, with light between them. */
-function TimberCeiling({ frame, width = 7.9 }: { frame: Frame; width?: number }) {
+function TimberCeiling({ frame }: { frame: Frame }) {
+  const width = 7.9;
   const count = 26;
   const pitch = width / count;
   return (
@@ -311,7 +350,7 @@ function TimberCeiling({ frame, width = 7.9 }: { frame: Frame; width?: number })
           <planeGeometry args={[0.03, HALF * 2 - 0.4]} />
         </mesh>
       ))}
-      <mesh material={wallWash(frame.light, 0.2)} position={[0, -0.12, 0]} rotation={[Math.PI / 2, 0, 0]}>
+      <mesh material={wallWash(frame.light, 0.18)} position={[0, -0.12, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[4, HALF * 2 - 0.2]} />
       </mesh>
     </group>
@@ -322,7 +361,7 @@ function TimberCeiling({ frame, width = 7.9 }: { frame: Frame; width?: number })
 function WallGlow({ frame, at, facing, width, y = 2.1 }: { frame: Frame; at: Pair; facing: number; width: number; y?: number }) {
   return (
     <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
-      <mesh material={wallWash(frame.light, 0.22)} position={[0, y, 0.02]} rotation={[0, 0, 0]}>
+      <mesh material={wallWash(frame.light, 0.2)} position={[0, y, 0.02]}>
         <planeGeometry args={[width, 2.4]} />
       </mesh>
     </group>
@@ -367,29 +406,29 @@ function ChildRoom({ frame }: { frame: Frame }) {
     <group>
       <Floor frame={frame} material={oakFloor()} tile={2.4} />
 
-      {/* Walls: soft pastel plaster, a timber slat wall, the child's gallery. */}
-      <Face frame={frame} at={[into(7.98), 0, zc]} rotation={[0, inward, 0]} width={8.2} height={3.3} y={1.66} material={plasterSurface('#dcd3c0')} reveal={frame.light} />
-      <Face frame={frame} at={[into(4), 0, zc - 4.16]} rotation={[0, 0, 0]} width={7.9} height={3.3} y={1.66} material={plasterSurface('#cfc9b6')} reveal={frame.light} />
-      <Face frame={frame} at={[into(4), 0, zc + 4.16]} rotation={[0, Math.PI, 0]} width={7.9} height={3.3} y={1.66} material={plasterSurface('#d7d0be')} />
-      <SlatWall frame={frame} at={[into(6.6), zc - 4.14]} facing={0} width={3.2} height={2.6} color="#c9a86a" />
-      <Face frame={frame} at={[into(0.14), 0, zc]} rotation={[0, inward, 0]} width={7.2} height={1.1} y={0.56} material={oakFloor()} />
+      {/* Soft pastel plaster, a timber slat wall, the child's own gallery. */}
+      <OuterFlanks frame={frame} material={plasterSurface('#dcd3c0')} reveal={frame.light} />
+      <Partition frame={frame} material={plasterSurface('#cfc9b6')} reveal={frame.light} />
+      <Partition frame={frame} material={plasterSurface('#d7d0be')} near />
+      <SlatWall frame={frame} at={[into(6.9), zc - 4.12]} facing={0} width={3.0} height={2.6} color="#c9a86a" />
+      <WallGlow frame={frame} at={[into(2.4), zc - 4.14]} facing={0} width={2.4} y={2.2} />
 
       <TimberCeiling frame={frame} />
 
-      {/* Art: a big soft work, and the children's own drawings in a row. */}
-      <Artwork at={[into(4.2), zc - 4.08]} facing={0} size={[1.7, 1.1]} accent={frame.accent} y={2.18} />
-      {[-0.9, 0, 0.9].map((offset, index) => (
+      {/* A big soft work on the partition, and the children's drawings by it. */}
+      <Artwork at={[into(3.4), zc - 4.08]} facing={0} size={[1.6, 1.05]} accent={frame.accent} y={2.16} />
+      {[-0.85, 0, 0.85].map((offset, index) => (
         <Artwork
           key={`drawing-${index}`}
-          at={[into(7.9), zc + offset]}
-          facing={inward}
-          size={[0.52, 0.4]}
+          at={[into(6.2) + offset * 0.6, zc - 4.08]}
+          facing={0}
+          size={[0.46, 0.36]}
           accent={['#e8b4c8', '#a9c3d8', '#c9d39a'][index]}
-          y={1.9}
+          y={1.94}
         />
       ))}
 
-      {/* The play table, the child chairs and a soft rug under them. */}
+      {/* The play table, the child chairs and the soft rug under them. */}
       <FloorRug at={play} size={[3.6, 3.2]} color="#5d6156" />
       <RoundTable at={play} radius={0.62} height={0.46} />
       {[
@@ -406,11 +445,11 @@ function ChildRoom({ frame }: { frame: Frame }) {
       <Stool at={[into(2.2), zc - 1.0]} fabric="#9a8a6c" height={0.42} />
 
       {/* Storage a child can reach, and a reading corner of cushions. */}
-      <ToyShelf at={[into(7.4), zc + 3.3]} facing={inward} width={1.9} detail={detail} />
-      <ShelfUnit at={[into(3.1), zc + 4.06]} facing={Math.PI} width={1.8} height={1.9} detail={detail} />
+      <ToyShelf at={[into(7.3), zc + 3.3]} facing={inward} width={1.9} detail={detail} />
+      <ShelfUnit at={[into(3.2), zc + 4.06]} facing={Math.PI} width={1.8} height={1.9} detail={detail} />
       <Cushion at={[into(6.6), zc + 2.5]} facing={0.6} color="#8fa4a0" />
       <Cushion at={[into(6.9), zc + 3.2]} facing={-0.4} color="#c2a468" />
-      <Plant at={[into(2.4), zc + 4.0]} scale={0.8} leaf="#7f9782" detail={detail} />
+      <Plant at={[into(2.4), zc + 3.9]} scale={0.8} leaf="#7f9782" detail={detail} />
 
       {/* A soft pendant over the table, and the people who use the room. */}
       <PendantLamp at={[play[0], play[1]]} y={2.62} radius={0.36} color={frame.light} />
@@ -425,7 +464,6 @@ function ChildRoom({ frame }: { frame: Frame }) {
 
 function RecoveryRoom({ frame }: { frame: Frame }) {
   const { into, zc, side, detail } = frame;
-  const facingOuter = (side * Math.PI) / 2;
   const facingCorridor = (-side * Math.PI) / 2;
   const inward = facingCorridor;
   const centre: Pair = [into(4.7), zc - 0.6];
@@ -433,30 +471,29 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
     <group>
       <Floor frame={frame} material={stoneFloor()} tile={1.6} />
 
-      {/* Walls: sage microcement, walnut slats, living green and the work. */}
-      <Face frame={frame} at={[into(7.98), 0, zc]} rotation={[0, inward, 0]} width={8.2} height={3.3} y={1.66} material={microcementSurface('#8f9683')} reveal={frame.light} />
-      <Face frame={frame} at={[into(4), 0, zc - 4.16]} rotation={[0, 0, 0]} width={7.9} height={3.3} y={1.66} material={microcementSurface('#a9a892')} />
-      <Face frame={frame} at={[into(4), 0, zc + 4.16]} rotation={[0, Math.PI, 0]} width={7.9} height={3.3} y={1.66} material={plasterSurface('#cfc7b4')} />
-      <SlatWall frame={frame} at={[into(2.4), zc + 4.14]} facing={Math.PI} width={3} height={2.7} color="#9aa88a" />
-      <GreenWall at={[into(7.9), zc + 2.4]} facing={inward} width={2.2} height={1.5} />
-      <WallGlow frame={frame} at={[into(7.95), zc - 1.4]} facing={inward} width={3.2} />
-      <Artwork at={[into(4.8), zc - 4.08]} facing={0} size={[1.5, 1.0]} accent={frame.accent} y={2.0} />
+      {/* Sage microcement, walnut slats, living green and one quiet work. */}
+      <OuterFlanks frame={frame} material={microcementSurface('#8f9683')} reveal={frame.light} />
+      <Partition frame={frame} material={microcementSurface('#a9a892')} />
+      <Partition frame={frame} material={plasterSurface('#cfc7b4')} near />
+      <SlatWall frame={frame} at={[into(6.9), zc - 4.12]} facing={0} width={2.8} height={2.7} color="#9aa88a" />
+      <GreenWall at={[into(7.94), zc + 3.0]} facing={inward} width={1.9} height={1.6} />
+      <WallGlow frame={frame} at={[into(2.4), zc - 4.14]} facing={0} width={2.6} />
 
       <TimberCeiling frame={frame} />
-      <Niche frame={frame} at={[into(1.4), zc - 4.1]} facing={0} />
+      <Niche frame={frame} at={[into(3.0), zc - 4.1]} facing={0} />
 
-      {/* Two deep seats facing one another, a table between them and stone under. */}
+      {/* Two deep seats facing one another, a table between them, stone under. */}
       <FloorRug at={centre} size={[3.8, 3.6]} color="#4a5346" />
       <Armchair at={[centre[0] - 1.25, centre[1]]} facing={Math.PI / 2} fabric="#5f6f60" />
       <Armchair at={[centre[0] + 1.25, centre[1]]} facing={-Math.PI / 2} fabric="#5f6f60" />
       <RoundTable at={[centre[0], centre[1]]} radius={0.34} height={0.5} />
       <Bowl at={[centre[0], centre[1]]} y={0.53} color="#e4dcc8" />
-      <Console at={[into(7.4), zc + 3.4]} facing={inward} width={1.7} />
-      <ObjectGroup at={[into(7.4), zc + 3.4]} y={0.82} accent="#b9c0ac" />
+      <Console at={[into(7.3), zc + 3.5]} facing={inward} width={1.7} />
+      <ObjectGroup at={[into(7.3), zc + 3.5]} y={0.82} accent="#b9c0ac" />
       <FloorLamp at={[into(2.3), zc + 2.9]} color={frame.light} />
-      <Planter at={[into(2.4), zc - 3.2]} scale={1.15} leaf="#7f9782" />
-      <SideTable at={[into(6.6), zc - 2.8]} />
-      <TableLamp at={[into(6.6), zc - 2.8]} y={0.5} color={frame.light} />
+      <Planter at={[into(2.3), zc - 3.2]} scale={1.15} leaf="#7f9782" />
+      <SideTable at={[into(6.3), zc + 2.4]} />
+      <TableLamp at={[into(6.3), zc + 2.4]} y={0.5} color={frame.light} />
 
       <Person at={[centre[0] - 1.3, centre[1]]} facing={Math.PI / 2} pose="chair" figure={RECOVERY_VISITOR} detail={detail} animate={frame.active} />
       <Person at={[centre[0] + 1.3, centre[1]]} facing={-Math.PI / 2} pose="chair" figure={THERAPIST} detail={detail} />
@@ -469,7 +506,6 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
 
 function FamilyRoom({ frame }: { frame: Frame }) {
   const { into, zc, side, detail } = frame;
-  const facingOuter = (side * Math.PI) / 2;
   const facingCorridor = (-side * Math.PI) / 2;
   const inward = facingCorridor;
   const centre: Pair = [into(4.9), zc - 0.4];
@@ -477,24 +513,19 @@ function FamilyRoom({ frame }: { frame: Frame }) {
     <group>
       <Floor frame={frame} material={parquetFloor()} tile={1.6} />
 
-      {/* Walls: fabric acoustic panels, a stone face and one large work. */}
-      <Face frame={frame} at={[into(7.98), 0, zc]} rotation={[0, inward, 0]} width={8.2} height={3.3} y={1.66} material={plasterSurface('#d3c8b4')} reveal={frame.light} />
-      <Face frame={frame} at={[into(4), 0, zc - 4.16]} rotation={[0, 0, 0]} width={7.9} height={3.3} y={1.66} material={plasterSurface('#c9bfae')} />
+      {/* Acoustic fabric, a stone face and one large work: a family suite. */}
+      <OuterFlanks frame={frame} material={plasterSurface('#d3c8b4')} reveal={frame.light} />
       {[-2.2, 0, 2.2].map((offset) => (
-        <mesh
-          key={`acoustic-${offset}`}
-          material={feltPanel('#8d8272')}
-          position={[into(4) + offset, 2.05, zc - 4.12]}
-          receiveShadow
-        >
-          <boxGeometry args={[2.0, 2.5, 0.07]} />
+        <mesh key={`acoustic-${offset}`} material={feltPanel('#8d8272')} position={[into(4) + offset, 2.0, zc - 4.12]} receiveShadow>
+          <boxGeometry args={[2.0, 2.3, 0.07]} />
         </mesh>
       ))}
-      <Face frame={frame} at={[into(4), 0, zc + 4.16]} rotation={[0, Math.PI, 0]} width={7.9} height={3.3} y={1.66} material={plasterSurface('#d8cfbd')} />
-      <SlatWall frame={frame} at={[into(7.94), zc + 2.6]} facing={inward} width={2.6} height={2.7} color="#b08a5e" />
-      <Artwork at={[into(4.9), zc - 4.08]} facing={0} size={[1.9, 1.15]} accent={frame.accent} y={2.0} />
+      <Partition frame={frame} material={plasterSurface('#c9bfae')} />
+      <Partition frame={frame} material={plasterSurface('#d8cfbd')} near />
+      <SlatWall frame={frame} at={[into(2.3), zc - 4.12]} facing={0} width={2.4} height={2.7} color="#b08a5e" />
+      <Artwork at={[into(6.4), zc + 4.1]} facing={Math.PI} size={[1.7, 1.05]} accent={frame.accent} y={2.0} />
 
-      <Ceiling frame={frame} color="#e8e0d0" slot={{ x: into(4.6), z: zc - 0.4, width: 3.4, depth: 0.16 }} />
+      <Ceiling frame={frame} color="#e8e0d0" slot={{ x: into(4.8), z: zc - 0.4, width: 3.4, depth: 0.16 }} />
 
       {/* A three-seat sofa, two armchairs, a central table and a rug. */}
       <FloorRug at={centre} size={[4.8, 3.8]} color="#4c473d" />
@@ -502,11 +533,11 @@ function FamilyRoom({ frame }: { frame: Frame }) {
       <CoffeeTable at={[centre[0], centre[1] + 0.35]} width={1.7} depth={0.95} />
       <Armchair at={[centre[0] - 2.0, centre[1] + 1.5]} facing={Math.PI / 2.5} fabric="#716a58" />
       <Armchair at={[centre[0] + 2.0, centre[1] + 1.5]} facing={-Math.PI / 2.5} fabric="#716a58" />
-      <Console at={[into(7.4), zc - 3.2]} facing={inward} width={1.9} />
-      <ObjectGroup at={[into(7.4), zc - 3.2]} y={0.82} accent="#c2b49a" />
-      <FloorLamp at={[into(6.9), zc + 2.4]} color={frame.light} />
-      <Plant at={[into(2.5), zc + 3.6]} scale={1.0} leaf="#7f9782" detail={detail} />
-      <SideTable at={[into(2.4), zc + 1.4]} />
+      <Console at={[into(7.3), zc - 3.2]} facing={inward} width={1.9} />
+      <ObjectGroup at={[into(7.3), zc - 3.2]} y={0.82} accent="#c2b49a" />
+      <FloorLamp at={[into(6.6), zc + 2.6]} color={frame.light} />
+      <Plant at={[into(2.4), zc + 3.6]} scale={1.0} leaf="#7f9782" detail={detail} />
+      <SideTable at={[into(2.3), zc + 1.4]} />
       <Glassware at={[centre[0], centre[1] + 0.35]} y={0.46} />
 
       <Person at={[centre[0] - 0.75, zc - 2.95]} facing={0} pose="chair" figure={MOTHER} detail={detail} />
@@ -524,25 +555,20 @@ function IndividualRoom({ frame }: { frame: Frame }) {
   const { into, zc, side, detail } = frame;
   const facingOuter = (side * Math.PI) / 2;
   const facingCorridor = (-side * Math.PI) / 2;
-  const inward = facingCorridor;
   const desk: Pair = [into(6.3), zc - 0.2];
   return (
     <group>
       <Floor frame={frame} material={oakFloor()} tile={2.4} />
 
-      {/* Walls: walnut veneer, honed stone and a large work behind the desk. */}
-      <Face frame={frame} at={[into(7.98), 0, zc]} rotation={[0, inward, 0]} width={8.2} height={3.3} y={1.66} material={veneerWall()} reveal={frame.light} />
-      <Face frame={frame} at={[into(4), 0, zc - 4.16]} rotation={[0, 0, 0]} width={7.9} height={3.3} y={1.66} material={travertineSurface()} />
-      <Face frame={frame} at={[into(4), 0, zc + 4.16]} rotation={[0, Math.PI, 0]} width={7.9} height={3.3} y={1.66} material={plasterSurface('#d5cbb8')} />
-      <SlatWall frame={frame} at={[into(2.5), zc - 4.14]} facing={0} width={2.8} height={2.8} color="#b08a5e" />
-      <WallGlow frame={frame} at={[into(7.94), zc + 1.4]} facing={inward} width={3.4} />
-      <Artwork at={[into(4.2), zc + 4.1]} facing={Math.PI} size={[1.5, 1.0]} accent={frame.accent} y={2.05} />
+      {/* Walnut veneer, honed stone, a large work and the professional library. */}
+      <OuterFlanks frame={frame} material={veneerWall()} reveal={frame.light} />
+      <Partition frame={frame} material={travertineSurface()} />
+      <Partition frame={frame} material={plasterSurface('#d5cbb8')} near />
+      <SlatWall frame={frame} at={[into(2.5), zc - 4.12]} facing={0} width={2.6} height={2.8} color="#b08a5e" />
+      <WallGlow frame={frame} at={[into(2.4), zc + 4.14]} facing={Math.PI} width={3.2} />
+      <Artwork at={[into(6.8), zc - 4.08]} facing={0} size={[1.7, 1.1]} accent={frame.accent} y={2.1} />
 
-      <Ceiling
-        frame={frame}
-        color="#ece4d4"
-        slot={{ x: into(6.3), z: zc - 0.2, width: 0.14, depth: 3.0 }}
-      />
+      <Ceiling frame={frame} color="#ece4d4" slot={{ x: into(6.2), z: zc - 0.2, width: 0.14, depth: 3.0 }} />
 
       {/* The desk, its top in marble, and the seats on the visitor's side. */}
       <FloorRug at={[into(4.8), zc - 0.2]} size={[4.6, 4.2]} color="#3f3b32" />
@@ -551,14 +577,14 @@ function IndividualRoom({ frame }: { frame: Frame }) {
       <Chair at={[into(4.6), zc - 0.85]} facing={facingOuter} fabric="#54655a" />
       <Chair at={[into(4.6), zc + 0.55]} facing={facingOuter} fabric="#54655a" />
       <DeskObjects at={[into(6.3), zc - 0.2]} y={0.78} facing={facingCorridor} />
-      <TableLamp at={[into(7.2), zc - 2.1]} y={0.78} color={frame.light} />
+      <TableLamp at={[into(7.3), zc - 2.0]} y={0.78} color={frame.light} />
 
-      {/* The library behind the desk, and a tall plant by the window. */}
-      <ShelfUnit at={[into(4.6), zc + 4.06]} facing={Math.PI} width={2.2} height={2.2} detail={detail} />
-      <Plant at={[into(2.6), zc + 3.5]} scale={1.05} leaf="#7f9782" detail={detail} />
-      <SideTable at={[into(5.4), zc + 2.9]} />
-      <ObjectGroup at={[into(5.4), zc + 2.9]} y={0.5} accent="#c2b39a" />
-      <Bowl at={[into(4.9), zc + 2.9]} y={0.52} color="#e6dcc6" />
+      {/* The library on the near partition, and a tall plant by the window. */}
+      <ShelfUnit at={[into(4.4), zc + 4.06]} facing={Math.PI} width={2.2} height={2.2} detail={detail} />
+      <Plant at={[into(2.5), zc + 3.5]} scale={1.05} leaf="#7f9782" detail={detail} />
+      <SideTable at={[into(5.3), zc + 3.0]} />
+      <ObjectGroup at={[into(5.3), zc + 3.0]} y={0.5} accent="#c2b39a" />
+      <Bowl at={[into(4.8), zc + 3.0]} y={0.52} color="#e6dcc6" />
 
       {/* The psychologist behind the desk, and the person they are seeing. */}
       <Person at={[into(7.15), zc - 0.2]} facing={facingCorridor} pose="desk" figure={THERAPIST} detail={detail} />
@@ -573,29 +599,28 @@ function IndividualRoom({ frame }: { frame: Frame }) {
 function CalmRoom({ frame }: { frame: Frame }) {
   const { into, zc, side, detail } = frame;
   const facingCorridor = (-side * Math.PI) / 2;
-  const inward = facingCorridor;
   const centre: Pair = [into(4.6), zc];
   return (
     <group>
       <Floor frame={frame} material={stoneFloor()} tile={1.4} />
 
-      {/* Walls: microcement, a stone focal wall and almost nothing in front of it. */}
-      <Face frame={frame} at={[into(7.98), 0, zc]} rotation={[0, inward, 0]} width={8.2} height={3.3} y={1.66} material={microcementSurface('#9d9a86')} />
-      <Face frame={frame} at={[into(4), 0, zc - 4.16]} rotation={[0, 0, 0]} width={7.9} height={3.3} y={1.66} material={travertineSurface()} reveal={frame.light} />
-      <Face frame={frame} at={[into(4), 0, zc + 4.16]} rotation={[0, Math.PI, 0]} width={7.9} height={3.3} y={1.66} material={microcementSurface('#a8a48f')} />
-      <SlatWall frame={frame} at={[into(2.3), zc - 4.14]} facing={0} width={2.6} height={2.9} color="#c9bda0" />
-      <Niche frame={frame} at={[into(7.9), zc + 2.9]} facing={inward} />
+      {/* Microcement, a stone focal wall, and almost nothing in front of it. */}
+      <OuterFlanks frame={frame} material={microcementSurface('#9d9a86')} />
+      <Partition frame={frame} material={travertineSurface()} reveal={frame.light} />
+      <Partition frame={frame} material={microcementSurface('#a8a48f')} near />
+      <SlatWall frame={frame} at={[into(6.9), zc + 4.12]} facing={Math.PI} width={2.6} height={2.8} color="#c9bda0" />
+      <Niche frame={frame} at={[into(2.6), zc - 4.1]} facing={0} />
 
       <Ceiling frame={frame} color="#e3ddcc" slot={{ x: into(4.5), z: zc, width: 3.6, depth: 0.1 }} />
 
-      {/* Two mats, two cushions, and a low stone table with one bowl. */}
+      {/* Cushions on a woven field, and a low stone table with one bowl. */}
       <FloorRug at={[centre[0], zc - 0.2]} size={[4.6, 3.8]} color="#57554a" />
       <Cushion at={[centre[0] - 1.35, zc - 1.2]} facing={1.2} color="#8f9276" />
       <Cushion at={[centre[0] - 1.35, zc + 1.0]} facing={-1.2} color="#a39a80" />
       <StoneTable at={[centre[0], zc - 0.1]} radius={0.34} height={0.3} color="#cfc4ad" />
-      <Plant at={[into(7.2), zc - 3.4]} scale={1.0} leaf="#88a07f" detail={detail} />
-      <Planter at={[into(2.6), zc + 3.3]} scale={1.0} leaf="#7f9782" />
-      <FloorLamp at={[into(6.9), zc + 3.2]} color={frame.light} />
+      <Plant at={[into(7.2), zc + 3.2]} scale={1.0} leaf="#88a07f" detail={detail} />
+      <Planter at={[into(2.5), zc + 3.4]} scale={1.0} leaf="#7f9782" />
+      <FloorLamp at={[into(6.8), zc - 3.3]} color={frame.light} />
 
       {/* A paper pendant low over the centre, and one person seated on the floor. */}
       <PendantLamp at={[centre[0], zc - 0.1]} y={2.3} radius={0.34} color="#f4e7cd" />
@@ -617,36 +642,26 @@ function GroupRoom({ frame }: { frame: Frame }) {
     <group>
       <Floor frame={frame} material={oakFloor()} tile={2.4} />
 
-      {/* Walls: acoustic felt panels, timber, and one wide work on the far wall. */}
-      <Face frame={frame} at={[into(7.98), 0, zc]} rotation={[0, inward, 0]} width={8.2} height={3.3} y={1.66} material={feltPanel('#7c8073')} reveal={frame.light} />
-      <Face frame={frame} at={[into(4), 0, zc - 4.16]} rotation={[0, 0, 0]} width={7.9} height={3.3} y={1.66} material={plasterSurface('#d2c8b6')} />
-      <Face frame={frame} at={[into(4), 0, zc + 4.16]} rotation={[0, Math.PI, 0]} width={7.9} height={3.3} y={1.66} material={plasterSurface('#cec4b2')} />
-      <SlatWall frame={frame} at={[into(4.4), zc - 4.14]} facing={0} width={4.6} height={2.7} color="#b08a5e" />
-      <Artwork at={[into(0.6), zc + 2.6]} facing={inward} size={[1.2, 0.85]} accent={frame.accent} y={2.1} />
+      {/* Acoustic felt panels, timber, and one wide work on the near wall. */}
+      <OuterFlanks frame={frame} material={feltPanel('#7c8073')} reveal={frame.light} />
+      <Partition frame={frame} material={plasterSurface('#d2c8b6')} />
+      <Partition frame={frame} material={plasterSurface('#cec4b2')} near />
+      <SlatWall frame={frame} at={[into(6.6), zc - 4.12]} facing={0} width={3.6} height={2.7} color="#b08a5e" />
+      <Artwork at={[into(0.9), zc + 3.4]} facing={inward} size={[1.1, 0.8]} accent={frame.accent} y={2.1} />
 
       {/* A plaster ceiling with a lit ring above the circle, and no table inside. */}
-      <Ceiling frame={frame} color="#e9e1d1" slot={{ x: centre[0], z: centre[1], width: 2.4, depth: 2.4 }} />
-      <mesh material={litSurface(frame.light, 0.9)} position={[centre[0], 3.32, centre[1]]} rotation={[Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[1.5, 1.7, 40]} />
-      </mesh>
+      <Ceiling frame={frame} color="#e9e1d1" ring={{ x: centre[0], z: centre[1], inner: 1.5, outer: 1.72 }} />
 
       <FloorRug at={centre} size={[5.6, 5.6]} color="#43433a" />
       {Array.from({ length: seats }, (_, index) => {
         const angle = (index / seats) * Math.PI * 2;
         const x = centre[0] + Math.cos(angle) * 2.0;
         const z = centre[1] + Math.sin(angle) * 2.0;
-        return (
-          <Chair
-            key={`circle-chair-${index}`}
-            at={[x, z]}
-            facing={Math.atan2(centre[0] - x, centre[1] - z)}
-            fabric="#5b5f52"
-          />
-        );
+        return <Chair key={`circle-chair-${index}`} at={[x, z]} facing={Math.atan2(centre[0] - x, centre[1] - z)} fabric="#5b5f52" />;
       })}
-      <Console at={[into(7.4), zc + 3.6]} facing={inward} width={1.8} />
-      <Plant at={[into(2.4), zc + 3.7]} scale={0.9} leaf="#7f9782" detail={detail} />
-      <Plant at={[into(2.4), zc - 3.8]} scale={0.9} leaf="#88a07f" detail={detail} />
+      <Console at={[into(7.3), zc + 3.7]} facing={inward} width={1.8} />
+      <Plant at={[into(2.4), zc + 3.9]} scale={0.9} leaf="#7f9782" detail={detail} />
+      <Plant at={[into(2.4), zc - 3.9]} scale={0.9} leaf="#88a07f" detail={detail} />
 
       {/* The circle is occupied: five people, and the therapist at its head. */}
       {[0, 1, 2, 4, 6, 8].map((index) => {
@@ -682,15 +697,16 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
     <group>
       <Floor frame={frame} material={stoneFloor()} tile={1.5} />
 
-      {/* Walls: neutral plaster, acoustic felt and a glazed observation panel. */}
-      <Face frame={frame} at={[into(7.98), 0, zc]} rotation={[0, inward, 0]} width={8.2} height={3.3} y={1.66} material={plasterSurface('#dfd8c9')} reveal={frame.light} />
-      <Face frame={frame} at={[into(4), 0, zc - 4.16]} rotation={[0, 0, 0]} width={7.9} height={3.3} y={1.66} material={feltPanel('#5f665e')} />
-      <Face frame={frame} at={[into(4), 0, zc + 4.16]} rotation={[0, Math.PI, 0]} width={7.9} height={3.3} y={1.66} material={plasterSurface('#d6cebf')} />
-      <mesh material={glassSurface()} position={[into(2.4), 1.9, zc - 4.12]} receiveShadow>
-        <planeGeometry args={[2.6, 1.7]} />
+      {/* Neutral plaster, acoustic felt and a glazed observation panel. */}
+      <OuterFlanks frame={frame} material={plasterSurface('#dfd8c9')} reveal={frame.light} />
+      <Partition frame={frame} material={feltPanel('#5f665e')} />
+      <Partition frame={frame} material={plasterSurface('#d6cebf')} near />
+      <SlatWall frame={frame} at={[into(2.4), zc + 4.11]} facing={Math.PI} width={2.2} height={2.6} color="#9aa4a0" />
+      <mesh material={glassSurface()} position={[into(6.6), 1.9, zc - 4.12]} receiveShadow>
+        <planeGeometry args={[2.4, 1.7]} />
       </mesh>
-      <mesh material={litSurface(frame.light, 0.8)} position={[into(2.4), 2.82, zc - 4.08]}>
-        <planeGeometry args={[2.6, 0.03]} />
+      <mesh material={litSurface(frame.light, 0.8)} position={[into(6.6), 2.78, zc - 4.08]}>
+        <planeGeometry args={[2.4, 0.03]} />
       </mesh>
 
       {/* A neutral ceiling with a lit slot over the workstation. */}
@@ -720,10 +736,10 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
       </group>
 
       {/* Materials kept in order, and the professional library. */}
-      <DisplayShelf at={[into(7.4), zc + 3.2]} facing={inward} width={1.7} height={2.1} />
-      <ShelfUnit at={[into(4.5), zc + 4.06]} facing={Math.PI} width={1.9} height={2.1} detail={detail} />
+      <DisplayShelf at={[into(7.3), zc + 3.2]} facing={inward} width={1.7} height={2.1} />
+      <ShelfUnit at={[into(4.4), zc + 4.06]} facing={Math.PI} width={1.9} height={2.1} detail={detail} />
       <Plant at={[into(2.5), zc + 3.6]} scale={0.85} leaf="#7f9782" detail={detail} />
-      <Stool at={[into(3.5), zc + 2.4]} fabric="#8a8878" height={0.44} />
+      <Stool at={[into(3.6), zc + 2.4]} fabric="#8a8878" height={0.44} />
 
       <Person at={[into(7.25), zc - 0.4]} facing={facingCorridor} pose="desk" figure={ASSESSOR} detail={detail} />
       <Person at={[into(4.65), zc - 1.1]} facing={facingOuter} pose="chair" figure={CLIENT_MAN} detail={detail} animate={frame.active} />
@@ -736,7 +752,6 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
 
 function TraumaRoom({ frame }: { frame: Frame }) {
   const { into, zc, side, detail } = frame;
-  const facingOuter = (side * Math.PI) / 2;
   const facingCorridor = (-side * Math.PI) / 2;
   const inward = facingCorridor;
   const centre: Pair = [into(4.6), zc - 0.4];
@@ -744,13 +759,14 @@ function TraumaRoom({ frame }: { frame: Frame }) {
     <group>
       <Floor frame={frame} material={stoneFloor()} tile={1.6} />
 
-      {/* Walls: warm plaster, soft felt and one restrained work of nature. */}
-      <Face frame={frame} at={[into(7.98), 0, zc]} rotation={[0, inward, 0]} width={8.2} height={3.3} y={1.66} material={plasterSurface('#cfc5b2')} reveal={frame.light} />
-      <Face frame={frame} at={[into(4), 0, zc - 4.16]} rotation={[0, 0, 0]} width={7.9} height={3.3} y={1.66} material={microcementSurface('#a9a390')} />
-      <Face frame={frame} at={[into(4), 0, zc + 4.16]} rotation={[0, Math.PI, 0]} width={7.9} height={3.3} y={1.66} material={plasterSurface('#d4cbb9')} />
-      <SlatWall frame={frame} at={[into(2.4), zc + 4.14]} facing={Math.PI} width={2.8} height={2.9} color="#b09a76" />
-      <Artwork at={[into(4.6), zc - 4.08]} facing={0} size={[1.3, 0.9]} accent={frame.accent} y={2.05} />
-      <Niche frame={frame} at={[into(7.9), zc + 3.2]} facing={inward} />
+      {/* Warm plaster, soft felt and one restrained work of nature. */}
+      <OuterFlanks frame={frame} material={plasterSurface('#cfc5b2')} reveal={frame.light} />
+      <Partition frame={frame} material={microcementSurface('#a9a390')} />
+      <Partition frame={frame} material={plasterSurface('#d4cbb9')} near />
+      <SlatWall frame={frame} at={[into(6.9), zc + 4.12]} facing={Math.PI} width={2.8} height={2.9} color="#b09a76" />
+      <Artwork at={[into(3.0), zc - 4.08]} facing={0} size={[1.3, 0.9]} accent={frame.accent} y={2.05} />
+      <Niche frame={frame} at={[into(6.4), zc - 4.1]} facing={0} />
+      <WallGlow frame={frame} at={[into(2.4), zc - 4.14]} facing={0} width={2.4} y={2.3} />
 
       <Ceiling frame={frame} color="#e6dfcf" slot={{ x: into(4.6), z: zc - 0.4, width: 2.2, depth: 0.1 }} />
 
@@ -761,11 +777,11 @@ function TraumaRoom({ frame }: { frame: Frame }) {
       <Armchair at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} fabric="#6f6c5e" />
       <CoffeeTable at={[centre[0], centre[1] + 0.3]} width={1.4} depth={0.8} />
       <Bowl at={[centre[0], centre[1] + 0.3]} y={0.47} color="#e8dfc9" />
-      <Cushion at={[centre[0] + 2.6, centre[1] + 2.2]} facing={0.4} color="#a49a84" />
-      <FloorLamp at={[into(6.9), zc + 3.0]} color={frame.light} />
+      <Cushion at={[centre[0] + 2.7, centre[1] + 2.4]} facing={0.4} color="#a49a84" />
+      <FloorLamp at={[into(6.6), zc + 3.0]} color={frame.light} />
       <Plant at={[into(2.4), zc - 3.4]} scale={1.0} leaf="#88a07f" detail={detail} />
-      <Console at={[into(7.4), zc - 3.4]} facing={inward} width={1.6} />
-      <ObjectGroup at={[into(7.4), zc - 3.4]} y={0.82} accent="#c8bda4" />
+      <Console at={[into(7.3), zc + 3.6]} facing={inward} width={1.6} />
+      <ObjectGroup at={[into(7.3), zc + 3.6]} y={0.82} accent="#c8bda4" />
 
       <Person at={[centre[0] - 1.7, centre[1] + 1.4]} facing={Math.PI / 2.2} pose="group" figure={RECOVERY_VISITOR} detail={detail} animate={frame.active} />
       <Person at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} pose="group" figure={THERAPIST} detail={detail} />

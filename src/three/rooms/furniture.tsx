@@ -83,6 +83,22 @@ function CushionPiece({
   );
 }
 
+/** A drum shade: thin, slightly flared and open at the bottom, as shades are. */
+function Shade({
+  radius,
+  height,
+  material,
+  position,
+}: {
+  radius: number;
+  height: number;
+  material: THREE.Material;
+  position?: Vec3;
+}) {
+  const geometry = useMemo(() => shadeGeometry(radius, height), [radius, height]);
+  return <mesh geometry={geometry} material={material} position={position} castShadow />;
+}
+
 function Turned({
   radius,
   height,
@@ -761,9 +777,7 @@ export function FloorLamp({ at, color = '#ffe3b6' }: { at: Pair; color?: string 
         position={[0, 0.034, 0]}
         rotation={[-Math.PI / 2, 0, 0]}
       />
-      <mesh material={shadeMaterial(color)} position={[0, 1.58, 0]} castShadow>
-        <shadeGeometry args={[0.22, 0.3]} />
-      </mesh>
+      <Shade radius={0.22} height={0.3} material={shadeMaterial(color)} position={[0, 1.58, 0]} />
       <mesh material={litSurface(color, 1)} position={[0, 1.56, 0]} rotation={[Math.PI, 0, 0]}>
         <circleGeometry args={[0.21, 28]} />
       </mesh>
@@ -789,9 +803,7 @@ export function TableLamp({
       <mesh material={darkBronze()} position={[0, 0.2, 0]} castShadow>
         <cylinderGeometry args={[0.012, 0.014, 0.38, 10]} />
       </mesh>
-      <mesh material={shadeMaterial(color)} position={[0, 0.44, 0]} castShadow>
-        <shadeGeometry args={[0.15, 0.2]} />
-      </mesh>
+      <Shade radius={0.15} height={0.2} material={shadeMaterial(color)} position={[0, 0.44, 0]} />
       <mesh material={litSurface(color, 1)} position={[0, 0.42, 0]} rotation={[Math.PI, 0, 0]}>
         <circleGeometry args={[0.14, 24]} />
       </mesh>
@@ -819,9 +831,7 @@ export function PendantLamp({
       <mesh material={darkBronze()} position={[0, y + 0.16, 0]}>
         <cylinderGeometry args={[0.006, 0.006, 0.34, 6]} />
       </mesh>
-      <mesh material={darkBronze()} position={[0, y - 0.005, 0]} castShadow>
-        <shadeGeometry args={[radius, 0.2]} />
-      </mesh>
+      <Shade radius={radius} height={0.2} material={shadeMaterial(color)} position={[0, y - 0.005, 0]} />
       <mesh material={litSurface(color, 1)} position={[0, y - 0.09, 0]} rotation={[Math.PI, 0, 0]}>
         <circleGeometry args={[radius * 0.92, 30]} />
       </mesh>
