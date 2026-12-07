@@ -94,21 +94,25 @@ function relief(canvas: HTMLCanvasElement, strength: number): THREE.DataTexture 
 let oakMap: THREE.CanvasTexture | null = null;
 let oakNormal: THREE.DataTexture | null = null;
 
-/** Four wide oak planks in one 2.4 m tile: grain, knots, joints and a sheen. */
+/**
+ * Eight oak planks in one 2.4 m tile, so a plank is a real 300 mm wide board: grain,
+ * a few knots, a thin joint and only a scattering of butt joints, staggered, so
+ * the floor reads as long boards instead of a grid of tiles.
+ */
 export function oakPlanks(): THREE.CanvasTexture | null {
   if (oakMap) return oakMap;
   const context = context2d(768, 768);
   if (!context) return null;
   const random = ledger(19);
-  const planks = 4;
+  const planks = 8;
   const height = 768 / planks;
 
   for (let plank = 0; plank < planks; plank += 1) {
     context.fillStyle = `hsl(${28 + random() * 8}, ${32 + random() * 9}%, ${39 + random() * 9}%)`;
     context.fillRect(0, plank * height, 768, height);
 
-    for (let grain = 0; grain < 46; grain += 1) {
-      const start = plank * height + 3 + random() * (height - 6);
+    for (let grain = 0; grain < 22; grain += 1) {
+      const start = plank * height + 2 + random() * (height - 4);
       context.beginPath();
       context.moveTo(0, start);
       let x = 0;
@@ -117,35 +121,39 @@ export function oakPlanks(): THREE.CanvasTexture | null {
         const step = 22 + random() * 52;
         context.quadraticCurveTo(
           x + step / 2,
-          y + (random() - 0.5) * 11,
-          Math.min(768, x + step),
           y + (random() - 0.5) * 5,
+          Math.min(768, x + step),
+          y + (random() - 0.5) * 3,
         );
         x += step;
       }
       context.strokeStyle =
-        random() > 0.42 ? 'rgba(58, 35, 18, 0.17)' : 'rgba(250, 232, 204, 0.14)';
-      context.lineWidth = 0.5 + random() * 2.1;
+        random() > 0.42 ? 'rgba(58, 35, 18, 0.14)' : 'rgba(250, 232, 204, 0.12)';
+      context.lineWidth = 0.4 + random() * 1.2;
       context.stroke();
     }
 
-    if (random() > 0.5) {
+    if (random() > 0.62) {
       const knotX = 40 + random() * 680;
       const knotY = plank * height + height * (0.28 + random() * 0.44);
-      for (let ring = 6; ring > 0; ring -= 1) {
+      for (let ring = 5; ring > 0; ring -= 1) {
         context.beginPath();
-        context.ellipse(knotX, knotY, ring * 2.6, ring * 1.4, 0, 0, Math.PI * 2);
-        context.strokeStyle = 'rgba(52, 32, 16, 0.16)';
-        context.lineWidth = 1;
+        context.ellipse(knotX, knotY, ring * 2.2, ring * 1.1, 0, 0, Math.PI * 2);
+        context.strokeStyle = 'rgba(52, 32, 16, 0.13)';
+        context.lineWidth = 0.9;
         context.stroke();
       }
     }
 
-    // The joint between two planks, and one butt joint per plank.
-    context.fillStyle = 'rgba(32, 20, 11, 0.55)';
-    context.fillRect(0, plank * height, 768, 2);
-    const butt = plank % 2 === 0 ? 240 + random() * 60 : 480 + random() * 60;
-    context.fillRect(butt, plank * height, 2, height);
+    // A thin joint along the board, and a butt joint on fewer than half of them:
+    // an aligned joint across every board is what made the floor read as tiles.
+    context.fillStyle = 'rgba(34, 21, 12, 0.4)';
+    context.fillRect(0, plank * height, 768, 1.2);
+    if (random() > 0.52) {
+      const butt = 40 + random() * 688;
+      context.fillStyle = 'rgba(34, 21, 12, 0.32)';
+      context.fillRect(butt, plank * height, 1.2, height);
+    }
   }
 
   const speckle = ledger(23);
