@@ -107,10 +107,16 @@ export function TopNav({
             <button
               type="button"
               onClick={onOpenStoryboard}
+              aria-label={t.nav.storyboard}
               className="liquid-pill inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-100 transition-all hover:bg-white/15 whitespace-nowrap shrink-0"
             >
               <Layers aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
-              <span className="hidden lg:inline">{t.nav.storyboard}</span>
+              {/*
+                The label waits for xl: at lg the four tabs, the brand, the urgent
+                help and the language switch already fill the row, and showing it
+                from 1024px pushed the header 44px past the viewport.
+              */}
+              <span className="hidden xl:inline">{t.nav.storyboard}</span>
             </button>
           </div>
         </div>
