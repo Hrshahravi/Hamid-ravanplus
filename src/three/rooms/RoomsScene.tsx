@@ -1,8 +1,22 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { LocaleCode } from '../../types/mindsync';
 import { QUALITY_SETTINGS, QualityProfile } from '../quality';
+import {
+  artFor,
+  oakFloor,
+  runnerFloor,
+  softShadow,
+  studioEnvironment,
+  timberCeiling,
+  tiledPlane,
+  titlePanel,
+  travertineSurface,
+  walnutSurface,
+  welcomePanel,
+} from './finishes';
+import { RoomInterior, type Frame } from './interiors';
 import {
   CLINIC_FAR,
   CLINIC_NEAR,
@@ -22,17 +36,25 @@ import {
  * One building, one corridor: four rooms on each side, a lobby at the entrance
  * and a wall at the far end. Every room opens onto the corridor with a glass
  * door and a window, so the corridor sees the room's own furniture and light.
+ *
+ * The corridor is dressed like a premium wellness clinic: an oak floor with a
+ * walnut inlay, a walnut slat ceiling with its light lines, travertine lower
+ * walls, a projected blade and a backlit plaque over every door, a lit niche, a
+ * framed work of art and a planter beside it. The geometry of the building,
+ * its doors and its walking path are the ones they always were.
  */
 
-const FLOOR_HEX = '#19221e';
-const CORRIDOR_HEX = '#223029';
-const WALL_HEX = '#33423a';
-const PLASTER_HEX = '#bfb49d';
-const WOOD_HEX = '#4d3b2a';
-const DARK_WOOD_HEX = '#2f2519';
-const METAL_HEX = '#5a655f';
+const FLOOR_HEX = '#1d2722';
+const WALL_HEX = '#8d8475';
+const PLASTER_HEX = '#c4baa6';
+const CEILING_HEX = '#e3d9c5';
+const WOOD_HEX = '#8b6a45';
+const DARK_WOOD_HEX = '#4a3727';
+const METAL_HEX = '#91805f';
+const CHAMPAGNE_HEX = '#ceb794';
+const SAND_HEX = '#cbbfa8';
 const GLASS_HEX = '#cfe6ff';
-const BOOK_HEXES = ['#8d5a4a', '#4a6b7d', '#7d7452', '#5b6b57', '#6b5a7d', '#8d7b4a'];
+const BOOK_HEXES = ['#8a6a58', '#5a6f78', '#7b7350', '#5c6b57', '#6d5d72', '#8a7a56'];
 
 type Vec3 = [number, number, number];
 type Pair = [number, number];
@@ -100,6 +122,50 @@ function Ball({ radius, position = [0, 0, 0], look }: Part & { radius: number })
   );
 }
 
+function Capsule({
+  radius,
+  length,
+  position = [0, 0, 0],
+  rotation,
+  look,
+}: Part & { radius: number; length: number }) {
+  return (
+    <mesh position={position} rotation={rotation} material={shaded(look)} castShadow>
+      <capsuleGeometry args={[radius, length, 6, 14]} />
+    </mesh>
+  );
+}
+
+function Ring({
+  radius,
+  tube,
+  arc = Math.PI * 2,
+  position = [0, 0, 0],
+  rotation,
+  look,
+}: Part & { radius: number; tube: number; arc?: number }) {
+  return (
+    <mesh position={position} rotation={rotation} material={shaded(look)} castShadow>
+      <torusGeometry args={[radius, tube, 10, 30, arc]} />
+    </mesh>
+  );
+}
+
+/** A tapered leg or pedestal: the real profile of turned and milled timber. */
+function Taper({
+  radius,
+  height,
+  position = [0, 0, 0],
+  rotation,
+  look,
+}: Part & { radius: number; height: number }) {
+  return (
+    <mesh position={position} rotation={rotation} material={shaded(look)} castShadow receiveShadow>
+      <cylinderGeometry args={[radius, radius * 1.7, height, 12]} />
+    </mesh>
+  );
+}
+
 /** A horizontal surface: a floor when it faces up, a ceiling when it faces down. */
 function Slab({
   size,
@@ -117,6 +183,25 @@ function Slab({
       <planeGeometry args={size} />
     </mesh>
   );
+}
+
+/** A plane whose texture keeps its real scale, whatever the plane's size. */
+function Surfaced({
+  size,
+  position,
+  rotation = [-Math.PI / 2, 0, 0],
+  tile = 2.4,
+  material,
+}: {
+  size: Pair;
+  position: Vec3;
+  rotation?: Vec3;
+  tile?: number;
+  material: THREE.Material;
+}) {
+  const geometry = useMemo(() => tiledPlane(size[0], size[1], tile), [size[0], size[1], tile]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} material={material} position={position} rotation={rotation} receiveShadow />;
 }
 
 /** A pane of glass; the corridor looks through it into the room behind. */
@@ -158,15 +243,37 @@ function Daylight({ size, position, rotation }: { size: Pair; position: Vec3; ro
 
 /* ------------------------------------------------------------------ furniture */
 
+/** A soft pool of contact shadow under a piece of furniture. */
+function Pool({ at, size }: { at: Pair; size: Pair }) {
+  const material = softShadow();
+  if (!material) return null;
+  return (
+    <mesh position={[at[0], 0.034, at[1]]} rotation={[-Math.PI / 2, 0, 0]} material={material}>
+      <planeGeometry args={size} />
+    </mesh>
+  );
+}
+
 function Armchair({ at, facing, color = '#46584e' }: { at: Pair; facing: number; color?: string }) {
+  const frame = { color: '#3a2c20', roughness: 0.5 };
+  const upholstery = { color, roughness: 0.95 };
   return (
     <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
-      <Box size={[0.84, 0.18, 0.82]} position={[0, 0.42, 0]} look={{ color }} />
-      <Box size={[0.84, 0.72, 0.16]} position={[0, 0.79, -0.33]} look={{ color }} />
-      <Box size={[0.15, 0.3, 0.82]} position={[-0.35, 0.58, 0]} look={{ color }} />
-      <Box size={[0.15, 0.3, 0.82]} position={[0.35, 0.58, 0]} look={{ color }} />
-      {[[-0.33, -0.3], [0.33, -0.3], [-0.33, 0.3], [0.33, 0.3]].map(([x, z]) => (
-        <Box key={`${x}-${z}`} size={[0.07, 0.34, 0.07]} position={[x, 0.17, z]} look={{ color: DARK_WOOD_HEX }} />
+      <Pool at={[0, 0]} size={[1.8, 1.8]} />
+      {/* A low oak frame on four tapered legs, under a rounded upholstered body. */}
+      <Box size={[0.9, 0.1, 0.88]} position={[0, 0.31, 0]} look={frame} />
+      {[[-0.36, -0.34], [0.36, -0.34], [-0.36, 0.34], [0.36, 0.34]].map(([x, z]) => (
+        <Taper key={`${x}-${z}`} radius={0.024} height={0.26} position={[x, 0.13, z]} look={frame} />
+      ))}
+      <Box size={[0.8, 0.14, 0.8]} position={[0, 0.44, 0.02]} look={upholstery} />
+      <Capsule radius={0.07} length={0.7} rotation={[0, 0, Math.PI / 2]} position={[0, 0.47, 0.4]} look={upholstery} />
+      <Box size={[0.8, 0.46, 0.16]} position={[0, 0.66, -0.35]} rotation={[-0.12, 0, 0]} look={upholstery} />
+      <Capsule radius={0.09} length={0.7} rotation={[0, 0, Math.PI / 2]} position={[0, 0.9, -0.39]} look={upholstery} />
+      {[-0.42, 0.42].map((x) => (
+        <group key={`arm-${x}`}>
+          <Box size={[0.1, 0.28, 0.82]} position={[x, 0.58, 0]} look={upholstery} />
+          <Capsule radius={0.05} length={0.74} rotation={[Math.PI / 2, 0, 0]} position={[x, 0.73, 0]} look={upholstery} />
+        </group>
       ))}
     </group>
   );
@@ -175,10 +282,13 @@ function Armchair({ at, facing, color = '#46584e' }: { at: Pair; facing: number;
 function Chair({ at, facing, color = '#4d5f53' }: { at: Pair; facing: number; color?: string }) {
   return (
     <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
-      <Box size={[0.46, 0.09, 0.46]} position={[0, 0.45, 0]} look={{ color }} />
-      <Box size={[0.44, 0.5, 0.09]} position={[0, 0.72, -0.19]} look={{ color }} />
-      {[[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]].map(([x, z]) => (
-        <Box key={`${x}-${z}`} size={[0.05, 0.45, 0.05]} position={[x, 0.22, z]} look={{ color: DARK_WOOD_HEX }} />
+      <Pool at={[0, 0]} size={[1.1, 1.1]} />
+      <Box size={[0.46, 0.07, 0.46]} position={[0, 0.43, 0]} look={{ color: DARK_WOOD_HEX, roughness: 0.5 }} />
+      <Box size={[0.44, 0.05, 0.44]} position={[0, 0.48, 0]} look={{ color, roughness: 0.95 }} />
+      <Box size={[0.44, 0.5, 0.06]} position={[0, 0.72, -0.21]} rotation={[-0.08, 0, 0]} look={{ color, roughness: 0.95 }} />
+      <Capsule radius={0.03} length={0.4} rotation={[0, 0, Math.PI / 2]} position={[0, 0.96, -0.23]} look={{ color, roughness: 0.95 }} />
+      {[[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]].map(([x, z]) => (
+        <Taper key={`${x}-${z}`} radius={0.018} height={0.42} position={[x, 0.21, z]} look={{ color: DARK_WOOD_HEX, roughness: 0.5 }} />
       ))}
     </group>
   );
@@ -196,15 +306,27 @@ function Stool({ at, color = '#b08d4a' }: { at: Pair; color?: string }) {
 }
 
 function Sofa({ at, facing, color = '#5b604f' }: { at: Pair; facing: number; color?: string }) {
+  const upholstery = { color, roughness: 0.95 };
+  const frame = { color: DARK_WOOD_HEX, roughness: 0.5 };
   return (
     <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
-      <Box size={[2.3, 0.34, 0.95]} position={[0, 0.18, 0]} look={{ color: DARK_WOOD_HEX }} />
-      {[-0.68, 0, 0.68].map((x) => (
-        <Box key={x} size={[0.66, 0.18, 0.85]} position={[x, 0.42, 0.02]} look={{ color }} />
+      <Pool at={[0, 0]} size={[3.4, 1.8]} />
+      <Box size={[2.3, 0.12, 0.95]} position={[0, 0.24, 0]} look={frame} />
+      {[[-1.04, -0.34], [1.04, -0.34], [-1.04, 0.34], [1.04, 0.34]].map(([x, z]) => (
+        <Taper key={`${x}-${z}`} radius={0.026} height={0.2} position={[x, 0.1, z]} look={frame} />
       ))}
-      <Box size={[2.3, 0.66, 0.2]} position={[0, 0.66, -0.37]} look={{ color }} />
-      <Box size={[0.18, 0.54, 0.95]} position={[-1.06, 0.46, 0]} look={{ color }} />
-      <Box size={[0.18, 0.54, 0.95]} position={[1.06, 0.46, 0]} look={{ color }} />
+      {[-0.72, 0, 0.72].map((x) => (
+        <Box key={`seat-${x}`} size={[0.68, 0.15, 0.8]} position={[x, 0.42, 0.02]} look={upholstery} />
+      ))}
+      {[-0.72, 0, 0.72].map((x) => (
+        <Box key={`back-${x}`} size={[0.68, 0.44, 0.16]} position={[x, 0.66, -0.36]} rotation={[-0.1, 0, 0]} look={upholstery} />
+      ))}
+      {[-1.07, 1.07].map((x) => (
+        <group key={`sofa-arm-${x}`}>
+          <Box size={[0.16, 0.34, 0.95]} position={[x, 0.5, 0]} look={upholstery} />
+          <Capsule radius={0.06} length={0.82} rotation={[Math.PI / 2, 0, 0]} position={[x, 0.69, 0]} look={upholstery} />
+        </group>
+      ))}
     </group>
   );
 }
@@ -222,21 +344,28 @@ function RoundTable({
 }) {
   return (
     <group position={[at[0], 0, at[1]]}>
-      <Cylinder radius={radius} height={0.07} position={[0, height, 0]} look={{ color: topHex }} />
-      <Cylinder radius={0.07} height={height} position={[0, height / 2, 0]} look={{ color: METAL_HEX, metalness: 0.5, roughness: 0.4 }} />
-      <Cylinder radius={0.3} height={0.04} position={[0, 0.02, 0]} look={{ color: METAL_HEX, metalness: 0.5, roughness: 0.4 }} />
+      <Pool at={[0, 0]} size={[radius * 3, radius * 3]} />
+      <Cylinder radius={radius} height={0.06} position={[0, height, 0]} look={{ color: topHex }} />
+      <Cylinder radius={Math.max(0.08, radius - 0.04)} height={0.03} position={[0, height - 0.045, 0]} look={{ color: DARK_WOOD_HEX }} />
+      <Taper radius={0.075} height={height - 0.06} position={[0, (height - 0.06) / 2 + 0.03, 0]} look={{ color: METAL_HEX, metalness: 0.5, roughness: 0.4 }} />
+      <Cylinder radius={0.28} height={0.04} position={[0, 0.02, 0]} look={{ color: METAL_HEX, metalness: 0.5, roughness: 0.45 }} />
     </group>
   );
 }
 
 function CoffeeTable({ at }: { at: Pair }) {
+  const frame = { color: DARK_WOOD_HEX, roughness: 0.5 };
   return (
     <group position={[at[0], 0, at[1]]}>
-      <Box size={[1.7, 0.08, 0.95]} position={[0, 0.4, 0]} look={{ color: WOOD_HEX }} />
-      <Box size={[1.5, 0.05, 0.78]} position={[0, 0.18, 0]} look={{ color: DARK_WOOD_HEX }} />
+      <Pool at={[0, 0]} size={[2.4, 1.5]} />
+      <Box size={[1.7, 0.07, 0.95]} position={[0, 0.42, 0]} look={{ color: WOOD_HEX }} />
+      <Box size={[1.6, 0.03, 0.85]} position={[0, 0.37, 0]} look={frame} />
+      <Box size={[1.4, 0.04, 0.7]} position={[0, 0.16, 0]} look={frame} />
       {[[-0.75, -0.38], [0.75, -0.38], [-0.75, 0.38], [0.75, 0.38]].map(([x, z]) => (
-        <Box key={`${x}-${z}`} size={[0.06, 0.4, 0.06]} position={[x, 0.2, z]} look={{ color: DARK_WOOD_HEX }} />
+        <Taper key={`${x}-${z}`} radius={0.026} height={0.38} position={[x, 0.19, z]} look={frame} />
       ))}
+      <Ball radius={0.08} position={[0.42, 0.5, 0.12]} look={{ color: SAND_HEX, roughness: 0.6 }} />
+      <Cylinder radius={0.13} height={0.12} position={[-0.45, 0.52, 0.05]} look={{ color: '#7d8f76', roughness: 0.8 }} />
     </group>
   );
 }
@@ -244,21 +373,32 @@ function CoffeeTable({ at }: { at: Pair }) {
 function SideTable({ at }: { at: Pair }) {
   return (
     <group position={[at[0], 0, at[1]]}>
-      <Box size={[0.56, 0.06, 0.5]} position={[0, 0.48, 0]} look={{ color: WOOD_HEX }} />
-      <Box size={[0.08, 0.46, 0.08]} position={[0, 0.24, 0]} look={{ color: METAL_HEX, metalness: 0.5, roughness: 0.45 }} />
-      <Box size={[0.34, 0.04, 0.34]} position={[0, 0.02, 0]} look={{ color: METAL_HEX, metalness: 0.5, roughness: 0.45 }} />
+      <Pool at={[0, 0]} size={[1.2, 1.2]} />
+      <Cylinder radius={0.28} height={0.05} position={[0, 0.5, 0]} look={{ color: WOOD_HEX }} />
+      <Taper radius={0.05} height={0.48} position={[0, 0.25, 0]} look={{ color: METAL_HEX, metalness: 0.5, roughness: 0.4 }} />
+      <Cylinder radius={0.22} height={0.03} position={[0, 0.02, 0]} look={{ color: METAL_HEX, metalness: 0.5, roughness: 0.45 }} />
+      <Cylinder radius={0.09} height={0.14} position={[0, 0.6, 0]} look={{ color: '#8d9a86', roughness: 0.8 }} />
     </group>
   );
 }
 
 function Desk({ at, facing }: { at: Pair; facing: number }) {
+  const frame = { color: DARK_WOOD_HEX, roughness: 0.5 };
   return (
     <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
-      <Box size={[2.2, 0.08, 0.9]} position={[0, 0.74, 0]} look={{ color: WOOD_HEX }} />
-      <Box size={[0.07, 0.7, 0.84]} position={[-1.02, 0.37, 0]} look={{ color: DARK_WOOD_HEX }} />
-      <Box size={[0.07, 0.7, 0.84]} position={[1.02, 0.37, 0]} look={{ color: DARK_WOOD_HEX }} />
-      <Box size={[1.9, 0.5, 0.05]} position={[0, 0.5, -0.4]} look={{ color: DARK_WOOD_HEX }} />
-      <Box size={[0.5, 0.62, 0.72]} position={[0.72, 0.4, 0.02]} look={{ color: '#5b5244' }} />
+      <Pool at={[0, 0]} size={[2.8, 1.6]} />
+      <Box size={[2.2, 0.07, 0.9]} position={[0, 0.76, 0]} look={{ color: WOOD_HEX }} />
+      <Box size={[2.16, 0.03, 0.86]} position={[0, 0.71, 0]} look={frame} />
+      {[-1.02, 1.02].map((x) => (
+        <Box key={`desk-panel-${x}`} size={[0.07, 0.66, 0.84]} position={[x, 0.37, 0]} look={frame} />
+      ))}
+      <Box size={[1.9, 0.5, 0.05]} position={[0, 0.45, -0.4]} look={frame} />
+      <Box size={[1.0, 0.2, 0.06]} position={[0.45, 0.6, 0.43]} look={{ color: '#5b5244', roughness: 0.55 }} />
+      {[0.18, 0.72].map((x) => (
+        <Box key={`pull-${x}`} size={[0.22, 0.02, 0.03]} position={[x, 0.6, 0.47]} look={{ color: CHAMPAGNE_HEX, metalness: 0.6, roughness: 0.3 }} />
+      ))}
+      <Cylinder radius={0.04} height={0.02} position={[-0.82, 0.79, -0.3]} look={{ color: '#20272a', roughness: 0.4 }} />
+      <Box size={[0.5, 0.62, 0.72]} position={[0.72, 0.4, 0.02]} look={{ color: '#5b5244', roughness: 0.6 }} />
     </group>
   );
 }
@@ -322,6 +462,35 @@ function Plant({ at, scale = 1, leaf = '#5d8f63' }: { at: Pair; scale?: number; 
       <Ball radius={0.34} position={[0, 1.04, 0]} look={{ color: leaf }} />
       <Ball radius={0.22} position={[0.2, 1.28, 0.12]} look={{ color: leaf }} />
       <Ball radius={0.18} position={[-0.18, 1.2, -0.14]} look={{ color: leaf }} />
+    </group>
+  );
+}
+
+/** A tall sculptural planter: the biophilic rhythm of the corridor. */
+function Planter({ at, scale = 1, leaf = '#7f9782' }: { at: Pair; scale?: number; leaf?: string }) {
+  return (
+    <group position={[at[0], 0, at[1]]} scale={scale}>
+      <Pool at={[0, 0]} size={[1.9, 1.9]} />
+      <Cylinder radius={0.38} height={0.58} segments={26} position={[0, 0.29, 0]} look={{ color: '#b8ab95', roughness: 0.52 }} />
+      <Cylinder radius={0.4} height={0.03} segments={26} position={[0, 0.585, 0]} look={{ color: CHAMPAGNE_HEX, metalness: 0.55, roughness: 0.35 }} />
+      <Cylinder radius={0.34} height={0.04} segments={26} position={[0, 0.6, 0]} look={{ color: '#2f2a22', roughness: 1 }} />
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((index) => {
+        const angle = (index / 8) * Math.PI * 2;
+        return (
+          <Box
+            key={`rib-${index}`}
+            size={[0.035, 0.5, 0.05]}
+            position={[Math.cos(angle) * 0.375, 0.3, Math.sin(angle) * 0.375]}
+            rotation={[0, -angle, 0]}
+            look={{ color: '#c8bca6', roughness: 0.5 }}
+          />
+        );
+      })}
+      <Cylinder radius={0.03} height={0.9} position={[0, 1.04, 0]} look={{ color: '#4c3c2a' }} />
+      <Ball radius={0.3} position={[0.06, 1.52, 0.04]} look={{ color: leaf }} />
+      <Ball radius={0.22} position={[-0.16, 1.74, -0.1]} look={{ color: '#8ea78f' }} />
+      <Ball radius={0.16} position={[0.18, 1.86, 0.1]} look={{ color: leaf }} />
+      <Ball radius={0.12} position={[-0.05, 1.96, 0.14]} look={{ color: '#9cb49c' }} />
     </group>
   );
 }
@@ -410,39 +579,222 @@ function ArtPanel({ at, side, color, size }: { at: Vec3; side: -1 | 1; color: st
   );
 }
 
-/* -------------------------------------------------------------------- rooms */
+/* ------------------------------------------------------- room architecture */
 
-interface Frame {
-  /** Distance from the corridor wall into this room. */
-  into: (distance: number) => number;
-  zc: number;
-  side: -1 | 1;
-  accent: string;
+const GOLD = { color: CHAMPAGNE_HEX, metalness: 0.62, roughness: 0.32 };
+
+/** Vertical timber battens over a dark felt backing, for acoustic comfort. */
+function SlatWall({
+  at,
+  facing,
+  width,
+  height,
+  color = DARK_WOOD_HEX,
+}: {
+  at: Pair;
+  facing: number;
+  width: number;
+  height: number;
+  color?: string;
+}) {
+  const count = Math.max(4, Math.round(width / 0.24));
+  const pitch = width / count;
+  return (
+    <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
+      <Box size={[width, height, 0.04]} position={[0, height / 2, -0.02]} look={{ color: '#1c231e', roughness: 1 }} />
+      {Array.from({ length: count }, (_, index) => (
+        <Box
+          key={`battens-${index}`}
+          size={[Math.min(0.16, pitch * 0.72), height - 0.08, 0.06]}
+          position={[-width / 2 + pitch / 2 + index * pitch, height / 2, 0.02]}
+          look={{ color, roughness: 0.5 }}
+        />
+      ))}
+    </group>
+  );
 }
 
-function KidsInterior({ frame }: { frame: Frame }) {
-  const { into, zc, side, accent } = frame;
-  const centre: Pair = [into(4.3), zc];
+/** A honed stone face with champagne reveals: the calm accent wall. */
+function StonePanel({
+  at,
+  facing,
+  size,
+}: {
+  at: Pair;
+  facing: number;
+  size: Pair;
+}) {
   return (
-    <group>
-      <Rug at={centre} size={[4.4, 3.6]} color="#3a4a3c" />
-      <RoundTable at={centre} radius={0.6} height={0.48} />
-      {[0, 1, 2, 3, 4].map((index) => {
-        const angle = (index / 5) * Math.PI * 2 + Math.PI / 5;
+    <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
+      <Surfaced
+        size={size}
+        position={[0, size[1] / 2, 0.01]}
+        rotation={[0, 0, 0]}
+        tile={1.2}
+        material={travertineSurface()}
+      />
+      <Box size={[size[0] + 0.06, 0.03, 0.05]} position={[0, size[1] + 0.02, 0.02]} look={GOLD} />
+      {[-0.5, 0.5].map((fraction) => (
+        <Box
+          key={`stone-reveal-${fraction}`}
+          size={[0.026, size[1], 0.05]}
+          position={[size[0] * fraction, size[1] / 2, 0.02]}
+          look={GOLD}
+        />
+      ))}
+    </group>
+  );
+}
+
+/** A green wall: a grid of living foliage in a champagne frame. */
+function GreenWall({
+  at,
+  facing,
+  size,
+}: {
+  at: Pair;
+  facing: number;
+  size: Pair;
+}) {
+  const columns = 5;
+  const rows = 4;
+  const base = 0.5;
+  return (
+    <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
+      <Box
+        size={[size[0] + 0.08, size[1] + 0.12, 0.05]}
+        position={[0, base + size[1] / 2, 0]}
+        look={GOLD}
+      />
+      <Box
+        size={[size[0], size[1], 0.04]}
+        position={[0, base + size[1] / 2, 0.03]}
+        look={{ color: '#33362b', roughness: 1 }}
+      />
+      {Array.from({ length: rows * columns }, (_, index) => {
+        const column = index % columns;
+        const row = Math.floor(index / columns);
+        const x = -size[0] / 2 + (size[0] / columns) * (column + 0.5);
+        const y = base + (size[1] / rows) * (row + 0.5);
         return (
-          <Stool
-            key={index}
-            at={[centre[0] + Math.cos(angle) * 1.25, centre[1] + Math.sin(angle) * 1.25]}
-            color="#c8a44e"
+          <Ball
+            key={`leaf-${index}`}
+            radius={Math.min(0.11, size[0] / 26)}
+            position={[x, y, 0.08]}
+            look={{ color: row % 2 === 0 ? '#7d9b77' : '#8fa98a' }}
           />
         );
       })}
-      <Bookcase at={[into(7.6), zc - 2.5]} facing={(-side * Math.PI) / 2} width={1.4} height={1.5} />
-      <Cushion at={[into(2.5), zc + 1.7]} color={accent} />
-      <Cushion at={[into(2.5), zc - 1.7]} color="#6f9a6f" />
-      <Rug at={[into(1.6), zc + 3.1]} size={[1.3, 1.6]} color="#5c7f52" />
-      <Plant at={[into(2.5), zc - 3.3]} scale={0.9} />
-      <ArtPanel at={[into(7.86), 2.05, zc - 3.15]} side={side} color={accent} size={[1.3, 0.8]} />
+    </group>
+  );
+}
+
+/** A large framed work with its own picture light. */
+function ArtFrame({
+  at,
+  facing,
+  size,
+  accent,
+  y = 2,
+}: {
+  at: Pair;
+  facing: number;
+  size: Pair;
+  accent: string;
+  y?: number;
+}) {
+  return (
+    <group position={[at[0], y, at[1]]} rotation={[0, facing, 0]}>
+      <Box size={[size[0] + 0.1, size[1] + 0.1, 0.04]} position={[0, 0, 0]} look={GOLD} />
+      <mesh position={[0, 0, 0.03]} material={artFor(accent)}>
+        <planeGeometry args={[size[0], size[1]]} />
+      </mesh>
+      <Box
+        size={[size[0] * 0.75, 0.02, 0.05]}
+        position={[0, size[1] / 2 + 0.1, 0.04]}
+        look={{ color: '#ffe9c8', emissive: '#ffe9c8', emissiveIntensity: 1 }}
+      />
+    </group>
+  );
+}
+
+/** A timber batten ceiling, a recessed LED line and the cove at the outer wall. */
+function WoodCeiling({
+  into,
+  zc,
+  side,
+  light,
+}: {
+  into: (distance: number) => number;
+  zc: number;
+  side: -1 | 1;
+  light: string;
+}) {
+  return (
+    <group>
+      <Surfaced
+        size={[2.8, ROOM_DEPTH - 1.2]}
+        tile={0.9}
+        position={[into(6.6), 3.31, zc]}
+        rotation={[Math.PI / 2, 0, 0]}
+        material={timberCeiling()}
+      />
+      <Box
+        size={[0.04, 0.03, ROOM_DEPTH - 1.2]}
+        position={[into(5.1), 3.26, zc]}
+        look={{ color: light, emissive: light, emissiveIntensity: 0.7 }}
+      />
+      <Box
+        size={[0.03, 0.03, ROOM_DEPTH - 1]}
+        position={[side * (OUTER_X - 0.45), 3.24, zc]}
+        look={{ color: light, emissive: light, emissiveIntensity: 0.6 }}
+      />
+    </group>
+  );
+}
+
+/* -------------------------------------------------------------------- rooms */
+
+function KidsInterior({ frame }: { frame: Frame }) {
+  const { into, zc, side, accent } = frame;
+  const facingCorridor = (-side * Math.PI) / 2;
+  const facingOuter = (side * Math.PI) / 2;
+  const play: Pair = [into(5.3), zc - 1.3];
+  return (
+    <group>
+      {/* A soft play floor, a low drawing table and three child stools. */}
+      <Rug at={play} size={[4.2, 3.6]} color="#3c4a3e" />
+      <RoundTable at={play} radius={0.58} height={0.46} />
+      {[-0.95, 0, 0.95].map((offset, index) => (
+        <Stool
+          key={`kid-stool-${index}`}
+          at={[play[0] + offset * 0.75, play[1] + (index === 1 ? 1.0 : -0.25)]}
+          color={index === 1 ? '#d9b96a' : '#c8a44e'}
+        />
+      ))}
+
+      {/* The parents' and therapist's seats, set back by the corridor glass. */}
+      <Armchair at={[into(2.7), zc - 2.2]} facing={facingOuter} color="#6f8574" />
+      <Armchair at={[into(2.7), zc + 0.2]} facing={facingOuter} color="#6f8574" />
+      <SideTable at={[into(2.6), zc - 1.0]} />
+
+      {/* A reading nook on a small rug, with cushions on the floor. */}
+      <Rug at={[into(6.4), zc + 2.3]} size={[2.4, 2.0]} color="#4a5a4a" />
+      <Cushion at={[into(6.5), zc + 2.5]} color={accent} scale={0.9} />
+      <Cushion at={[into(5.6), zc + 2.7]} color="#8fae8c" scale={0.8} />
+
+      {/* Toy storage low under the window, picture books on the partition. */}
+      <Bookcase at={[into(7.7), zc - 3.1]} facing={facingCorridor} width={1.8} height={1.0} />
+      <Bookcase at={[into(4.2), zc - 4.05]} facing={0} width={1.7} height={1.9} />
+
+      {/* The child's drawings, framed on the near partition. */}
+      <ArtFrame at={[into(5.4), zc + 4.05]} facing={Math.PI} size={[1.2, 0.8]} accent="#e8b4c8" y={1.95} />
+      <ArtFrame at={[into(3.4), zc + 4.05]} facing={Math.PI} size={[0.9, 0.7]} accent={accent} y={1.9} />
+
+      <SlatWall at={[into(7.0), zc - 4.05]} facing={0} width={2.6} height={2.3} />
+      <FloorLamp at={[into(2.6), zc + 3.4]} color="#ffe9c4" />
+      <Plant at={[into(6.9), zc + 2.9]} scale={0.8} />
+      <WoodCeiling into={into} zc={zc} side={side} light={accent} />
     </group>
   );
 }
@@ -453,130 +805,218 @@ function AssessmentInterior({ frame }: { frame: Frame }) {
   const facingOuter = (side * Math.PI) / 2;
   return (
     <group>
-      <Rug at={[into(5.2), zc]} size={[3.6, 3.2]} color="#2f3c40" />
-      <Desk at={[into(6.2), zc]} facing={facingCorridor} />
-      <Monitor at={[into(6.35), zc]} side={side} />
-      <Chair at={[into(7.4), zc - 0.6]} facing={facingCorridor} color="#3e4f56" />
-      <Chair at={[into(4.4), zc + 0.7]} facing={facingOuter} color="#56707a" />
-      <Box size={[0.6, 1.35, 0.9]} position={[into(7.7), 0.68, zc + 2.9]} look={{ color: '#5a6a68', roughness: 0.6 }} />
-      <Bookcase at={[into(7.6), zc - 2.9]} facing={facingCorridor} width={1.4} />
-      <FloorLamp at={[into(2.6), zc + 3.2]} color="#e6dcc4" />
-      <Plant at={[into(2.5), zc - 3.4]} scale={0.85} />
-      <ArtPanel at={[into(7.86), 2.2, zc - 3.15]} side={side} color={accent} size={[1.1, 0.75]} />
+      <Rug at={[into(5.2), zc - 0.4]} size={[3.8, 4.4]} color="#2f3c40" />
+
+      {/* The assessment workstation: desk, monitor, ergonomic chairs, task light. */}
+      <Desk at={[into(6.4), zc - 0.4]} facing={facingCorridor} />
+      <Monitor at={[into(6.5), zc - 0.4]} side={side} />
+      <Chair at={[into(4.5), zc - 0.4]} facing={facingOuter} color="#41535b" />
+      <Cylinder radius={0.02} height={1.34} position={[into(7.2), 1.45, zc - 1.9]} look={{ color: METAL_HEX, metalness: 0.6, roughness: 0.35 }} />
+      <Cylinder radius={0.2} height={0.1} segments={18} position={[into(7.2), 2.12, zc - 1.9]} look={{ color: '#fff2d8', emissive: '#ffe9c2', emissiveIntensity: 1 }} />
+
+      {/* Testing materials, kept in order on the desk. */}
+      <Box size={[0.5, 0.07, 0.34]} position={[into(6.0), 0.84, zc + 0.2]} look={{ color: '#e7e2d6', roughness: 0.6 }} />
+      <Box size={[0.44, 0.04, 0.3]} position={[into(6.0), 0.92, zc + 0.2]} look={{ color: '#d8d2c3', roughness: 0.6 }} />
+      <Box size={[0.3, 0.2, 0.22]} position={[into(6.95), 1.15, zc + 0.3]} look={{ color: '#26302f' }} />
+
+      {/* Storage with a long pull, and the professional library. */}
+      <Box size={[0.9, 1.4, 0.6]} position={[into(7.6), 0.7, zc + 2.9]} look={{ color: '#5d6a68', roughness: 0.55 }} />
+      <Box size={[0.05, 0.5, 0.05]} position={[into(7.12), 0.95, zc + 2.9]} look={GOLD} />
+      <Bookcase at={[into(7.7), zc - 3.0]} facing={facingCorridor} width={1.6} height={2.0} />
+
+      <SlatWall at={[into(5.2), zc - 4.05]} facing={0} width={3.4} height={2.4} />
+      <ArtFrame at={[into(0.5), zc + 3.1]} facing={facingOuter} size={[1.2, 0.85]} accent={accent} y={2.0} />
+      <Plant at={[into(2.6), zc + 3.5]} scale={0.85} />
+      <WoodCeiling into={into} zc={zc} side={side} light={accent} />
     </group>
   );
 }
 
 function PairChairsInterior({ frame }: { frame: Frame }) {
   const { into, zc, side, accent } = frame;
-  const x = into(4.4);
+  const facingCorridor = (-side * Math.PI) / 2;
+  const facingOuter = (side * Math.PI) / 2;
   return (
     <group>
-      <Rug at={[x, zc]} size={[3.8, 3.8]} color="#33413a" />
-      <Armchair at={[x, zc - 1.6]} facing={0} color="#46604f" />
-      <Armchair at={[x, zc + 1.6]} facing={Math.PI} color="#46604f" />
-      <RoundTable at={[into(5.9), zc]} radius={0.3} height={0.52} />
-      <FloorLamp at={[into(5.9), zc + 0.62]} color="#ffe6bb" />
-      <Plant at={[into(2.5), zc - 3.3]} />
-      <ArtPanel at={[into(7.86), 2.0, zc - 3.15]} side={side} color={accent} size={[1.4, 0.9]} />
+      <Rug at={[into(4.6), zc + 0.2]} size={[4.4, 4.2]} color="#33413a" />
+
+      {/* Two deep armchairs facing one another, with a low table between. */}
+      <Armchair at={[into(4.6), zc - 1.7]} facing={0} color="#4f6a5b" />
+      <Armchair at={[into(4.6), zc + 2.0]} facing={Math.PI} color="#4f6a5b" />
+      <RoundTable at={[into(4.6), zc + 0.15]} radius={0.32} height={0.48} />
+
+      {/* The professional desk by the outer wall, and the library behind it. */}
+      <Desk at={[into(6.9), zc + 2.7]} facing={facingCorridor} />
+      <Chair at={[into(5.7), zc + 2.7]} facing={facingOuter} color="#40584c" />
+      <Bookcase at={[into(4.2), zc - 4.05]} facing={0} width={1.5} height={2.1} />
+
+      <SlatWall at={[into(7.6), zc - 3.2]} facing={facingCorridor} width={2.0} height={2.5} />
+      <ArtFrame at={[into(0.5), zc - 3.3]} facing={facingOuter} size={[1.2, 0.85]} accent={accent} y={1.95} />
+      <FloorLamp at={[into(3.4), zc + 3.5]} color="#ffe6bb" />
+      <Plant at={[into(2.6), zc + 3.4]} scale={0.85} />
+      <WoodCeiling into={into} zc={zc} side={side} light={accent} />
     </group>
   );
 }
 
 function FamilyInterior({ frame }: { frame: Frame }) {
   const { into, zc, side, accent } = frame;
-  const facingCorridor = (-side * Math.PI) / 2;
   const facingOuter = (side * Math.PI) / 2;
+  const facingCorridor = (-side * Math.PI) / 2;
   return (
     <group>
-      <Rug at={[into(4.6), zc - 0.4]} size={[4.4, 3.6]} color="#3f362d" />
-      <Sofa at={[into(6.9), zc - 0.6]} facing={facingCorridor} color="#5f6350" />
-      <Armchair at={[into(3.4), zc - 0.6]} facing={facingOuter} color="#6a6151" />
-      <CoffeeTable at={[into(5.1), zc - 0.6]} />
-      <Stool at={[into(6.4), zc + 2.2]} color={accent} />
-      <SideTable at={[into(2.6), zc - 2.9]} />
-      <Plant at={[into(2.5), zc + 3.2]} scale={0.95} />
-      <ArtPanel at={[into(7.86), 2.05, zc - 3.15]} side={side} color={accent} size={[1.5, 0.9]} />
+      <Rug at={[into(5.3), zc + 0.2]} size={[4.8, 4.8]} color="#3e342b" />
+
+      {/* Three seats around the central table, for a real family conversation. */}
+      <Sofa at={[into(5.4), zc - 3.25]} facing={0} color="#6a6553" />
+      <Armchair at={[into(3.7), zc + 1.5]} facing={Math.PI} color="#6f6957" />
+      <Armchair at={[into(6.9), zc + 1.5]} facing={Math.PI} color="#6f6957" />
+      <CoffeeTable at={[into(5.3), zc + 0.1]} />
+      <FloorLamp at={[into(7.3), zc + 2.4]} color="#ffdfb8" />
+
+      {/* A second, quieter conversation corner by the corridor glass. */}
+      <Armchair at={[into(2.1), zc + 2.9]} facing={facingOuter} color="#7a705c" />
+      <Armchair at={[into(2.1), zc + 0.2]} facing={facingOuter} color="#7a705c" />
+      <SideTable at={[into(2.1), zc + 1.55]} />
+
+      {/* Acoustic timber either side of the window, and an abstract work. */}
+      <SlatWall at={[into(7.7), zc + 3.2]} facing={facingCorridor} width={1.8} height={2.5} />
+      <SlatWall at={[into(7.7), zc - 3.2]} facing={facingCorridor} width={1.8} height={2.5} />
+      <ArtFrame at={[into(5.0), zc + 4.05]} facing={Math.PI} size={[1.5, 0.95]} accent={accent} y={2.0} />
+      <Plant at={[into(7.2), zc - 3.6]} scale={0.95} />
+      <WoodCeiling into={into} zc={zc} side={side} light={accent} />
     </group>
   );
 }
 
-function SoftPlatformInterior({ frame }: { frame: Frame }) {
+function RecoveryInterior({ frame }: { frame: Frame }) {
   const { into, zc, side, accent } = frame;
-  const x = into(5);
+  const facingCorridor = (-side * Math.PI) / 2;
+  const facingOuter = (side * Math.PI) / 2;
   return (
     <group>
-      <Rug at={[into(5.2), zc]} size={[4.2, 4.2]} color="#3a3345" />
-      <Box size={[2.6, 0.36, 2.4]} position={[x, 0.18, zc]} look={{ color: '#4a4159' }} />
-      {[[-0.8, -0.7], [0.7, -0.6], [-0.6, 0.7], [0.8, 0.75]].map(([dx, dz]) => (
-        <Cushion key={`${dx}-${dz}`} at={[x + dx, zc + dz]} color={accent} scale={0.85} />
-      ))}
-      <FoldingScreen at={[into(7.3), zc + 2.5]} facing={(-side * Math.PI) / 2} color="#6b5f7a" />
-      <SideTable at={[into(7.2), zc - 2.9]} />
-      <FloorLamp at={[into(2.6), zc - 3.2]} color="#f0e2ff" />
-      <Plant at={[into(2.5), zc + 3.2]} scale={0.8} leaf="#6f8f7a" />
+      <Rug at={[into(4.8), zc]} size={[4.4, 4.6]} color="#33392c" />
+
+      {/* Two comfortable seats for an honest, private conversation. */}
+      <Armchair at={[into(4.8), zc - 1.9]} facing={0} color="#64735c" />
+      <Armchair at={[into(4.8), zc + 2.0]} facing={Math.PI} color="#64735c" />
+      <RoundTable at={[into(4.8), zc + 0.1]} radius={0.36} height={0.52} topHex="#5f4c35" />
+      <SideTable at={[into(6.9), zc - 2.6]} />
+
+      {/* Renewal: a quiet abstract work, sage and stone, and living green. */}
+      <ArtFrame at={[into(5.2), zc - 4.05]} facing={0} size={[1.4, 0.95]} accent={accent} y={2.0} />
+      <SlatWall at={[into(7.7), zc + 3.2]} facing={facingCorridor} width={1.8} height={2.5} />
+      <SlatWall at={[into(7.7), zc - 3.2]} facing={facingCorridor} width={1.8} height={2.5} />
+      <StonePanel at={[into(2.6), zc + 4.05]} facing={Math.PI} size={[2.0, 1.1]} />
+      <GreenWall at={[into(0.4), zc - 2.6]} facing={facingOuter} size={[1.7, 1.2]} />
+
+      <FloorLamp at={[into(2.6), zc + 3.5]} color="#f3ffd9" />
+      <Plant at={[into(7.1), zc - 3.6]} scale={0.9} />
+      <WoodCeiling into={into} zc={zc} side={side} light={accent} />
     </group>
   );
 }
 
 function CalmInterior({ frame }: { frame: Frame }) {
-  const { into, zc, accent } = frame;
-  const x = into(4.2);
+  const { into, zc, side, accent } = frame;
+  const facingCorridor = (-side * Math.PI) / 2;
   return (
     <group>
-      <Rug at={[x, zc]} size={[4.2, 4.8]} color="#39402f" />
-      <Mat at={[x - 0.72, zc - 1.3]} color="#6e7f56" />
-      <Mat at={[x + 0.72, zc + 1.3]} color="#7f6e56" />
-      <Cushion at={[into(6.9), zc - 0.4]} color={accent} scale={0.9} />
-      <Cushion at={[into(6.9), zc + 0.9]} color="#8f9a62" scale={0.8} />
-      <RoundTable at={[into(7.2), zc - 2.9]} radius={0.3} height={0.42} />
-      <Ball
-        radius={0.16}
-        position={[into(7.2), 0.6, zc - 2.9]}
-        look={{ color: '#e8d9a0', emissive: '#e8d9a0', emissiveIntensity: 1.2 }}
+      <Rug at={[into(4.6), zc]} size={[4.6, 5.2]} color="#3b4036" />
+
+      {/* A stone focal wall, and almost nothing in front of it. */}
+      <StonePanel at={[into(4.8), zc - 4.05]} facing={0} size={[3.2, 2.2]} />
+
+      {/* Two floor mats, two cushions, and a low stone table with one bowl. */}
+      <Mat at={[into(3.8), zc - 1.4]} color="#6e7a5c" />
+      <Mat at={[into(3.8), zc + 1.3]} color="#7a725c" />
+      <Cushion at={[into(3.0), zc - 1.4]} color={accent} scale={0.85} />
+      <Cushion at={[into(3.0), zc + 1.3]} color="#8f9a76" scale={0.85} />
+
+      <Cylinder radius={0.34} height={0.28} position={[into(5.9), 0.14, zc]} look={{ color: '#a99c86', roughness: 0.6 }} />
+      <Cylinder radius={0.3} height={0.05} position={[into(5.9), 0.31, zc]} look={{ color: '#cfc4ad', roughness: 0.5 }} />
+      <Ball radius={0.1} position={[into(5.9), 0.4, zc]} look={{ color: '#e8dcc4', roughness: 0.7 }} />
+
+      {/* A single pendant, and the quietest greenery in the room. */}
+      <Cylinder radius={0.012} height={1.0} position={[into(5.9), 2.75, zc]} look={{ color: '#3f372c' }} />
+      <Cylinder radius={0.18} height={0.14} segments={20} position={[into(5.9), 2.22, zc]} look={{ color: '#f0e4c8', emissive: '#ffe9c0', emissiveIntensity: 0.9 }} />
+
+      <Plant at={[into(7.2), zc + 3.3]} scale={0.9} />
+      <Plant at={[into(2.6), zc - 3.4]} scale={0.75} leaf="#8aa07f" />
+      <GreenWall at={[into(2.6), zc + 4.05]} facing={Math.PI} size={[2.0, 1.3]} />
+      <WoodCeiling into={into} zc={zc} side={side} light={accent} />
+      <Box
+        size={[0.03, 0.03, ROOM_DEPTH - 1]}
+        position={[side * (OUTER_X - 0.45), 3.2, zc]}
+        look={{ color: accent, emissive: accent, emissiveIntensity: 0.5 }}
       />
-      <FloorLamp at={[into(2.6), zc - 3.3]} color="#fff0c9" />
-      <Plant at={[into(2.5), zc + 3.3]} scale={0.9} />
     </group>
   );
 }
 
 function ReadingInterior({ frame }: { frame: Frame }) {
   const { into, zc, side, accent } = frame;
-  const facingCorridor = (-side * Math.PI) / 2;
   const facingOuter = (side * Math.PI) / 2;
   return (
     <group>
-      <Rug at={[into(4.4), zc]} size={[3.4, 3.8]} color="#2b3a37" />
-      <Bookcase at={[into(7.5), zc - 2.9]} facing={facingCorridor} width={1.6} height={2.1} />
-      <Bookcase at={[into(7.5), zc + 2.9]} facing={facingCorridor} width={1.6} height={2.1} />
-      <Armchair at={[into(4.3), zc]} facing={facingOuter} color="#4f6159" />
-      <SideTable at={[into(3.2), zc + 1.2]} />
-      <FloorLamp at={[into(3.0), zc - 1.7]} color="#e9fbf7" />
-      <Plant at={[into(2.5), zc + 3.4]} scale={0.9} />
-      <ArtPanel at={[into(7.86), 2.4, zc - 3.15]} side={side} color={accent} size={[1.1, 0.65]} />
+      <Rug at={[into(4.9), zc]} size={[4.4, 4.8]} color="#2f3936" />
+
+      {/* Two soft chairs angled towards one another, and a low table. */}
+      <Armchair at={[into(4.7), zc - 1.7]} facing={0} color="#5f6f66" />
+      <Armchair at={[into(4.7), zc + 2.0]} facing={Math.PI} color="#5f6f66" />
+      <CoffeeTable at={[into(4.7), zc + 0.15]} />
+      <SideTable at={[into(6.9), zc - 2.7]} />
+
+      {/* Textured stone behind a low bench, and a living green wall. */}
+      <StonePanel at={[into(4.6), zc - 4.05]} facing={0} size={[3.4, 1.7]} />
+      <Box size={[2.0, 0.34, 0.55]} position={[into(4.6), 0.17, zc - 3.6]} look={{ color: DARK_WOOD_HEX, roughness: 0.55 }} />
+      <Box size={[2.1, 0.05, 0.6]} position={[into(4.6), 0.37, zc - 3.6]} look={{ color: '#cdc0aa', roughness: 0.4 }} />
+      <Cushion at={[into(3.9), zc - 3.6]} color={accent} scale={0.8} />
+      <Cushion at={[into(5.3), zc - 3.6]} color="#8aa79b" scale={0.8} />
+
+      <GreenWall at={[into(2.6), zc + 4.05]} facing={Math.PI} size={[2.6, 1.4]} />
+      <ArtFrame at={[into(0.4), zc - 3.6]} facing={facingOuter} size={[1.2, 0.85]} accent={accent} y={2.0} />
+
+      <FloorLamp at={[into(2.6), zc + 3.5]} color="#e9fbf7" />
+      <Plant at={[into(7.2), zc - 3.5]} scale={0.9} leaf="#7f9782" />
+      <Plant at={[into(7.2), zc + 3.4]} scale={0.75} leaf="#8ea78f" />
+      <WoodCeiling into={into} zc={zc} side={side} light={accent} />
     </group>
   );
 }
 
-function GroupInterior({ frame }: { frame: Frame }) {
+function GroupCircleInterior({ frame }: { frame: Frame }) {
   const { into, zc, side, accent } = frame;
-  const centre: Pair = [into(4.9), zc];
+  const centre: Pair = [into(5.2), zc];
   return (
     <group>
-      <Rug at={centre} size={[4.6, 4.6]} color="#2f3a2a" />
-      <RoundTable at={centre} radius={1.3} height={0.74} topHex="#5b4a33" />
-      {[0, 1, 2, 3, 4, 5].map((index) => {
-        const angle = (index / 6) * Math.PI * 2;
-        const x = centre[0] + Math.cos(angle) * 2;
-        const z = centre[1] + Math.sin(angle) * 2;
-        return <Chair key={index} at={[x, z]} facing={Math.atan2(centre[0] - x, centre[1] - z)} color="#4a5c47" />;
+      <Rug at={centre} size={[5.8, 5.8]} color="#35302f" />
+
+      {/* Eight chairs on a complete circle, and nothing at all in its centre. */}
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((index) => {
+        const angle = (index / 8) * Math.PI * 2;
+        const x = centre[0] + Math.cos(angle) * 1.9;
+        const z = centre[1] + Math.sin(angle) * 1.9;
+        return (
+          <Chair
+            key={`circle-chair-${index}`}
+            at={[x, z]}
+            facing={Math.atan2(centre[0] - x, centre[1] - z)}
+            color="#5a5566"
+          />
+        );
       })}
-      <Whiteboard at={[into(7.84), zc]} facing={(-side * Math.PI) / 2} accent={accent} />
-      <SideTable at={[into(6.6), zc - 3.2]} />
-      <WallClock at={[into(7.95), zc + 3.3]} side={side} />
-      <Plant at={[into(2.5), zc + 3.3]} scale={0.95} leaf="#6f9a5f" />
-      <ArtPanel at={[into(7.86), 1.95, zc - 3.15]} side={side} color={accent} size={[1.0, 0.7]} />
+
+      {/* Acoustic timber on the far wall, a console and greenery outside the circle. */}
+      <SlatWall at={[into(5.2), zc - 4.05]} facing={0} width={4.6} height={2.6} />
+      <Box size={[1.4, 0.5, 0.5]} position={[into(7.6), 0.25, zc + 3.6]} look={{ color: WOOD_HEX, roughness: 0.55 }} />
+      <Box size={[0.5, 0.06, 0.5]} position={[into(7.6), 0.53, zc + 3.6]} look={{ color: SAND_HEX, roughness: 0.6 }} />
+      <Plant at={[into(2.7), zc + 3.7]} scale={0.9} />
+      <Plant at={[into(2.7), zc - 3.7]} scale={0.9} />
+      <ArtFrame at={[into(0.4), zc + 3.7]} facing={(side * Math.PI) / 2} size={[1.4, 0.9]} accent={accent} y={2.2} />
+      <WoodCeiling into={into} zc={zc} side={side} light={accent} />
+      {/* The circle's own soft light, recessed into the timber ceiling. */}
+      <Cylinder radius={1.6} height={0.03} position={[centre[0], 3.27, centre[1]]} look={{ color: accent, emissive: accent, emissiveIntensity: 0.5 }} />
     </group>
   );
 }
@@ -591,15 +1031,320 @@ function Interior({ room, frame }: { room: RoomDefinition; frame: Frame }) {
       return <PairChairsInterior frame={frame} />;
     case 'family-sofa':
       return <FamilyInterior frame={frame} />;
-    case 'soft-platform':
-      return <SoftPlatformInterior frame={frame} />;
     case 'calm-mat':
       return <CalmInterior frame={frame} />;
+    case 'recovery-seating':
+      return <RecoveryInterior frame={frame} />;
+    case 'group-circle':
+      return <GroupCircleInterior frame={frame} />;
     case 'reading-shelves':
       return <ReadingInterior frame={frame} />;
-    case 'group-table':
-      return <GroupInterior frame={frame} />;
   }
+}
+
+/* ------------------------------------------------------------------- signage */
+
+type GlyphKind =
+  | 'play'
+  | 'assess'
+  | 'person'
+  | 'couple'
+  | 'private'
+  | 'calm'
+  | 'ground'
+  | 'renew'
+  | 'welcome';
+
+const GLYPHS: Record<string, GlyphKind> = {
+  'child-adolescent': 'play',
+  'clinical-psychology': 'assess',
+  'individual-therapy': 'person',
+  'couples-family': 'couple',
+  'sex-therapy': 'private',
+  'anxiety-stress': 'calm',
+  'trauma-grief': 'ground',
+  addiction: 'renew',
+};
+
+/** Every door carries its Persian title and nothing else: no number, no code. */
+const TITLE_LINES: Record<string, string[]> = {
+  'child-adolescent': ['روان‌شناسی کودک', 'و نوجوان'],
+  'clinical-psychology': ['ارزیابی', 'روان‌شناختی'],
+  'individual-therapy': ['روان‌درمانی', 'فردی'],
+  'couples-family': ['زوج‌درمانی، طلاق', 'و خانواده'],
+  'sex-therapy': ['مدیتیشن', 'و آرام‌سازی'],
+  'anxiety-stress': ['گروه‌درمانی'],
+  'trauma-grief': ['درمان تروما', 'و سوگ'],
+  addiction: ['درمان اعتیاد', 'و رفتارهای اجباری'],
+};
+
+const GLYPH_LOOK: Look = {
+  color: '#d8c097',
+  metalness: 0.6,
+  roughness: 0.34,
+  emissive: '#84683c',
+  emissiveIntensity: 0.35,
+};
+
+/** The room's own symbol, built in metal so it reads as a small sculpture. */
+function Glyph({ kind }: { kind: GlyphKind }) {
+  const look = GLYPH_LOOK;
+  switch (kind) {
+    case 'play':
+      return (
+        <group>
+          <Ball radius={0.052} position={[-0.05, 0.032, 0]} look={look} />
+          <Ball radius={0.034} position={[0.05, 0.06, 0.01]} look={look} />
+          <Ball radius={0.024} position={[0.035, -0.05, -0.01]} look={look} />
+        </group>
+      );
+    case 'assess':
+      return (
+        <group>
+          <Ball radius={0.062} position={[-0.036, 0.008, 0]} look={look} />
+          <Ball radius={0.062} position={[0.036, 0.008, 0]} look={look} />
+          <Box size={[0.032, 0.06, 0.032]} position={[0, -0.078, 0]} look={look} />
+        </group>
+      );
+    case 'person':
+      return (
+        <group>
+          <Ball radius={0.04} position={[0, 0.062, 0]} look={look} />
+          <Capsule radius={0.032} length={0.07} position={[0, -0.028, 0]} look={look} />
+        </group>
+      );
+    case 'couple':
+      return (
+        <group>
+          <Ring radius={0.058} tube={0.013} position={[-0.028, 0, 0]} look={look} />
+          <Ring radius={0.058} tube={0.013} position={[0.028, 0, 0]} look={look} />
+        </group>
+      );
+    case 'private':
+      return (
+        <group>
+          <Ring radius={0.062} tube={0.012} arc={2.1} rotation={[0, 0, 0.5]} look={look} />
+          <Ring radius={0.062} tube={0.012} arc={2.1} rotation={[0, 0, Math.PI - 0.5]} look={look} />
+        </group>
+      );
+    case 'calm':
+      return (
+        <group>
+          <Ring radius={0.062} tube={0.011} arc={2.6} rotation={[0, 0, -Math.PI * 0.8]} look={look} />
+          <Ball radius={0.024} position={[0, -0.03, 0]} look={look} />
+          <Ball radius={0.016} position={[-0.06, 0.04, 0]} look={look} />
+          <Ball radius={0.016} position={[0.06, 0.04, 0]} look={look} />
+        </group>
+      );
+    case 'ground':
+      return (
+        <group>
+          <Box size={[0.15, 0.014, 0.014]} position={[0, -0.058, 0]} look={look} />
+          <Ring radius={0.07} tube={0.012} arc={Math.PI} position={[0, 0.012, 0]} look={look} />
+        </group>
+      );
+    case 'renew':
+      return (
+        <group>
+          <Cylinder radius={0.009} height={0.13} position={[0, -0.012, 0]} look={look} />
+          <Capsule radius={0.02} length={0.05} position={[-0.045, 0.045, 0]} rotation={[0, 0, 0.9]} look={look} />
+          <Capsule radius={0.02} length={0.05} position={[0.045, 0.045, 0]} rotation={[0, 0, -0.9]} look={look} />
+        </group>
+      );
+    case 'welcome':
+      return (
+        <group>
+          <Ring radius={0.06} tube={0.012} arc={Math.PI} position={[0, 0.01, 0]} look={look} />
+          <Ball radius={0.017} position={[0, -0.055, 0]} look={look} />
+        </group>
+      );
+  }
+}
+
+/** The plaque above a door: the room's Persian title alone, large and backlit. */
+function DoorSign({
+  room,
+  side,
+  doorZ,
+}: {
+  room: RoomDefinition;
+  side: -1 | 1;
+  doorZ: number;
+}) {
+  const panel = titlePanel(`title-${room.id}`, TITLE_LINES[room.id] ?? [room.nameFa]);
+  const gold = { color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 };
+
+  return (
+    <group
+      position={[side * (CORRIDOR_HALF - 0.09), 2.72, doorZ]}
+      rotation={[0, (-side * Math.PI) / 2, 0]}
+    >
+      {/* The halo behind the plaque, so the title is seen and not just lit. */}
+      <mesh position={[0, 0, 0.012]}>
+        <planeGeometry args={[2.46, 0.98]} />
+        <meshBasicMaterial color={room.accentHex} transparent opacity={0.26} toneMapped={false} />
+      </mesh>
+      {/* A clear acrylic face sits over the type: a thin, quiet reflection. */}
+      <mesh position={[0, 0, 0.09]}>
+        <planeGeometry args={[2.2, 0.84]} />
+        <meshBasicMaterial color="#f3e6cf" transparent opacity={0.05} toneMapped={false} />
+      </mesh>
+
+      <Box size={[2.34, 0.9, 0.05]} position={[0, 0, 0.05]} look={{ color: DARK_WOOD_HEX, roughness: 0.55 }} />
+      {panel && (
+        <mesh position={[0, 0, 0.078]} material={panel}>
+          <planeGeometry args={[2.12, 0.8]} />
+        </mesh>
+      )}
+
+      {/* Champagne mounting: a frame, four standoffs and a line of light above. */}
+      <Box size={[2.44, 0.03, 0.08]} position={[0, 0.475, 0.06]} look={gold} />
+      <Box size={[2.44, 0.03, 0.08]} position={[0, -0.475, 0.06]} look={gold} />
+      <Box size={[0.03, 0.98, 0.08]} position={[-1.205, 0, 0.06]} look={gold} />
+      <Box size={[0.03, 0.98, 0.08]} position={[1.205, 0, 0.06]} look={gold} />
+      <Box
+        size={[2.1, 0.03, 0.06]}
+        position={[0, 0.55, 0.11]}
+        look={{ color: '#ffe9c8', emissive: '#ffe9c8', emissiveIntensity: 1 }}
+      />
+      {[-0.98, 0.98].map((x) => (
+        <Box key={`standoff-${x}`} size={[0.05, 0.05, 0.06]} position={[x, -0.44, 0.085]} look={gold} />
+      ))}
+    </group>
+  );
+}
+
+/** A lit wall niche with one ceramic object on its shelf. */
+function Niche({ side, zc }: { side: -1 | 1; zc: number }) {
+  return (
+    <group
+      position={[side * (CORRIDOR_HALF - 0.09), 1.56, zc - 3.72]}
+      rotation={[0, (-side * Math.PI) / 2, 0]}
+    >
+      <Box size={[0.64, 0.84, 0.05]} position={[0, 0, 0.03]} look={{ color: DARK_WOOD_HEX, roughness: 0.55 }} />
+      <Box size={[0.7, 0.03, 0.07]} position={[0, 0.435, 0.05]} look={{ color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 }} />
+      <Box size={[0.7, 0.03, 0.07]} position={[0, -0.435, 0.05]} look={{ color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 }} />
+      <Box size={[0.03, 0.9, 0.07]} position={[-0.335, 0, 0.05]} look={{ color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 }} />
+      <Box size={[0.03, 0.9, 0.07]} position={[0.335, 0, 0.05]} look={{ color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 }} />
+      <Box size={[0.58, 0.025, 0.12]} position={[0, -0.35, 0.09]} look={{ color: WOOD_HEX, roughness: 0.55 }} />
+      <Ball radius={0.072} position={[0, -0.28, 0.1]} look={{ color: SAND_HEX, roughness: 0.5 }} />
+      <Box
+        size={[0.56, 0.014, 0.03]}
+        position={[0, 0.39, 0.09]}
+        look={{ color: '#ffe6bc', emissive: '#ffdca6', emissiveIntensity: 1.2 }}
+      />
+    </group>
+  );
+}
+
+/** The room's own symbol: a small bronze emblem set into the wall by its door. */
+function DoorEmblem({ room, side, doorZ }: { room: RoomDefinition; side: -1 | 1; doorZ: number }) {
+  const kind = GLYPHS[room.id] ?? 'person';
+  return (
+    <group
+      position={[side * (CORRIDOR_HALF - 0.1), 1.62, doorZ + 1.35]}
+      rotation={[0, (-side * Math.PI) / 2, 0]}
+    >
+      {/* A walnut roundel, a dark field and the room's symbol in bronze. */}
+      <Cylinder
+        radius={0.21}
+        height={0.03}
+        segments={36}
+        rotation={[Math.PI / 2, 0, 0]}
+        position={[0, 0, 0.02]}
+        look={{ color: DARK_WOOD_HEX, roughness: 0.5 }}
+      />
+      <Cylinder
+        radius={0.19}
+        height={0.02}
+        segments={36}
+        rotation={[Math.PI / 2, 0, 0]}
+        position={[0, 0, 0.042]}
+        look={{ color: '#2b302b', roughness: 0.9 }}
+      />
+      <Box
+        size={[0.36, 0.016, 0.03]}
+        position={[0, 0.238, 0.05]}
+        look={{ color: room.accentHex, emissive: room.accentHex, emissiveIntensity: 0.8 }}
+      />
+      <group position={[0, 0, 0.06]} scale={1.15}>
+        <Glyph kind={kind} />
+      </group>
+    </group>
+  );
+}
+
+/** The corridor side of one room: wainscot, slats, niche, art and its sign. */
+function RoomWalls({
+  room,
+  side,
+  zc,
+}: {
+  room: RoomDefinition;
+  side: -1 | 1;
+  zc: number;
+}) {
+  const half = ROOM_DEPTH / 2;
+  const doorZ = zc + 2.2;
+  const rotation: Vec3 = [0, (-side * Math.PI) / 2, 0];
+  const face = side * (CORRIDOR_HALF - 0.102);
+  const guide = side * (CORRIDOR_HALF - 0.11);
+  const trim = side * (CORRIDOR_HALF - 0.115);
+  const firstFrom = zc - half + 0.1;
+  const firstTo = doorZ - 1;
+  const secondFrom = doorZ + 1;
+  const secondTo = zc + half - 0.1;
+  const gold = { color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 };
+
+  return (
+    <group>
+      {/* Honed travertine on the lower wall, split either side of the doorway. */}
+      <Surfaced
+        size={[firstTo - firstFrom, 0.94]}
+        position={[face, 0.47, (firstFrom + firstTo) / 2]}
+        rotation={rotation}
+        tile={1.2}
+        material={travertineSurface()}
+      />
+      <Surfaced
+        size={[secondTo - secondFrom, 0.94]}
+        position={[face, 0.47, (secondFrom + secondTo) / 2]}
+        rotation={rotation}
+        tile={1.2}
+        material={travertineSurface()}
+      />
+
+      {/* A champagne shadow-gap line above the stone. */}
+      <Box size={[0.045, 0.026, firstTo - firstFrom]} position={[trim, 0.955, (firstFrom + firstTo) / 2]} look={gold} />
+      <Box size={[0.045, 0.026, secondTo - secondFrom]} position={[trim, 0.955, (secondFrom + secondTo) / 2]} look={gold} />
+
+      {/* A quiet line of light at the floor, guiding the way. */}
+      <Box
+        size={[0.03, 0.012, firstTo - firstFrom]}
+        position={[guide, 0.035, (firstFrom + firstTo) / 2]}
+        look={{ color: '#ffe6bf', emissive: '#ffdcaa', emissiveIntensity: 0.55 }}
+      />
+      <Box
+        size={[0.03, 0.012, secondTo - secondFrom]}
+        position={[guide, 0.035, (secondFrom + secondTo) / 2]}
+        look={{ color: '#ffe6bf', emissive: '#ffdcaa', emissiveIntensity: 0.55 }}
+      />
+
+      {/* Vertical walnut slats on the pier beside the door, ending at its edge. */}
+      {[0, 1, 2, 3, 4, 5].map((index) => (
+        <Box
+          key={`slat-${index}`}
+          size={[0.09, 2.22, 0.2]}
+          position={[side * (CORRIDOR_HALF - 0.16), 2.12, zc - 0.6 + index * 0.3]}
+          look={{ color: DARK_WOOD_HEX, roughness: 0.52 }}
+        />
+      ))}
+
+      <Niche side={side} zc={zc} />
+      <DoorEmblem room={room} side={side} doorZ={doorZ} />
+      <DoorSign room={room} side={side} doorZ={doorZ} />
+    </group>
+  );
 }
 
 function Room({
@@ -607,12 +1352,14 @@ function Room({
   side,
   slot,
   active,
+  detail,
   onEnter,
 }: {
   room: RoomDefinition;
   side: -1 | 1;
   slot: number;
   active: boolean;
+  detail: number;
   onEnter: () => void;
 }) {
   const zc = roomCenterZ(slot);
@@ -622,7 +1369,10 @@ function Room({
   const outerX = side * OUTER_X;
   const doorZ = zc + 2.2;
   const windowZ = zc - 2;
-  const privateRoom = room.furniture === 'soft-platform';
+  const privateRoom =
+    room.furniture === 'calm-mat' ||
+    room.furniture === 'reading-shelves' ||
+    room.furniture === 'recovery-seating';
 
   // The corridor wall: solid, a window, a pier, the doorway and its header.
   const corridorWall: { size: Vec3; position: Vec3 }[] = [
@@ -642,7 +1392,15 @@ function Room({
     { size: [0.18, WALL_H, half - 1.9], position: [outerX, WALL_H / 2, zc - (half + 1.9) / 2] },
   ];
 
-  const frame: Frame = { into, zc, side, accent: room.accentHex };
+  const frame: Frame = {
+    into,
+    zc,
+    side,
+    accent: room.accentHex,
+    light: room.lightHex,
+    active,
+    detail,
+  };
 
   return (
     <group>
@@ -666,20 +1424,29 @@ function Room({
         look={{ color: PLASTER_HEX, roughness: 1 }}
       />
 
-      {/* Skirting along the corridor wall. */}
-      <Box size={[0.06, 0.1, ROOM_DEPTH]} position={[into(0.03), 0.05, zc]} look={{ color: '#1d2622' }} />
+      {/* Skirting along the corridor wall, in walnut. */}
+      <Box size={[0.06, 0.1, ROOM_DEPTH]} position={[into(0.03), 0.05, zc]} look={{ color: DARK_WOOD_HEX }} />
 
       {/* Window to the corridor: the room is visible from the corridor. */}
-      <Pane size={[2.6, 1.5]} position={[wallX, 1.75, windowZ]} rotation={[0, (side * Math.PI) / 2, 0]} opacity={privateRoom ? 0.42 : 0.16} />
-      <Box size={[0.2, 0.08, 2.7]} position={[wallX, 1, windowZ]} look={{ color: '#3a4640' }} />
-      <Box size={[0.2, 1.5, 0.07]} position={[wallX, 1.75, windowZ]} look={{ color: '#3a4640' }} />
+      <Pane
+        size={[2.6, 1.5]}
+        position={[wallX, 1.75, windowZ]}
+        rotation={[0, (side * Math.PI) / 2, 0]}
+        opacity={privateRoom ? 0.42 : 0.16}
+      />
+      <Box size={[0.2, 0.08, 2.7]} position={[wallX, 1, windowZ]} look={{ color: DARK_WOOD_HEX }} />
+      <Box size={[0.2, 1.5, 0.07]} position={[wallX, 1.75, windowZ]} look={{ color: DARK_WOOD_HEX }} />
 
-      {/* Glass door, its frame, the handle and the lit sign above it. */}
+      {/* Glass door, its frame, the pull and the blade sign above it. */}
       <Pane size={[1.7, 1.95]} position={[wallX, 1.05, doorZ]} rotation={[0, (side * Math.PI) / 2, 0]} opacity={0.06} />
-      <Box size={[0.2, 2.1, 0.12]} position={[wallX, 1.05, doorZ - 0.9]} look={{ color: '#3a4640' }} />
-      <Box size={[0.2, 2.1, 0.12]} position={[wallX, 1.05, doorZ + 0.9]} look={{ color: '#3a4640' }} />
-      <Box size={[0.2, 0.12, 1.92]} position={[wallX, 2.16, doorZ]} look={{ color: '#3a4640' }} />
-      <Box size={[0.06, 0.06, 0.32]} position={[into(0.06), 1.05, doorZ - 0.6]} look={{ color: METAL_HEX, metalness: 0.7, roughness: 0.35 }} />
+      <Box size={[0.2, 2.1, 0.12]} position={[wallX, 1.05, doorZ - 0.9]} look={{ color: DARK_WOOD_HEX }} />
+      <Box size={[0.2, 2.1, 0.12]} position={[wallX, 1.05, doorZ + 0.9]} look={{ color: DARK_WOOD_HEX }} />
+      <Box size={[0.2, 0.12, 1.92]} position={[wallX, 2.16, doorZ]} look={{ color: DARK_WOOD_HEX }} />
+      <Box
+        size={[0.05, 0.74, 0.05]}
+        position={[into(-0.15), 1.15, doorZ - 0.62]}
+        look={{ color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 }}
+      />
       <Box
         size={[0.05, 0.09, 1.5]}
         position={[into(0.11), 2.3, doorZ]}
@@ -689,24 +1456,20 @@ function Room({
       {/* Window to the outside, the daylight behind it and its curtains. */}
       <Pane size={[3.8, 1.5]} position={[outerX, 1.85, zc]} rotation={[0, (side * Math.PI) / 2, 0]} opacity={0.1} />
       <Daylight size={[3.9, 1.6]} position={[side * 11.24, 1.85, zc]} rotation={[0, (-side * Math.PI) / 2, 0]} />
-      <Box size={[0.2, 1.5, 0.07]} position={[outerX, 1.85, zc]} look={{ color: '#3a4640' }} />
+      <Box size={[0.2, 1.5, 0.07]} position={[outerX, 1.85, zc]} look={{ color: DARK_WOOD_HEX }} />
       {[-0.95, 0.95].map((offset) => (
-        <Box key={offset} size={[0.2, 1.5, 0.07]} position={[outerX, 1.85, zc + offset]} look={{ color: '#3a4640' }} />
+        <Box key={offset} size={[0.2, 1.5, 0.07]} position={[outerX, 1.85, zc + offset]} look={{ color: DARK_WOOD_HEX }} />
       ))}
-      <Box size={[0.22, 0.08, 4]} position={[outerX, 1.1, zc]} look={{ color: '#3a4640' }} />
+      <Box size={[0.22, 0.08, 4]} position={[outerX, 1.1, zc]} look={{ color: DARK_WOOD_HEX }} />
       {[-1.62, 1.62].map((offset) => (
         <Box key={`curtain-${offset}`} size={[0.04, 1.9, 0.9]} position={[into(7.6), 1.9, zc + offset]} look={{ color: '#b9ab92', roughness: 1 }} />
       ))}
 
-      <Interior room={room} frame={frame} />
+      <RoomInterior room={room} frame={frame} />
+      <RoomWalls room={room} side={side} zc={zc} />
 
-      {/* The room's own recessed light and its warm pool of light. */}
-      <Box
-        size={[1.8, 0.05, 1.8]}
-        position={[into(4), 3.33, zc]}
-        look={{ color: room.lightHex, emissive: room.lightHex, emissiveIntensity: 1.1 }}
-      />
-      <pointLight position={[into(4), 3, zc]} intensity={active ? 24 : 17} distance={15} color={room.lightHex} />
+      {/* The room's own light: every room builds its own ceiling composition. */}
+      <pointLight position={[into(4), 3, zc]} intensity={active ? 20 : 13} distance={15} color={room.lightHex} />
 
       {/* The doorway: one tap on the corridor side steps in, one more steps out. */}
       <mesh
@@ -724,43 +1487,220 @@ function Room({
   );
 }
 
+/* ------------------------------------------------------------------- ceiling */
+
+const SLAT_COUNT = 20;
+const SLAT_PITCH = 0.26;
+const SLAT_FIRST = -2.56 + 0.095;
+
+/** A walnut slat ceiling over the corridor, with a line of light between slats. */
+function SlatCeiling() {
+  const ceiling = useMemo(() => {
+    const length = CLINIC_NEAR - CLINIC_FAR - 1.6;
+    const geometry = new THREE.BoxGeometry(0.19, 0.07, length);
+    const mesh = new THREE.InstancedMesh(geometry, walnutSurface(), SLAT_COUNT);
+    const matrix = new THREE.Matrix4();
+    const midZ = (CLINIC_NEAR + CLINIC_FAR) / 2;
+    for (let index = 0; index < SLAT_COUNT; index += 1) {
+      matrix.makeTranslation(SLAT_FIRST + index * SLAT_PITCH, WALL_H - 0.07, midZ);
+      mesh.setMatrixAt(index, matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }, []);
+
+  useEffect(() => () => ceiling.geometry.dispose(), [ceiling]);
+
+  return <primitive object={ceiling} />;
+}
+
+/** The studio environment that gives the oak, the stone and the bronze their sheen. */
+function StudioLight() {
+  const scene = useThree((state) => state.scene);
+  useEffect(() => {
+    const environment = studioEnvironment();
+    if (!environment) return;
+    scene.environment = environment;
+    return () => {
+      scene.environment = null;
+    };
+  }, [scene]);
+  return null;
+}
+
 /* ------------------------------------------------------------------- clinic */
 
 function ReceptionDesk() {
   return (
-    <group position={[6.2, 0, 14.4]}>
-      <Box size={[3.6, 1, 0.8]} position={[0, 0.5, 0]} look={{ color: '#4a5a4f' }} />
-      <Box size={[3.9, 0.09, 1]} position={[0, 1.05, 0]} look={{ color: WOOD_HEX }} />
-      <Box size={[0.7, 0.16, 0.5]} position={[-0.9, 1.18, 0.1]} look={{ color: '#20272a' }} />
-      <Box size={[0.9, 0.12, 0.62]} position={[0.7, 1.16, 0.05]} look={{ color: '#e7ede8', roughness: 0.7 }} />
-      <Chair at={[0, -0.95]} facing={0} color="#40544a" />
+    <group position={[6.4, 0, 14.9]}>
+      <Pool at={[0, 0]} size={[5.2, 2]} />
+      <Box size={[3.7, 0.92, 0.72]} position={[0, 0.46, 0]} look={{ color: DARK_WOOD_HEX, roughness: 0.55 }} />
+      {Array.from({ length: 9 }, (_, index) => (
+        <Box
+          key={`reception-slat-${index}`}
+          size={[0.17, 0.78, 0.05]}
+          position={[-1.52 + index * 0.38, 0.47, -0.36]}
+          look={{ color: WOOD_HEX, roughness: 0.52 }}
+        />
+      ))}
+      <Box size={[4, 0.1, 0.95]} position={[0, 0.97, 0]} look={{ color: '#cdc0aa', roughness: 0.35 }} />
       <Box
-        size={[3.2, 0.9, 0.06]}
-        position={[0, 2.15, -1.3]}
-        look={{ color: '#dcefe4', emissive: '#a8d8c6', emissiveIntensity: 0.55 }}
+        size={[3.74, 0.035, 0.05]}
+        position={[0, 0.9, -0.36]}
+        look={{ color: CHAMPAGNE_HEX, metalness: 0.6, roughness: 0.3 }}
       />
+      <Box size={[0.72, 0.05, 0.5]} position={[-0.9, 1.05, 0.05]} look={{ color: '#20272a' }} />
+      <Box size={[0.9, 0.12, 0.62]} position={[0.75, 1.08, 0.02]} look={{ color: '#f1ece1', roughness: 0.7 }} />
+      <Chair at={[0, -1.15]} facing={0} color="#4c5a4f" />
     </group>
   );
 }
 
-function ClinicShell() {
+/** The welcome plaque on the wall behind reception, facing the entrance. */
+function WelcomeSign({ lang }: { lang: LocaleCode }) {
+  const english = lang !== 'fa';
+  const plaque = welcomePanel(
+    `welcome-${lang}`,
+    english ? 'Welcome lounge' : 'سالن خوش‌آمد',
+    english ? 'en' : 'fa',
+  );
+  const gold = { color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 };
+
+  return (
+    <group position={[6.4, 2.42, ROOMS_NEAR + 0.13]}>
+      <mesh position={[0, 0, -0.012]}>
+        <planeGeometry args={[2.6, 0.76]} />
+        <meshBasicMaterial color="#cbb48c" transparent opacity={0.16} toneMapped={false} />
+      </mesh>
+      <Box size={[2.44, 0.66, 0.04]} position={[0, 0, 0.02]} look={{ color: DARK_WOOD_HEX, roughness: 0.6 }} />
+      {plaque && (
+        <mesh position={[0.24, 0, 0.042]} material={plaque}>
+          <planeGeometry args={[1.82, 0.46]} />
+        </mesh>
+      )}
+      <group position={[-1, 0, 0.06]} scale={1.2}>
+        <Glyph kind="welcome" />
+      </group>
+      <Box size={[2.5, 0.026, 0.07]} position={[0, 0.34, 0.035]} look={gold} />
+      <Box size={[2.5, 0.026, 0.07]} position={[0, -0.34, 0.035]} look={gold} />
+      <Box size={[0.026, 0.7, 0.07]} position={[-1.24, 0, 0.035]} look={gold} />
+      <Box size={[0.026, 0.7, 0.07]} position={[1.24, 0, 0.035]} look={gold} />
+    </group>
+  );
+}
+
+/** The far wall: travertine, walnut fins, a large work and a bench. */
+function CorridorEnd() {
+  const z = CLINIC_FAR;
+  const gold = { color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 };
+  return (
+    <group>
+      <Box size={[CORRIDOR_HALF * 2, WALL_H, 0.18]} position={[0, WALL_H / 2, z + 0.09]} look={{ color: WALL_HEX, roughness: 0.95 }} />
+
+      <Surfaced
+        size={[CORRIDOR_HALF * 2 - 0.1, 1.1]}
+        position={[0, 0.55, z + 0.19]}
+        rotation={[0, 0, 0]}
+        tile={1.2}
+        material={travertineSurface()}
+      />
+      <Box size={[CORRIDOR_HALF * 2 - 0.1, 0.026, 0.05]} position={[0, 1.115, z + 0.2]} look={gold} />
+
+      {[-2.2, 2.2].map((x) => (
+        <group key={`fin-${x}`}>
+          <Box size={[0.9, 2.1, 0.06]} position={[x, 2.3, z + 0.2]} look={{ color: DARK_WOOD_HEX, roughness: 0.52 }} />
+          <Box size={[0.03, 2.14, 0.07]} position={[x - 0.46, 2.3, z + 0.2]} look={gold} />
+          <Box size={[0.03, 2.14, 0.07]} position={[x + 0.46, 2.3, z + 0.2]} look={gold} />
+        </group>
+      ))}
+
+      <Box size={[2.1, 1.34, 0.05]} position={[0, 2.15, z + 0.2]} look={gold} />
+      <mesh position={[0, 2.15, z + 0.23]} material={artFor('#c9bda0')}>
+        <planeGeometry args={[1.94, 1.18]} />
+      </mesh>
+      <Box
+        size={[1.7, 0.024, 0.05]}
+        position={[0, 2.9, z + 0.24]}
+        look={{ color: '#ffe9c8', emissive: '#ffe9c8', emissiveIntensity: 1.1 }}
+      />
+
+      <Pool at={[0, z + 0.78]} size={[3.8, 1.5]} />
+      <Box size={[2.6, 0.42, 0.62]} position={[0, 0.21, z + 0.72]} look={{ color: DARK_WOOD_HEX, roughness: 0.55 }} />
+      <Box size={[2.7, 0.06, 0.7]} position={[0, 0.45, z + 0.72]} look={{ color: '#cdc0aa', roughness: 0.4 }} />
+      <Planter at={[-2.15, z + 0.95]} scale={0.95} />
+      <Planter at={[2.15, z + 0.95]} scale={0.95} />
+    </group>
+  );
+}
+
+function ClinicShell({ lang }: { lang: LocaleCode }) {
   const length = CLINIC_NEAR - CLINIC_FAR;
   const midZ = (CLINIC_NEAR + CLINIC_FAR) / 2;
   const width = OUTER_X * 2;
   const lobbyDepth = CLINIC_NEAR - ROOMS_NEAR;
   const lobbyZ = (CLINIC_NEAR + ROOMS_NEAR) / 2;
+  const corridorLength = ROOMS_NEAR - CLINIC_FAR;
+  const corridorZ = (ROOMS_NEAR + CLINIC_FAR) / 2;
+  const gold = { color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 };
+  const cove = { color: '#ffe3bd', emissive: '#ffd9a8', emissiveIntensity: 0.8 };
 
   return (
     <group>
+      {/* The stone under the rooms, the oak along the corridor and the lobby. */}
+      <Slab size={[width + 0.6, length + 0.6]} position={[0, 0, midZ]} look={{ color: FLOOR_HEX, roughness: 0.85 }} />
+      <Surfaced
+        size={[CORRIDOR_HALF * 2, corridorLength]}
+        position={[0, 0.018, corridorZ]}
+        material={oakFloor()}
+      />
+      <Surfaced size={[width + 0.6, lobbyDepth]} position={[0, 0.018, lobbyZ]} material={oakFloor()} />
+
+      {/* A slightly deeper oak walk between two brass inlay lines. */}
+      <Surfaced
+        size={[1.5, corridorLength - 1.2]}
+        position={[0, 0.021, corridorZ]}
+        material={runnerFloor()}
+      />
+      {[-0.81, 0.81].map((x) => (
+        <Box
+          key={`inlay-${x}`}
+          size={[0.028, 0.01, corridorLength - 1.2]}
+          position={[x, 0.03, corridorZ]}
+          look={gold}
+        />
+      ))}
+
+      {/* The entrance threshold in honed travertine. */}
+      <Surfaced
+        size={[width, 1.5]}
+        tile={1.2}
+        position={[0, 0.026, CLINIC_NEAR - 1]}
+        material={travertineSurface()}
+      />
+
+      {/* The ceiling: a warm ivory soffit, walnut slats and the light lines. */}
       <Slab
         size={[width + 0.6, length + 0.6]}
-        position={[0, 0, midZ]}
-        look={{ color: FLOOR_HEX, roughness: 0.5, metalness: 0.2 }}
+        position={[0, WALL_H + 0.02, midZ]}
+        look={{ color: CEILING_HEX, roughness: 1 }}
+        down
       />
-      <Slab size={[CORRIDOR_HALF * 2, ROOMS_NEAR - CLINIC_FAR]} position={[0, 0.01, (ROOMS_NEAR + CLINIC_FAR) / 2]} look={{ color: CORRIDOR_HEX, roughness: 0.7 }} />
-      <Slab size={[2.2, ROOMS_NEAR - CLINIC_FAR - 3]} position={[0, 0.02, (ROOMS_NEAR + CLINIC_FAR) / 2 - 0.6]} look={{ color: '#2f3d34', roughness: 1 }} />
-      <Slab size={[width - 0.4, lobbyDepth]} position={[0, 0.01, lobbyZ]} look={{ color: '#2b3330', roughness: 0.45, metalness: 0.2 }} />
-      <Slab size={[width + 0.6, length + 0.6]} position={[0, WALL_H + 0.02, midZ]} look={{ color: PLASTER_HEX, roughness: 1 }} down />
+
+      {/* The cove lights that wash the corridor walls, warm and indirect. */}
+      {[-1, 1].map((side) => (
+        <Box
+          key={`cove-${side}`}
+          size={[0.05, 0.03, corridorLength]}
+          position={[side * (CORRIDOR_HALF - 0.22), WALL_H - 0.18, corridorZ]}
+          look={cove}
+        />
+      ))}
+
+      {/* Recessed light lines between the ceiling slats. */}
+      {[-1.295, 0.005, 1.305].map((x) => (
+        <Box key={`line-${x}`} size={[0.05, 0.03, length - 1.6]} position={[x, WALL_H - 0.1, midZ]} look={cove} />
+      ))}
 
       {/* The wall between the lobby and the rooms, and the entrance wall. */}
       {[-1, 1].map((side) => (
@@ -769,6 +1709,14 @@ function ClinicShell() {
           <Box size={[8, WALL_H, 0.18]} position={[side * 7, WALL_H / 2, CLINIC_NEAR]} look={{ color: PLASTER_HEX, roughness: 1 }} />
           <Box size={[0.18, 1.1, 4]} position={[side * OUTER_X, 0.55, lobbyZ]} look={{ color: PLASTER_HEX, roughness: 1 }} />
           <Box size={[0.18, 0.8, 4]} position={[side * OUTER_X, 3, lobbyZ]} look={{ color: PLASTER_HEX, roughness: 1 }} />
+          <Surfaced
+            size={[8, 1.1]}
+            tile={1.2}
+            position={[side * 7, 0.55, ROOMS_NEAR + 0.13]}
+            rotation={[0, 0, 0]}
+            material={travertineSurface()}
+          />
+          <Box size={[8, 0.026, 0.05]} position={[side * 7, 1.115, ROOMS_NEAR + 0.14]} look={gold} />
           {[-1, 1].map((edge) => (
             <Box
               key={`lobby-outer-${edge}`}
@@ -783,61 +1731,73 @@ function ClinicShell() {
             position={[side * 11.24, 1.85, lobbyZ]}
             rotation={[0, (-side * Math.PI) / 2, 0]}
           />
+          <Box size={[0.22, 0.08, 4.1]} position={[side * OUTER_X, 1.1, lobbyZ]} look={{ color: DARK_WOOD_HEX }} />
         </group>
       ))}
 
-      {/* The far wall closes the corridor: a niche, a bench and a plant. */}
-      <Box size={[CORRIDOR_HALF * 2, WALL_H, 0.18]} position={[0, WALL_H / 2, CLINIC_FAR + 0.09]} look={{ color: WALL_HEX, roughness: 0.95 }} />
-      <Box
-        size={[2.4, 1.5, 0.05]}
-        position={[0, 1.7, CLINIC_FAR + 0.2]}
-        look={{ color: '#dcefe4', emissive: '#a8d8c6', emissiveIntensity: 0.5 }}
-      />
-      <Box size={[1.7, 0.45, 0.5]} position={[1.9, 0.23, CLINIC_FAR + 1.1]} look={{ color: WOOD_HEX }} />
-      <Plant at={[-1.9, CLINIC_FAR + 1.2]} scale={0.95} />
+      {/* A walnut slat wall on the lobby side, and the warm ceiling coves. */}
+      <group>
+        <Box size={[2.3, 2.1, 0.05]} position={[-5.8, 2.2, ROOMS_NEAR + 0.15]} look={{ color: DARK_WOOD_HEX, roughness: 0.52 }} />
+        <Box size={[0.03, 2.14, 0.07]} position={[-7, 2.2, ROOMS_NEAR + 0.16]} look={gold} />
+        <Box size={[0.03, 2.14, 0.07]} position={[-4.6, 2.2, ROOMS_NEAR + 0.16]} look={gold} />
+      </group>
+      {[-4.9, 4.9].map((x) => (
+        <Box key={`lobby-cove-${x}`} size={[0.05, 0.03, lobbyDepth - 1]} position={[x, WALL_H - 0.17, lobbyZ]} look={cove} />
+      ))}
 
-      {/* The entrance: glass doors, a frame and the sign over them. */}
+      <CorridorEnd />
+
+      {/* The far wall closes the corridor and the entrance closes the lobby. */}
       <Box size={[6, 0.5, 0.18]} position={[0, 3.15, CLINIC_NEAR]} look={{ color: PLASTER_HEX, roughness: 1 }} />
       {[-2.8, 0, 2.8].map((x) => (
-        <Box key={`entrance-post-${x}`} size={[0.12, 2.9, 0.16]} position={[x, 1.45, CLINIC_NEAR - 0.05]} look={{ color: METAL_HEX, metalness: 0.6, roughness: 0.4 }} />
+        <Box
+          key={`entrance-post-${x}`}
+          size={[0.12, 2.9, 0.16]}
+          position={[x, 1.45, CLINIC_NEAR - 0.05]}
+          look={gold}
+        />
       ))}
-      <Box size={[5.8, 0.12, 0.16]} position={[0, 2.95, CLINIC_NEAR - 0.05]} look={{ color: METAL_HEX, metalness: 0.6, roughness: 0.4 }} />
+      <Box size={[5.8, 0.12, 0.16]} position={[0, 2.95, CLINIC_NEAR - 0.05]} look={gold} />
       {[-1.4, 1.4].map((x) => (
         <Pane key={`entrance-glass-${x}`} size={[2.7, 2.8]} position={[x, 1.45, CLINIC_NEAR - 0.08]} opacity={0.12} />
       ))}
       <Daylight size={[5.4, 2.9]} position={[0, 1.5, CLINIC_NEAR + 0.3]} />
       <Box
-        size={[3.4, 0.32, 0.06]}
-        position={[0, 3.15, CLINIC_NEAR - 0.16]}
-        look={{ color: '#dcefe4', emissive: '#a8d8c6', emissiveIntensity: 0.6 }}
+        size={[3.4, 0.3, 0.05]}
+        position={[0, 3.15, CLINIC_NEAR - 0.15]}
+        look={{ color: '#ffe6bd', emissive: '#ffdcaa', emissiveIntensity: 0.8 }}
+      />
+      <Box
+        size={[8, 0.04, 0.4]}
+        position={[0, WALL_H - 0.24, CLINIC_NEAR - 0.9]}
+        look={{ color: '#ffe3bd', emissive: '#ffd9a8', emissiveIntensity: 1 }}
       />
 
-      {/* Ceiling light in the corridor, and the pool of light in the lobby. */}
-      {[-17, -10.2, -3.4, 3.4, 10.2].map((z) => (
-        <Box
-          key={`cove-${z}`}
-          size={[1.5, 0.05, 3.2]}
-          position={[0, 3.3, z]}
-          look={{ color: '#f3efe2', emissive: '#f3efe2', emissiveIntensity: 0.9 }}
-        />
-      ))}
-      <pointLight position={[0, 3.1, lobbyZ]} intensity={30} distance={24} color="#ffeccc" />
-
-      {/* The lobby: reception, a waiting corner and two plants. */}
+      {/* The lobby: reception, a welcome wall, seating and tall greenery. */}
       <ReceptionDesk />
+      <WelcomeSign lang={lang} />
       <Rug at={[0, 18]} size={[4.4, 2.6]} color="#3b4a40" />
       <Armchair at={[-8.4, 15.6]} facing={Math.PI / 2} color="#4d5b4f" />
       <Armchair at={[-8.4, 18.4]} facing={Math.PI / 2} color="#4d5b4f" />
       <CoffeeTable at={[-6.6, 17]} />
-      <Plant at={[-9.6, 14.2]} scale={1.05} />
-      <Plant at={[9.6, 20.1]} scale={1.05} />
+      <Planter at={[-5.2, 19.5]} scale={1.15} />
+      <Planter at={[5.2, 19.5]} scale={1.15} />
       <Plant at={[-9.6, 20.2]} scale={0.9} />
       <Plant at={[9.6, 13.6]} scale={0.9} />
-      <Box
-        size={[2.6, 0.85, 0.06]}
-        position={[-9.5, 2.1, 18]}
-        look={{ color: '#c9bda0', roughness: 1 }}
-      />
+      <Box size={[2.6, 0.85, 0.06]} position={[-9.5, 2.1, 18]} look={{ color: '#c9bda0', roughness: 1 }} />
+
+      {/* The planters that bring the living rhythm into the corridor itself. */}
+      {[4.5, -4, -12.5].map((z) => (
+        <group key={`pair-${z}`}>
+          <Planter at={[-2.42, z]} scale={0.86} />
+          <Planter at={[2.42, z]} scale={0.86} />
+        </group>
+      ))}
+
+      <pointLight position={[0, WALL_H - 0.35, lobbyZ]} intensity={22} distance={24} color="#ffeccc" />
+      {[10, -2, -14].map((z) => (
+        <pointLight key={`corridor-light-${z}`} position={[0, WALL_H - 0.35, z]} intensity={14} distance={20} color="#ffe6c2" />
+      ))}
     </group>
   );
 }
@@ -860,15 +1820,23 @@ function ClinicCamera({ view }: { view: View }) {
             const side = roomSide(id);
             const z = roomCenterZ(roomSlot(id));
             return {
-              position: new THREE.Vector3(side * 4, 1.68, z + 2.2),
-              target: new THREE.Vector3(side * 8, 1.15, z - 0.8),
+              position: new THREE.Vector3(side * 3.6, 1.68, z + 2.6),
+              target: new THREE.Vector3(side * 8.4, 1.2, z - 0.8),
             };
           })();
     if (roomView) return roomView;
-    const z = roomCenterZ(slot);
+    // Stop 1 stands in the lobby, looking across reception and the welcome wall;
+    // the four stops after it walk down the corridor itself.
+    if (slot === 0) {
+      return {
+        position: new THREE.Vector3(0, 1.88, 20.3),
+        target: new THREE.Vector3(4.4, 1.32, 14.6),
+      };
+    }
+    const z = roomCenterZ(slot - 1);
     return {
-      position: new THREE.Vector3(0, 1.72, z + 3.8),
-      target: new THREE.Vector3(0, 1.5, z - 8),
+      position: new THREE.Vector3(0, 1.68, z + 3.8),
+      target: new THREE.Vector3(0, 1.44, z - 8),
     };
   }, [slot, id]);
 
@@ -907,9 +1875,13 @@ export default function RoomsScene({
     ? lang === 'fa'
       ? activeRoom.nameFa
       : activeRoom.nameEn
-    : lang === 'fa'
-      ? `راهرو · ایستگاه ${slot + 1} از ۴`
-      : `Corridor · stop ${slot + 1} of 4`;
+    : slot === 0
+      ? lang === 'fa'
+        ? 'لابی · ورودی'
+        : 'Lobby · entrance'
+      : lang === 'fa'
+        ? `راهرو · ایستگاه ${slot} از ۴`
+        : `Corridor · stop ${slot} of 4`;
 
   return (
     <div className="space-y-3" data-testid="clinic-scene">
@@ -927,10 +1899,12 @@ export default function RoomsScene({
           <Canvas
             shadows={quality.shadows}
             dpr={quality.dpr[1]}
-            camera={{ position: [0, 1.75, 19.5], fov: 55, near: 0.1, far: 90 }}
+            camera={{ position: [0, 1.75, 19.5], fov: 52, near: 0.1, far: 90 }}
             gl={{ antialias: quality.antialias, powerPreference: profile === 'high' ? 'high-performance' : 'default' }}
             onPointerMissed={() => onSelect(null)}
             onCreated={({ gl }) => {
+              // A gentle exposure keeps the oak and the light lines from blowing out.
+              gl.toneMappingExposure = 0.94;
               // A phone can lose the WebGL context under memory pressure; say so
               // instead of leaving a black canvas behind.
               gl.domElement.addEventListener('webglcontextlost', (event) => {
@@ -940,14 +1914,15 @@ export default function RoomsScene({
               });
             }}
           >
-            <color attach="background" args={['#0a1310']} />
-            <fog attach="fog" args={['#0a1310', 36, 82]} />
-            <ambientLight intensity={0.7} color="#f4ead8" />
-            <hemisphereLight args={['#dfeaf2', '#1d2620', 0.45]} />
+            <color attach="background" args={['#101410']} />
+            <fog attach="fog" args={['#101410', 36, 84]} />
+            <StudioLight />
+            <ambientLight intensity={0.5} color="#f8eedf" />
+            <hemisphereLight args={['#e7eef3', '#222b22', 0.36]} />
             <directionalLight
-              position={[8, 16, 18]}
-              intensity={0.85}
-              color="#fff1d8"
+              position={[9, 17, 16]}
+              intensity={0.6}
+              color="#fff0d4"
               castShadow={quality.shadows}
               shadow-mapSize={[1024, 1024]}
               shadow-camera-left={-14}
@@ -955,7 +1930,8 @@ export default function RoomsScene({
               shadow-camera-top={24}
               shadow-camera-bottom={-24}
             />
-            <ClinicShell />
+            <SlatCeiling />
+            <ClinicShell lang={lang} />
             {ROOMS.map((room) => (
               <Room
                 key={room.id}
@@ -963,6 +1939,7 @@ export default function RoomsScene({
                 side={roomSide(room.id)}
                 slot={roomSlot(room.id)}
                 active={room.id === activeRoomId}
+                detail={profile === 'high' ? 1 : 0.5}
                 onEnter={() => onSelect(room.id === activeRoomId ? null : room.id)}
               />
             ))}
@@ -976,30 +1953,32 @@ export default function RoomsScene({
         </p>
 
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between gap-2">
-          <div className="pointer-events-auto flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onSelect(null);
-                setSlot((prev) => (prev + 3) % 4);
-              }}
-              data-testid="corridor-prev"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 bg-[#07100f]/70 px-3 text-sm text-slate-100 backdrop-blur-xl"
-            >
-              {lang === 'fa' ? 'قبلی' : 'Previous'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onSelect(null);
-                setSlot((prev) => (prev + 1) % 4);
-              }}
-              data-testid="corridor-next"
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 bg-[#07100f]/70 px-3 text-sm text-slate-100 backdrop-blur-xl"
-            >
-              {lang === 'fa' ? 'بعدی' : 'Next'}
-            </button>
-          </div>
+          {!activeRoom && (
+            <div className="pointer-events-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect(null);
+                  setSlot((prev) => (prev + 4) % 5);
+                }}
+                data-testid="corridor-prev"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 bg-[#07100f]/70 px-3 text-sm text-slate-100 backdrop-blur-xl"
+              >
+                {lang === 'fa' ? 'قبلی' : 'Previous'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect(null);
+                  setSlot((prev) => (prev + 1) % 5);
+                }}
+                data-testid="corridor-next"
+                className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 bg-[#07100f]/70 px-3 text-sm text-slate-100 backdrop-blur-xl"
+              >
+                {lang === 'fa' ? 'بعدی' : 'Next'}
+              </button>
+            </div>
+          )}
           {activeRoom && (
             <button
               type="button"

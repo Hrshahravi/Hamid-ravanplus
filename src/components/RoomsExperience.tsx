@@ -29,7 +29,7 @@ import { detectQualityProfile, isWebGLAvailable, QualityProfile } from '../three
 const RoomsScene = lazy(() => import('../three/rooms/RoomsScene'));
 
 /**
- * The eight rooms of RavanPlus. The 3D atrium is an enhancement: every room is
+ * The eight rooms of RavanPlus. The 3D clinic is an enhancement: every room is
  * also a real button below it, so entry and exit work on every device, with a
  * keyboard, a screen reader, and without WebGL.
  */
@@ -47,7 +47,7 @@ export function RoomsExperience({ lang }: { lang: LocaleCode }) {
   // The chosen room decides which consultant configuration is active.
   const activeConsultant = activeRoom ? consultantForRoom(activeRoom.id) : null;
   const enterLabel = lang === 'fa' ? 'ورود' : 'Enter';
-  const backLabel = lang === 'fa' ? 'بازگشت به راهرو' : 'Back to the atrium';
+  const backLabel = lang === 'fa' ? 'بازگشت به راهرو' : 'Back to the corridor';
 
   return (
     <section aria-labelledby="rooms-title" className="space-y-5" data-testid="rooms-experience">
@@ -58,7 +58,7 @@ export function RoomsExperience({ lang }: { lang: LocaleCode }) {
         <p className="text-sm text-[var(--text-muted-warm)]">
           {lang === 'fa'
             ? 'یک راهرو و هشت اتاق. روی هر در ورودی ضربه بزنید تا وارد شوید.'
-            : 'One atrium and eight rooms. Open a doorway to step inside.'}
+            : 'One corridor and eight rooms. Open a doorway to step inside.'}
         </p>
       </div>
 

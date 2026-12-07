@@ -3,10 +3,10 @@ export type RoomFurniture =
   | 'assessment-desk'
   | 'pair-chairs'
   | 'family-sofa'
-  | 'soft-platform'
   | 'calm-mat'
-  | 'reading-shelves'
-  | 'group-table';
+  | 'recovery-seating'
+  | 'group-circle'
+  | 'reading-shelves';
 
 export interface RoomDefinition {
   id: string;
@@ -31,10 +31,10 @@ export interface RoomDefinition {
 export const ROOMS: RoomDefinition[] = [
   {
     id: 'child-adolescent',
-    nameEn: 'Child & adolescent room',
-    nameFa: 'اتاق کودک و نوجوان',
-    purposeEn: 'School, family and big feelings, at a young person’s pace.',
-    purposeFa: 'مدرسه، خانواده و احساس‌های بزرگ، با سرعت خودِ نوجوان.',
+    nameEn: 'Child & adolescent psychology',
+    nameFa: 'روان‌شناسی کودک و نوجوان',
+    purposeEn: 'Play, family and big feelings, at the child’s own pace.',
+    purposeFa: 'بازی، خانواده و احساس‌های بزرگ، با سرعت خودِ کودک.',
     accentHex: '#f2c14e',
     furniture: 'circle-chairs',
     floorHex: '#2b3a33',
@@ -42,10 +42,10 @@ export const ROOMS: RoomDefinition[] = [
   },
   {
     id: 'clinical-psychology',
-    nameEn: 'Clinical psychology room',
-    nameFa: 'اتاق روان‌شناسی بالینی',
-    purposeEn: 'Structured understanding, with a professional assessment.',
-    purposeFa: 'درک ساختارمند، همراه با ارزیابی تخصصی.',
+    nameEn: 'Psychological assessment',
+    nameFa: 'ارزیابی روان‌شناختی',
+    purposeEn: 'Structured assessment, with professional tools and calm order.',
+    purposeFa: 'ارزیابی ساختارمند، با ابزار حرفه‌ای و نظمی آرام.',
     accentHex: '#7fb6d9',
     furniture: 'assessment-desk',
     floorHex: '#26333a',
@@ -53,10 +53,10 @@ export const ROOMS: RoomDefinition[] = [
   },
   {
     id: 'individual-therapy',
-    nameEn: 'Individual therapy room',
-    nameFa: 'اتاق روان‌درمانی فردی',
-    purposeEn: 'One quiet room, one person, one thread at a time.',
-    purposeFa: 'یک اتاق آرام، یک نفر، یک موضوع در هر لحظه.',
+    nameEn: 'Individual psychotherapy',
+    nameFa: 'روان‌درمانی فردی',
+    purposeEn: 'One quiet room, one person, one private conversation.',
+    purposeFa: 'یک اتاق آرام، یک نفر، یک گفت‌وگوی خصوصی.',
     accentHex: '#9fc7a8',
     furniture: 'pair-chairs',
     floorHex: '#29352c',
@@ -64,10 +64,10 @@ export const ROOMS: RoomDefinition[] = [
   },
   {
     id: 'couples-family',
-    nameEn: 'Couples & family room',
-    nameFa: 'اتاق زوج و خانواده',
-    purposeEn: 'Two chairs and the pattern between people.',
-    purposeFa: 'دو صندلی و الگوی میان آدم‌ها.',
+    nameEn: 'Couples, divorce & family therapy',
+    nameFa: 'زوج‌درمانی، طلاق و خانواده',
+    purposeEn: 'An honest conversation for relationships, in a safe room.',
+    purposeFa: 'گفت‌وگویی صادقانه برای رابطه‌ها، در فضایی امن.',
     accentHex: '#e0b48f',
     furniture: 'family-sofa',
     floorHex: '#37302a',
@@ -75,32 +75,32 @@ export const ROOMS: RoomDefinition[] = [
   },
   {
     id: 'sex-therapy',
-    nameEn: 'Sex therapy room',
-    nameFa: 'اتاق درمان جنسی',
-    purposeEn: 'A respectful, private space with clear limits.',
-    purposeFa: 'فضایی محترمانه و خصوصی با مرزهای روشن.',
+    nameEn: 'Meditation & calming',
+    nameFa: 'مدیتیشن و آرام‌سازی',
+    purposeEn: 'Breath, silence and the practice of settling, in the simplest room.',
+    purposeFa: 'نفس، سکوت و تمرین آرام‌شدن، در ساده‌ترین فضا.',
+    accentHex: '#c8bfa5',
+    furniture: 'calm-mat',
+    floorHex: '#2a2f29',
+    lightHex: '#fff4dd',
+  },
+  {
+    id: 'anxiety-stress',
+    nameEn: 'Group therapy',
+    nameFa: 'گروه‌درمانی',
+    purposeEn: 'A circle of people, no table, with room enough to listen.',
+    purposeFa: 'دایره‌ای از آدم‌ها، بدون میز، با فضای کافی برای شنیدن.',
     accentHex: '#c8b6e8',
-    furniture: 'soft-platform',
+    furniture: 'group-circle',
     floorHex: '#2d2937',
     lightHex: '#f2e6ff',
   },
   {
-    id: 'anxiety-stress',
-    nameEn: 'Anxiety & stress room',
-    nameFa: 'اتاق اضطراب و استرس',
-    purposeEn: 'A slower breath and one small practical step.',
-    purposeFa: 'نفسی آرام‌تر و یک قدم کوچک کاربردی.',
-    accentHex: '#d9c58f',
-    furniture: 'calm-mat',
-    floorHex: '#2e332b',
-    lightHex: '#fff0c9',
-  },
-  {
     id: 'trauma-grief',
-    nameEn: 'Trauma & grief room',
-    nameFa: 'اتاق تروما و سوگ',
-    purposeEn: 'Grounding first, and the crisis path is always open.',
-    purposeFa: 'اول زمین‌گیرشدن، و مسیر بحران همیشه باز است.',
+    nameEn: 'Trauma & grief therapy',
+    nameFa: 'درمان تروما و سوگ',
+    purposeEn: 'Grounding first, and the crisis path always open.',
+    purposeFa: 'اول زمین‌گیرشدن، و مسیر بحران همیشه باز.',
     accentHex: '#8fd0c8',
     furniture: 'reading-shelves',
     floorHex: '#253331',
@@ -108,13 +108,13 @@ export const ROOMS: RoomDefinition[] = [
   },
   {
     id: 'addiction',
-    nameEn: 'Addiction room',
-    nameFa: 'اتاق اعتیاد',
-    purposeEn: 'Honest talk about habits, never about stopping medication.',
-    purposeFa: 'گفت‌وگوی صادقانه درباره‌ی عادت‌ها، هرگز درباره‌ی قطع دارو.',
-    accentHex: '#a9d18e',
-    furniture: 'group-table',
-    floorHex: '#2b3527',
+    nameEn: 'Addiction & compulsive behaviour therapy',
+    nameFa: 'درمان اعتیاد و رفتارهای اجباری',
+    purposeEn: 'A way back to life, held with steady, non-judgemental care.',
+    purposeFa: 'بازگشت به زندگی، با حمایتی پیوسته و بدون قضاوت.',
+    accentHex: '#a9c18e',
+    furniture: 'recovery-seating',
+    floorHex: '#2b352a',
     lightHex: '#f3ffd9',
   },
 ];

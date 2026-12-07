@@ -1,0 +1,52 @@
+name: Visual review
+
+# Renders the clinic in a real browser and publishes the pictures on a branch of
+# their own, so the result can be looked at rather than assumed. It never
+# deploys anything and it never commits to main.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: visual-review
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Serve the production build
+        run: |
+          npx vite preview --port 4173 --strictPort --host 127.0.0.1 > preview.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "preview server did not start" >&2
+          cat preview.log >&2
+          exit 1
+      - name: Render the clinic
+        run: npx playwright test e2e/visual-review.spec.ts
+      - name: Publish the pictures
+        if: always()
+        run: |
+          ls -la visual-review || true
+          git config user.name "visual review"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -B visual-review
+          git add -f visual-review
+          git commit -m "The clinic as it renders" || echo "nothing to publish"
+          git push --force origin visual-review
