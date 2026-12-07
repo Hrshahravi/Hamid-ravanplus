@@ -24,6 +24,8 @@ interface Asset {
   scene: THREE.Group;
   /** The model's own height, so a person is placed by their real size. */
   height: number;
+  /** Whatever animation the model arrived with, played as it is. */
+  animations: THREE.AnimationClip[];
 }
 
 let pending: Promise<Asset | null> | null = null;
@@ -41,7 +43,11 @@ function load(): Promise<Asset | null> {
       (gltf) => {
         const box = new THREE.Box3().setFromObject(gltf.scene);
         const height = box.getSize(new THREE.Vector3()).y;
-        resolve({ scene: gltf.scene, height: height > 0.4 ? height : 1.8 });
+        resolve({
+          scene: gltf.scene,
+          height: height > 0.4 ? height : 1.8,
+          animations: gltf.animations,
+        });
       },
       undefined,
       () => resolve(null),
@@ -54,18 +60,14 @@ function load(): Promise<Asset | null> {
 function bone(root: THREE.Object3D, ...parts: string[]): THREE.Object3D | null {
   let found: THREE.Object3D | null = null;
   root.traverse((node) => {
-    if (found || !node.isBone) return;
-    const name = node.name.toLowerCase();
-    if (parts.every((part) => name.includes(part))) found = node;
+    if (found) return;
+    // Only a bone is a bone: the type guard is on Bone, not on Object3D.
+    const candidate = node as THREE.Bone;
+    if (!candidate.isBone) return;
+    const name = candidate.name.toLowerCase();
+    if (parts.every((part) => name.includes(part))) found = candidate;
   });
   return found;
-}
-
-interface Pose {
-  /** Height of the seat above the floor, for a seated person; 0 stands them up. */
-  seat?: number;
-  /** True when the person stands, so the arms are brought down from the pose. */
-  standing?: boolean;
 }
 
 /**
@@ -73,7 +75,7 @@ interface Pose {
  * avatar's proportions and its rest pose are kept instead of flattened, and a
  * missing bone simply leaves that limb alone.
  */
-function pose(model: THREE.Object3D, { seat = 0, standing = false }: Pose, scale: number): void {
+function pose(model: THREE.Group, { seat = 0, standing = false, scale }: Pose & { scale: number }): void {
   const turn = (node: THREE.Object3D | null, x: number, y: number, z: number) => {
     if (!node) return;
     node.rotation.x += x;
@@ -82,29 +84,34 @@ function pose(model: THREE.Object3D, { seat = 0, standing = false }: Pose, scale
   };
 
   if (seat > 0) {
-    // Sitting: the thighs go forward from the hips and the knees come down, so
-    // the feet land on the floor instead of sinking through it.
-    const hips = bone(model, 'hips');
-    const hipHeight = hips ? hips.position.y + (hips.parent?.position.y ?? 0) : 1;
-    const target = Math.max(0, hipHeight - seat / scale);
-    model.position.y -= target;
+    // Sitting: the thighs swing forward out of the hips and the knees close, so
+    // the shins come down to the floor in front of the seat.
     for (const side of ['left', 'right']) {
-      turn(bone(model, side, 'upleg'), 1.42, 0, 0);
-      turn(bone(model, side, 'leg'), -1.36, 0, 0);
-      turn(bone(model, side, 'foot'), 0.28, 0, 0);
-      // The upper arms rest beside the body and the forearms fold onto the lap.
-      turn(bone(model, side, 'shoulder'), 0, 0, (side === 'left' ? 1 : -1) * 0.16);
-      turn(bone(model, side, 'forearm'), 0.55, 0, 0);
+      turn(bone(model, side, 'upleg'), 1.45, 0, 0);
+      turn(bone(model, side, 'leg'), -1.42, 0, 0);
+      turn(bone(model, side, 'foot'), 0.3, 0, 0);
     }
-    return;
+    for (const side of ['left', 'right']) {
+      turn(bone(model, side, 'shoulder'), 0, 0, (side === 'left' ? 1 : -1) * 0.16);
+      turn(bone(model, side, 'forearm'), 0.5, 0, 0);
+    }
+  } else {
+    const arms = standing ? 0.3 : 0.2;
+    for (const side of ['left', 'right']) {
+      // The arms come down out of the model's own rest pose towards the body.
+      turn(bone(model, side, 'shoulder'), 0, 0, (side === 'left' ? 1 : -1) * arms);
+      turn(bone(model, side, 'forearm'), 0.14, 0, 0);
+    }
   }
 
-  const arms = standing ? 0.28 : 0.2;
-  for (const side of ['left', 'right']) {
-    // The arms come down out of the model's own rest pose towards the body.
-    turn(bone(model, side, 'shoulder'), 0, 0, (side === 'left' ? 1 : -1) * arms);
-    turn(bone(model, side, 'forearm'), standing ? 0.12 : 0.2, 0, 0);
-  }
+  /*
+   * Whatever the pose became, the figure is set on the floor by measuring it: a
+   * person never sinks into the floor and never floats above it, and that is
+   * measured from the real geometry rather than assumed from the rig.
+   */
+  model.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(model);
+  model.position.y = -bounds.min.y / scale;
 }
 
 export function Avatar({
@@ -127,6 +134,7 @@ export function Avatar({
 }) {
   const [asset, setAsset] = useState<Asset | null>(null);
   const head = useRef<THREE.Object3D | null>(null);
+  const mixer = useRef<THREE.AnimationMixer | null>(null);
   const phase = useMemo(() => (at[0] * 0.7 + at[1] * 1.3) % 6, [at]);
 
   useEffect(() => {
@@ -151,27 +159,42 @@ export function Avatar({
         mesh.receiveShadow = true;
       }
     });
-    pose(clone, { seat }, scale);
+    pose(clone, { seat, scale });
     head.current = bone(clone, 'head');
+
+    // A model that brings its own animation keeps it: the pose above is only
+    // for a rig that arrives without one.
+    mixer.current = null;
+    if (asset.animations.length > 0 && animate) {
+      const player = new THREE.AnimationMixer(clone);
+      player.clipAction(asset.animations[0]).play();
+      mixer.current = player;
+    }
     return clone;
-  }, [asset, height, seat]);
+  }, [asset, height, seat, animate]);
 
-  useEffect(() => () => {
-    head.current = null;
-  }, []);
+  useEffect(
+    () => () => {
+      head.current = null;
+      mixer.current?.stopAllAction();
+      mixer.current = null;
+    },
+    [],
+  );
 
-  useFrame((state) => {
-    if (!figure || !animate) return;
+  useFrame((state, delta) => {
+    if (!figure) return;
+    if (mixer.current) {
+      mixer.current.update(delta);
+      return;
+    }
+    if (!animate) return;
     // The smallest motion that stops a person reading as a statue: the breath and
     // a slow turn of the head, never a sway of the whole body.
     const time = state.clock.elapsedTime + phase;
-    const neck = head.current?.parent ?? null;
     if (head.current) {
       head.current.rotation.y = Math.sin(time * 0.21) * 0.09 + turnTowards;
       head.current.rotation.x = Math.sin(time * 0.17 + 1.2) * 0.03;
-    }
-    if (neck) {
-      neck.rotation.x = Math.sin(time * 0.9) * 0.006;
     }
   });
 

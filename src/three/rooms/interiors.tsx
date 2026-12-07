@@ -541,10 +541,14 @@ function ChildRoom({ frame }: { frame: Frame }) {
         <Chair key={`child-chair-${index}`} at={[x, z]} facing={Math.atan2(play[0] - x, play[1] - z)} fabric={['#d9b96a', '#a9bfa4', '#c9a3a0'][index]} scale={0.74} />
       ))}
 
-      {/* Parents and therapist, set back by the corridor glass. */}
-      <Armchair at={[into(1.9), zc - 2.5]} facing={facingOuter} fabric="#6f8574" />
-      <Armchair at={[into(1.9), zc + 0.5]} facing={facingOuter} fabric="#6f8574" />
-      <Stool at={[into(2.2), zc - 1.0]} fabric="#9a8a6c" height={0.42} />
+      {/*
+        The therapist and a parent sit either side of the play table, facing it
+        and the child, instead of against the corridor glass where the room's own
+        camera never sees them.
+      */}
+      <Armchair at={[into(6.6), zc - 3.3]} facing={Math.PI / 2} fabric="#6f8574" />
+      <Armchair at={[into(6.6), zc + 0.3]} facing={Math.PI / 2} fabric="#6f8574" />
+      <Stool at={[into(2.4), zc - 1.0]} fabric="#9a8a6c" height={0.42} />
 
       {/* Storage a child can reach, and a reading corner of cushions. */}
       <ToyShelf at={[into(7.3), zc + 3.3]} facing={inward} width={1.9} detail={detail} />
@@ -553,18 +557,43 @@ function ChildRoom({ frame }: { frame: Frame }) {
       <Cushion at={[into(6.9), zc + 3.2]} facing={-0.4} color="#c2a468" />
       <Plant at={[into(2.4), zc + 3.9]} scale={0.8} leaf="#7f9782" detail={detail} />
 
+      {/*
+        The play table is in use: a few blocks out of the shelf, at a child's own
+        scale, each one sitting on the top instead of floating over it. Children
+        read the room as a place to do something, and the table stops looking
+        like furniture laid out for a photograph.
+      */}
+      {[
+        [-0.19, 0.1, '#e8b4c8', 0.072],
+        [-0.04, 0.21, '#a9c3d8', 0.06],
+        [0.17, 0.12, '#d9c07a', 0.055],
+        [0.08, -0.13, '#a9bfa4', 0.066],
+        [-0.16, -0.14, '#c9a3a0', 0.052],
+      ].map(([dx, dz, tint, size], index) => (
+        <mesh
+          key={`play-block-${index}`}
+          material={ceramicFor(tint as string)}
+          position={[play[0] + (dx as number), 0.49 + (size as number) / 2, play[1] + (dz as number)]}
+          rotation={[0, index * 0.57, 0]}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[size as number, size as number, size as number]} />
+        </mesh>
+      ))}
+
       {/* A soft pendant over the table, and the people who use the room. */}
       <PendantLamp at={[play[0], play[1]]} y={2.62} radius={0.36} color={frame.light} />
       {frame.occupied && (
         <>
           {/*
             Real rigged people, not mannequins: a child at the play table, the
-            therapist in the armchair facing them and a parent beside the
-            therapist, all seated on the room's own furniture at its own heights.
+            therapist in the armchair facing it and a parent beside them, each
+            seated at the real height of the room's own furniture.
           */}
-          <Avatar at={[play[0] + 0.02, play[1] + 1.25]} facing={facingOuter} height={1.32} seat={0.32} />
-          <Avatar at={[into(1.9), zc - 2.5]} facing={facingOuter} height={1.66} seat={0.46} animate={frame.active} />
-          <Avatar at={[into(1.9), zc + 0.5]} facing={facingOuter} height={1.7} seat={0.46} turnTowards={0.3} />
+          <Avatar at={[play[0] - 0.05, play[1] - 1.0]} facing={0} height={1.3} seat={0.3} />
+          <Avatar at={[into(6.6), zc - 3.3]} facing={Math.PI / 2} height={1.66} seat={0.46} animate={frame.active} />
+          <Avatar at={[into(6.6), zc + 0.3]} facing={Math.PI / 2} height={1.7} seat={0.46} turnTowards={0.3} />
         </>
       )}
       {frame.active && (
