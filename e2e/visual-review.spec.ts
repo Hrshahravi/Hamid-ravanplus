@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -25,6 +26,19 @@ const ROOM_IDS = [
   'addiction',
 ];
 
+/*
+ * A page screenshot only ever shows what the viewport happens to contain: after
+ * a room is chosen the page scrolls the room's own panel into view, so the shot
+ * caught the bottom slice of the canvas and the review was judging a cropped
+ * picture. These helpers shoot the scene element itself, which scrolls it into
+ * view and clips to it, so every picture is the whole view.
+ */
+async function shootScene(page: Page, name: string): Promise<void> {
+  const scene = page.getByTestId('clinic-scene');
+  await scene.scrollIntoViewIfNeeded();
+  await scene.screenshot({ path: path.join(OUT, `${name}.png`) });
+}
+
 test('the corridor and the eight rooms, as they render', async ({ page }) => {
   test.setTimeout(420_000);
   fs.mkdirSync(OUT, { recursive: true });
@@ -44,14 +58,22 @@ test('the corridor and the eight rooms, as they render', async ({ page }) => {
 
     notes.push(`canvases: ${await page.locator('canvas').count()}`);
     // Take the picture first, then insist it is the scene and not its fallback.
-    await page.screenshot({ path: path.join(OUT, '00-corridor.png') });
+    await shootScene(page, '00-corridor-lobby');
     await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
+
+    // Every stop of the corridor, not only the one the page opens on.
+    for (let stop = 1; stop <= 4; stop += 1) {
+      await page.getByTestId('corridor-next').click();
+      await page.waitForTimeout(2600);
+      await shootScene(page, `0${stop}-corridor-stop-${stop}`);
+      await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
+    }
 
     for (const id of ROOM_IDS) {
       await page.getByTestId(`room-${id}`).click();
       await expect(page.getByTestId('rooms-active')).toBeVisible();
       await page.waitForTimeout(3500);
-      await page.screenshot({ path: path.join(OUT, `room-${id}.png`) });
+      await shootScene(page, `room-${id}`);
       await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
       await page.getByTestId('rooms-back').click();
       await expect(page.getByTestId('rooms-active')).toHaveCount(0);
@@ -61,7 +83,7 @@ test('the corridor and the eight rooms, as they render', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByTestId('room-individual-therapy').click();
     await page.waitForTimeout(2800);
-    await page.screenshot({ path: path.join(OUT, 'desktop-individual-therapy.png') });
+    await shootScene(page, 'desktop-individual-therapy');
   } finally {
     fs.writeFileSync(path.join(OUT, 'notes.txt'), `${notes.join('\n')}\n`);
   }

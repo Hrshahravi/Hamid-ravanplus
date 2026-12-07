@@ -1,5 +1,16 @@
 import { expect, test } from '@playwright/test';
 
+/*
+ * These tests are about navigation: the eight rooms are listed, each one can be
+ * entered and left, and the screen holds at 320 px. They deliberately run with
+ * reduced motion, which is the app's own supported path to no 3D canvas, so a
+ * software renderer is never asked to compile eight rooms in a row: that is what
+ * made the enter/leave test wait past 270 s for a button the GPU had starved.
+ * The rendered clinic is verified instead by the visual-review run, which walks
+ * the same eight rooms on the same build and publishes what it saw.
+ */
+test.use({ reducedMotion: 'reduce' });
+
 const ROOM_IDS = [
   'child-adolescent',
   'clinical-psychology',

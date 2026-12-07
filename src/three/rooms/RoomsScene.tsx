@@ -1924,12 +1924,13 @@ function ClinicCamera({ view }: { view: View }) {
         : (() => {
             const side = roomSide(id);
             const z = roomCenterZ(roomSlot(id));
-            // Stand just inside the doorway at eye height and look diagonally
-            // across the room, so the desk, the person, the far wall and the
-            // ceiling all sit in the frame instead of the near floor.
+            // Stand at standing eye height just inside the doorway, one step off
+            // the corridor wall, and look across the room rather than down it:
+            // the desk, the person behind it, the far wall and the ceiling all
+            // sit in the frame, and the near floor does not fill the lower half.
             return {
-              position: new THREE.Vector3(side * 3.45, 1.9, z + 3.25),
-              target: new THREE.Vector3(side * 9.0, 1.3, z - 1.7),
+              position: new THREE.Vector3(side * 4.05, 1.62, z + 2.45),
+              target: new THREE.Vector3(side * 9.35, 1.42, z - 0.75),
             };
           })();
     if (roomView) return roomView;
@@ -1951,10 +1952,11 @@ function ClinicCamera({ view }: { view: View }) {
 
   useFrame((state, delta) => {
     const { camera, size } = state;
-    // A portrait phone sees a narrow slice of the room, so the lens opens up
-    // there and stays narrower where the screen is wide.
+    // A portrait phone sees a narrow slice of the room, so the lens opens a
+    // little there and stays narrower where the screen is wide. A very wide
+    // portrait lens was pulling the near floor up into half the picture.
     const aspect = size.width / Math.max(1, size.height);
-    const fov = aspect < 0.8 ? 74 : aspect < 1.2 ? 64 : 56;
+    const fov = aspect < 0.8 ? 60 : aspect < 1.2 ? 55 : 49;
     const perspective = camera as THREE.PerspectiveCamera;
     if (Math.abs(perspective.fov - fov) > 0.05) {
       perspective.fov = fov;
