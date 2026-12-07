@@ -56,16 +56,23 @@ function load(): Promise<Asset | null> {
   return pending;
 }
 
-/** The first bone whose name contains all the given parts, if the rig has one. */
-function bone(root: THREE.Object3D, ...parts: string[]): THREE.Object3D | null {
+/**
+ * The first bone whose name ends with one of these names, if the rig has one.
+ *
+ * Suffix matching, not "contains": `LeftLeg`.endsWith('leftleg') is true while
+ * `LeftUpLeg`.endsWith('leftleg') is false. A contains match found the thigh
+ * when the shin was asked for, so the two rotations cancelled and every person
+ * stood up out of their chair. A rig may prefix its bones (`mixamorig:LeftLeg`),
+ * which a suffix still matches.
+ */
+function bone(root: THREE.Object3D, ...names: string[]): THREE.Object3D | null {
   let found: THREE.Object3D | null = null;
   root.traverse((node) => {
     if (found) return;
-    // Only a bone is a bone: the type guard is on Bone, not on Object3D.
     const candidate = node as THREE.Bone;
     if (!candidate.isBone) return;
     const name = candidate.name.toLowerCase();
-    if (parts.every((part) => name.includes(part))) found = candidate;
+    if (names.some((part) => name.endsWith(part))) found = candidate;
   });
   return found;
 }
@@ -87,20 +94,19 @@ function pose(model: THREE.Group, { seat = 0, standing = false, scale }: Pose & 
     // Sitting: the thighs swing forward out of the hips and the knees close, so
     // the shins come down to the floor in front of the seat.
     for (const side of ['left', 'right']) {
-      turn(bone(model, side, 'upleg'), 1.45, 0, 0);
-      turn(bone(model, side, 'leg'), -1.42, 0, 0);
-      turn(bone(model, side, 'foot'), 0.3, 0, 0);
-    }
-    for (const side of ['left', 'right']) {
-      turn(bone(model, side, 'shoulder'), 0, 0, (side === 'left' ? 1 : -1) * 0.16);
-      turn(bone(model, side, 'forearm'), 0.5, 0, 0);
+      turn(bone(model, `${side}upleg`), 1.45, 0, 0);
+      turn(bone(model, `${side}leg`), -1.42, 0, 0);
+      turn(bone(model, `${side}foot`), 0.3, 0, 0);
+      // The upper arms rest beside the body and the forearms fold onto the lap.
+      turn(bone(model, `${side}shoulder`, `${side}arm`), 0, 0, (side === 'left' ? 1 : -1) * 0.16);
+      turn(bone(model, `${side}forearm`), 0.5, 0, 0);
     }
   } else {
     const arms = standing ? 0.3 : 0.2;
     for (const side of ['left', 'right']) {
       // The arms come down out of the model's own rest pose towards the body.
-      turn(bone(model, side, 'shoulder'), 0, 0, (side === 'left' ? 1 : -1) * arms);
-      turn(bone(model, side, 'forearm'), 0.14, 0, 0);
+      turn(bone(model, `${side}shoulder`, `${side}arm`), 0, 0, (side === 'left' ? 1 : -1) * arms);
+      turn(bone(model, `${side}forearm`), 0.14, 0, 0);
     }
   }
 
@@ -114,6 +120,40 @@ function pose(model: THREE.Group, { seat = 0, standing = false, scale }: Pose & 
   model.position.y = -bounds.min.y / scale;
 }
 
+export interface Variant {
+  /** Tint of the clothes, so three people are not three copies of one person. */
+  outfit?: string;
+  /** Skin tone, as a multiply over the model's own skin map. */
+  skin?: string;
+  hair?: string;
+}
+
+/**
+ * Recolours one clone. The model arrives with a single wardrobe and one skin, so
+ * without this every person in the room is the same person; the tint multiplies
+ * the model's own texture, which keeps the shading and the detail underneath.
+ */
+function tint(clone: THREE.Object3D, variant: Variant): void {
+  const { outfit, skin, hair } = variant;
+  if (!outfit && !skin && !hair) return;
+  clone.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.material) return;
+    const one = (material: THREE.Material): THREE.Material => {
+      const copy = material.clone() as THREE.MeshStandardMaterial;
+      const name = `${copy.name} ${mesh.name}`.toLowerCase();
+      const isHair = name.includes('hair');
+      const isSkin = name.includes('skin') || name.includes('head') || name.includes('body');
+      const colour = isHair ? hair : isSkin ? skin : outfit;
+      if (colour && copy.color) copy.color.multiply(new THREE.Color(colour));
+      return copy;
+    };
+    mesh.material = Array.isArray(mesh.material)
+      ? mesh.material.map(one)
+      : one(mesh.material);
+  });
+}
+
 export function Avatar({
   at,
   facing = 0,
@@ -121,6 +161,7 @@ export function Avatar({
   seat = 0,
   turnTowards = 0,
   animate = true,
+  variant = {},
 }: {
   at: [number, number];
   facing?: number;
@@ -131,6 +172,7 @@ export function Avatar({
   /** A last turn of the head, so they look towards the room. */
   turnTowards?: number;
   animate?: boolean;
+  variant?: Variant;
 }) {
   const [asset, setAsset] = useState<Asset | null>(null);
   const head = useRef<THREE.Object3D | null>(null);
@@ -160,6 +202,7 @@ export function Avatar({
       }
     });
     pose(clone, { seat, scale });
+    tint(clone, variant);
     head.current = bone(clone, 'head');
 
     // A model that brings its own animation keeps it: the pose above is only
@@ -171,7 +214,8 @@ export function Avatar({
       mixer.current = player;
     }
     return clone;
-  }, [asset, height, seat, animate]);
+    // The variant is a literal at every call site, so its fields are the deps.
+  }, [asset, height, seat, animate, variant.outfit, variant.skin, variant.hair]);
 
   useEffect(
     () => () => {

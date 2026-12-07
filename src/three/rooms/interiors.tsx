@@ -591,9 +591,29 @@ function ChildRoom({ frame }: { frame: Frame }) {
             therapist in the armchair facing it and a parent beside them, each
             seated at the real height of the room's own furniture.
           */}
-          <Avatar at={[play[0] - 0.05, play[1] - 1.0]} facing={0} height={1.3} seat={0.3} />
-          <Avatar at={[into(6.6), zc - 3.3]} facing={Math.PI / 2} height={1.66} seat={0.46} animate={frame.active} />
-          <Avatar at={[into(6.6), zc + 0.3]} facing={Math.PI / 2} height={1.7} seat={0.46} turnTowards={0.3} />
+          <Avatar
+            at={[play[0], play[1] - 1.02]}
+            facing={Math.atan2(play[0] - play[0], play[1] - (play[1] - 1.02))}
+            height={1.28}
+            seat={0.34}
+            variant={{ outfit: '#d9b96a', skin: '#ffe0c8', hair: '#6b4a33' }}
+          />
+          <Avatar
+            at={[into(6.6), zc - 3.3]}
+            facing={Math.PI / 2}
+            height={1.66}
+            seat={0.44}
+            animate={frame.active}
+            variant={{ outfit: '#8ea3b8', skin: '#e6c3a6', hair: '#3b2a20' }}
+          />
+          <Avatar
+            at={[into(6.6), zc + 0.3]}
+            facing={Math.PI / 2}
+            height={1.72}
+            seat={0.44}
+            turnTowards={0.3}
+            variant={{ outfit: '#c9a3a0', skin: '#d3a583', hair: '#241a14' }}
+          />
         </>
       )}
       {frame.active && (
