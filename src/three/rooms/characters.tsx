@@ -10,12 +10,14 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
  * These are not figures built from primitives: the room uses a real rigged human
  * avatar, the Ready Player Me model that ships with three.js for exactly this
  * (public/models/avatar.glb, fetched once, kept out of the app shell, and cloned
- * per person). It brings its own skeleton, skin, hair and clothes.
+ * per person). It brings its own skeleton, skin, hair, clothes and detailed
+ * face, and the clone keeps all of it.
  *
- * A seated person is posed here bone by bone — hips down onto the seat, thighs
- * forward, knees closed, arms relaxed — because the model carries no animation
- * clips. Nothing is guessed about the rig beyond the standard human bone names,
- * and every lookup is optional, so an unexpected rig leaves the rest sound.
+ * A seated person is posed here bone by bone — thighs forward from the hips,
+ * knees closed, forearms on the lap — because this model carries no animation
+ * clips. If a future model does carry one, that clip is played instead and the
+ * hand pose is skipped. Bone lookups are suffix matches on the standard human
+ * names and every one is optional, so an unexpected rig leaves the rest sound.
  */
 
 const MODEL = 'models/avatar.glb';
