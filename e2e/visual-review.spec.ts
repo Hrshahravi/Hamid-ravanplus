@@ -42,16 +42,16 @@ test('the corridor and the eight rooms, as they render', async ({ page }) => {
     await page.waitForTimeout(3500);
 
     notes.push(`canvases: ${await page.locator('canvas').count()}`);
-    // The 3D view must be the scene itself, never the list it falls back to.
-    await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
+    // Take the picture first, then insist it is the scene and not its fallback.
     await page.screenshot({ path: path.join(OUT, '00-corridor.png') });
+    await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
 
     for (const id of ROOM_IDS) {
       await page.getByTestId(`room-${id}`).click();
       await expect(page.getByTestId('rooms-active')).toBeVisible();
-      await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
       await page.waitForTimeout(2500);
       await page.screenshot({ path: path.join(OUT, `room-${id}.png`) });
+      await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
       await page.getByTestId('rooms-back').click();
       await expect(page.getByTestId('rooms-active')).toHaveCount(0);
     }

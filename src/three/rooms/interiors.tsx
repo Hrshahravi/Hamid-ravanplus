@@ -39,6 +39,7 @@ import {
   Planter,
   RoundTable,
   ShelfUnit,
+  SideTable,
   Sofa,
   StoneTable,
   Stool,
