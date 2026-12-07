@@ -9,7 +9,6 @@ import {
   CoffeeTable,
   Contact,
   Cushion,
-  CushionPiece,
   Desk,
   Disc,
   FloorRug,
@@ -22,11 +21,9 @@ import {
   Sheet,
   Sofa,
   Solid,
-  Stool,
   TableLamp,
   TaskChair,
   ToyShelf,
-  Turned,
 } from './furniture';
 import {
   Ceiling,
