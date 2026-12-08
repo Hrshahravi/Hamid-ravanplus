@@ -2089,8 +2089,18 @@ export default function RoomsScene({
             gl={{ antialias: quality.antialias, powerPreference: profile === 'high' ? 'high-performance' : 'default' }}
             onPointerMissed={() => onSelect(null)}
             onCreated={({ gl }) => {
-              // A gentle exposure keeps the oak and the light lines from blowing out.
+              /*
+               * One filmic curve for the whole clinic, with soft shadow edges and
+               * an exposure that keeps the oak and the light lines from blowing
+               * out: highlights roll off instead of clipping, so the wood keeps
+               * its grain in the brightest part of the room.
+               */
+              gl.toneMapping = THREE.ACESFilmicToneMapping;
               gl.toneMappingExposure = 0.98;
+              gl.shadowMap.type = THREE.PCFSoftShadowMap;
+              if (gl.outputColorSpace !== THREE.SRGBColorSpace) {
+                gl.outputColorSpace = THREE.SRGBColorSpace;
+              }
               // A phone can lose the WebGL context under memory pressure; say so
               // instead of leaving a black canvas behind.
               gl.domElement.addEventListener('webglcontextlost', (event) => {
@@ -2116,7 +2126,8 @@ export default function RoomsScene({
               intensity={1.02}
               color="#fff0d4"
               castShadow={quality.shadows}
-              shadow-mapSize={[1024, 1024]}
+              shadow-mapSize={quality.shadows ? [2048, 2048] : [512, 512]}
+              shadow-bias={-0.0004}
               shadow-camera-left={-14}
               shadow-camera-right={14}
               shadow-camera-top={24}

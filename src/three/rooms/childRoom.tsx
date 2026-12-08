@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import * as THREE from 'three';
 import { Avatar } from './characters';
 import {
@@ -326,6 +327,38 @@ function Workstation({ at, facing = 0 }: { at: Pair; facing?: number }) {
 
 /* ------------------------------------------------------------------- the room */
 
+/**
+ * The daylight that comes through the outer window: one soft shadow-casting spot
+ * aimed back into the room from just inside the glass, so the boards in front of
+ * the window are actually lit by the window and the furniture casts a real soft
+ * shadow away from it. It is a spot rather than a directional because a spot
+ * inside the glass is not blocked by the wall, and its target is placed in the
+ * scene so it aims at the room and not at the world origin.
+ */
+function WindowSun({ frame }: { frame: Frame }) {
+  const target = useMemo(() => new THREE.Object3D(), []);
+  const { into, zc } = frame;
+  return (
+    <group>
+      <primitive object={target} position={[into(2.2), 0.85, zc]} />
+      <spotLight
+        position={[into(7.75), 2.35, zc]}
+        target={target}
+        angle={1.02}
+        penumbra={0.96}
+        intensity={frame.active ? 22 : 12}
+        distance={17}
+        decay={1.4}
+        color="#fff3da"
+        castShadow={frame.active}
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0006}
+        shadow-normalBias={0.02}
+      />
+    </group>
+  );
+}
+
 export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
   const { into, zc, side, detail } = frame;
   const facingOuter = (side * Math.PI) / 2;
@@ -391,8 +424,8 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
       <PlayRug at={play} size={[2.8, 2.4]} />
       <Dollhouse at={[into(4.5), zc + 1.15]} facing={facingCorridor} />
       <BlockStack at={[into(2.9), zc + 0.05]} />
-      <Cushion at={[into(3.4), zc + 0.95]} facing={facingOuter} color="#8fa4a0" />
-      <Cushion at={[into(2.6), zc + 1.45]} facing={-0.4} color="#c2a468" />
+      <Chair at={[into(3.4), zc + 0.95]} facing={facingOuter} fabric="#8fa4a0" scale={0.7} />
+      <Cushion at={[into(2.5), zc + 1.5]} facing={-0.4} color="#c2a468" />
       <RoundTable at={[into(4.3), zc - 0.15]} radius={0.36} height={0.4} />
       <ToyShelf at={[into(3.6), zc - 4.0]} facing={0} width={1.6} detail={detail} />
       <PendantLamp at={[play[0], play[1]]} y={2.5} radius={0.3} color={frame.light} />
@@ -444,39 +477,22 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
       <Planter at={[into(1.4), zc + 3.6]} scale={0.85} leaf="#7f9782" />
 
       {/*
-        Three different people, not one figure three times: the psychologist
-        behind her desk facing the room, a child on the play rug and an
-        adolescent on the lounge sofa, each seated at that furniture's own height.
+        Three different people, three different rigged models: the psychologist
+        at her desk, a child on the play rug and an adolescent on the lounge sofa,
+        each seated at that furniture's own seat height.
       */}
       {frame.occupied && (
         <>
-          <Avatar
-            at={[into(7.2), zc + 0.05]}
-            facing={facingCorridor}
-            height={1.68}
-            seat={0.46}
-            animate={frame.active}
-            variant={{ outfit: '#e8e2d6', skin: '#e2c0a4', hair: '#3a2a1e' }}
-          />
-          <Avatar
-            at={[into(3.4), zc + 0.95]}
-            facing={facingOuter}
-            height={1.16}
-            seat={0.31}
-            variant={{ outfit: '#d9b96a', skin: '#f0d2b4', hair: '#5d4028' }}
-          />
-          <Avatar
-            at={[into(6.6) - 0.6, zc - 3.75]}
-            facing={0}
-            height={1.7}
-            seat={0.46}
-            turnTowards={0.25}
-            variant={{ outfit: '#8e9aa8', skin: '#c99a76', hair: '#221812' }}
-          />
+          <Avatar human="therapist" at={[into(7.2), zc + 0.05]} facing={facingCorridor} seat={0.46} animate={frame.active} />
+          {/* A child-sized chair, so the child is seated on a seat and not
+              kneeling on a cushion on the floor. */}
+          <Avatar human="child" at={[into(3.4), zc + 0.95]} facing={facingOuter} seat={0.34} />
+          <Avatar human="adolescent" at={[into(6.6) - 0.6, zc - 3.75]} facing={0} seat={0.46} turnTowards={0.25} />
         </>
       )}
 
       {/* The room's own light, strongest where someone is working. */}
+      <WindowSun frame={frame} />
       {frame.active && (
         <>
           <spotLight position={[desk[0], 2.95, desk[1]]} angle={0.66} penumbra={0.9} intensity={10} distance={9} color="#fff0d8" castShadow={false} />
