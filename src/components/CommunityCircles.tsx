@@ -33,6 +33,8 @@ import {
   X,
 } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { GlassNavigation, SPRING_SNAPPY } from '../social/glass/LiquidGlass';
 import { SHARED_PODCASTS } from '../data/platformsData';
 import { EXTRA_STRINGS } from '../i18n/extra';
 import {
@@ -382,33 +384,40 @@ export function CommunityCircles({
         )}
       </div>
 
-      {/* 4 Interactive Sub-Tabs */}
-      <div
-        role="tablist"
-        aria-label="Social community sections"
-        className="spatial-glass flex flex-wrap gap-2 rounded-2xl p-2"
-      >
-        {subTabs.map(({ id, label, Icon }) => {
-          const active = activeSubTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setActiveSubTab(id)}
-              className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
-                active
-                  ? 'bg-sky-200 text-slate-950 shadow-md shadow-sky-400/20'
-                  : 'liquid-pill text-slate-200 hover:bg-white/15'
-              }`}
-            >
-              <Icon aria-hidden="true" className="h-4 w-4" />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* 4 Interactive Sub-Tabs, on the social module's floating glass bar. */}
+      <GlassNavigation className="flex flex-wrap gap-2">
+        <div
+          role="tablist"
+          aria-label="Social community sections"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {subTabs.map(({ id, label, Icon }) => {
+            const active = activeSubTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveSubTab(id)}
+                className={`relative inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  active ? 'text-[#04121c]' : 'text-[#9aa6b8] hover:text-[#f4f7fb]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="mvg-social-tab-lens"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-xl bg-[#d6f1ff] shadow-[0_6px_18px_-6px_rgba(124,198,238,0.85)]"
+                  />
+                )}
+                <Icon aria-hidden="true" className="relative z-10 h-4 w-4" />
+                <span className="relative z-10">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </GlassNavigation>
 
       {/* TAB 1: FEED & PEERS (ADD FRIEND) */}
       {activeSubTab === 'feed' && (

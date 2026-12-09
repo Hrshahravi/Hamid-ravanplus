@@ -445,7 +445,12 @@ export function CalmHub({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder={t.inputPlaceholder}
-                className="h-10 flex-1 rounded-xl border border-white/15 bg-white/5 px-3.5 text-xs text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
+                /*
+                 * min-w-0 as well as flex-1: a text input keeps its own
+                 * intrinsic width unless it is allowed to shrink, which pushed
+                 * the send button 13 px past a 320 px screen.
+                 */
+                className="h-10 min-w-0 flex-1 rounded-xl border border-white/15 bg-white/5 px-3.5 text-xs text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
               />
               <button
                 type="submit"

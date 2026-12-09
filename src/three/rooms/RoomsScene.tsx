@@ -1566,6 +1566,12 @@ function SlatCeiling() {
       mesh.setMatrixAt(index, matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
+    /*
+     * The slats shadow each other, so the ceiling reads as a row of real boards
+     * with a dark slot between them instead of a flat painted ceiling. An
+     * instanced mesh needs both flags: it is one draw call either way.
+     */
+    mesh.castShadow = true;
     mesh.receiveShadow = true;
     return mesh;
   }, []);

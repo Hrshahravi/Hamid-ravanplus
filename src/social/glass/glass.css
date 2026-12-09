@@ -1,0 +1,148 @@
+/* ============================================================================
+   MINDVERSE SOCIAL — Liquid Glass optical surfaces
+   ----------------------------------------------------------------------------
+   Imported only by the Social Media module (src/social/glass/LiquidGlass.tsx).
+   Nothing here is a global token or a global class: every name is prefixed mvg-
+   so it cannot collide with the clinic's own `spatial-glass` system, and the rest
+   of RavanPlus is untouched. Also defines the social module's own colour tokens,
+   because the mission forbids changing the application's global tokens.
+   ========================================================================== */
+
+.mvg-scope {
+  --mvg-ink-primary: #f4f7fb;
+  --mvg-ink-secondary: #9aa6b8;
+  --mvg-surface-thin: rgba(13, 21, 36, 0.48);
+  --mvg-surface-regular: rgba(10, 17, 30, 0.68);
+  --mvg-surface-thick: rgba(8, 13, 24, 0.96);
+  --mvg-accent-ice: #7cc6ee;
+  --mvg-accent-glacial: #d6f1ff;
+  --mvg-accent-violet: rgba(180, 184, 255, 0.28);
+  --mvg-rim-a: rgba(214, 241, 255, 0.34);
+  --mvg-rim-b: rgba(124, 198, 238, 0.18);
+  --mvg-rim-c: rgba(180, 184, 255, 0.14);
+  --mvg-shadow: 0 20px 52px -14px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(214, 241, 255, 0.06);
+  --mvg-shadow-deep: 0 30px 80px -16px rgba(0, 0, 0, 0.72);
+}
+
+/* Layer 1 + 2: a translucent surface over a filtered backdrop. */
+.mvg-surface {
+  position: relative;
+  isolation: isolate;
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: var(--mvg-shadow);
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease;
+}
+
+/*
+ * Layer 5: a Fresnel rim. A one-pixel padding ring masked out of the fill, so
+ * the edge is lit from one side and fades round the corner, the way a real pane
+ * catches the light, instead of a flat rectangular border.
+ */
+.mvg-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    var(--mvg-rim-a) 0%,
+    var(--mvg-rim-b) 42%,
+    rgba(255, 255, 255, 0.04) 68%,
+    var(--mvg-rim-c) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/*
+ * Layer 4 + 7: the specular highlight, which follows the pointer through the
+ * --mvg-px/--mvg-py custom properties set by the component. Its opacity is the
+ * pointer response, so the surface brightens where it is touched.
+ */
+.mvg-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    340px circle at var(--mvg-px, 24%) var(--mvg-py, 18%),
+    rgba(214, 241, 255, 0.13),
+    rgba(180, 184, 255, 0.04) 42%,
+    transparent 74%
+  );
+  opacity: var(--mvg-glow, 0.45);
+  pointer-events: none;
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+}
+
+/* Contents sit above the optical layers, never inside them. */
+.mvg-surface > :not(.mvg-layer) {
+  position: relative;
+  z-index: 3;
+}
+
+/* Layer 3: refraction, where the browser supports an SVG displacement filter. */
+@supports (filter: url("#mvg-refract")) {
+  .mvg-refract {
+    filter: url("#mvg-refract");
+  }
+}
+
+.mvg-thin {
+  background: var(--mvg-surface-thin);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+}
+
+.mvg-regular {
+  background: var(--mvg-surface-regular);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+.mvg-thick {
+  background: var(--mvg-surface-thick);
+  backdrop-filter: blur(30px) saturate(170%);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  box-shadow: var(--mvg-shadow-deep);
+}
+
+/*
+ * Layer 6: holmium depth. Two wide, low-opacity radials — ice from the top left
+ * and violet from the bottom right — laid over the surface so the pane reads as a
+ * volume with a front face and a body, not a sheet of colour.
+ */
+.mvg-holo {
+  background:
+    radial-gradient(120% 90% at 15% 0%, rgba(124, 198, 238, 0.16), transparent 60%),
+    radial-gradient(100% 80% at 88% 100%, var(--mvg-accent-violet), transparent 55%),
+    var(--mvg-surface-regular);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mvg-surface,
+  .mvg-surface::after {
+    transition-duration: 1ms;
+  }
+}
+
+/* A phone with a slow GPU gets the filtered surface without the pointer light. */
+.mvg-quiet .mvg-surface {
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+}
+
+.mvg-quiet .mvg-surface::after {
+  display: none;
+}
