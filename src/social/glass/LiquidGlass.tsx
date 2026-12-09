@@ -536,3 +536,108 @@ export function SpatialFloatingControl({
     </div>
   );
 }
+
+
+/* ------------------------------------------------------------ refraction */
+
+/** Whether this browser can refract a backdrop with an SVG filter. */
+export function useBackdropRefraction(): boolean {
+  const [supported, setSupported] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof CSS === 'undefined' || !CSS.supports) return;
+    // Safari refracts a backdrop through an SVG filter; Chromium accepts the
+    // property and ignores the reference, so it is asked directly.
+    setSupported(
+      CSS.supports('backdrop-filter', 'url("#mvg-refract")') ||
+        CSS.supports('-webkit-backdrop-filter', 'url("#mvg-refract")'),
+    );
+  }, []);
+  return supported;
+}
+
+/**
+ * The displacement filter itself, defined once in the document.
+ *
+ * Two turbulent fields displace the pixels that pass through them: a low-frequency
+ * one for the slow warp of a thick pane, and a fine one for the optical ripple
+ * across an edge. `scale` is the amount of displacement in pixels, so a surface
+ * can ask for a gentle pane or a heavy lens.
+ */
+export function GlassRefractionDefs() {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      width="0"
+      height="0"
+      className="pointer-events-none absolute h-0 w-0 overflow-hidden"
+    >
+      <defs>
+        <filter id="mvg-refract" x="-15%" y="-15%" width="130%" height="130%" colorInterpolationFilters="sRGB">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.006 0.012"
+            numOctaves={2}
+            seed={11}
+            result="pane"
+          />
+          <feGaussianBlur in="pane" stdDeviation="1.6" result="softPane" />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="softPane"
+            scale={16}
+            xChannelSelector="R"
+            yChannelSelector="G"
+            result="warped"
+          />
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.09"
+            numOctaves={1}
+            seed={3}
+            result="ripple"
+          />
+          <feDisplacementMap
+            in="warped"
+            in2="ripple"
+            scale={2.4}
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
+      </defs>
+    </svg>
+  );
+}
+
+/**
+ * A pane that refracts what is behind it.
+ *
+ * Two layers, because browsers differ: `mvg-refract-back` asks the backdrop
+ * itself to be displaced, which Safari does and Chromium ignores, so the glass
+ * there is the filtered surface on its own; `mvg-refract-front` displaces a thin
+ * highlight sheet inside the pane, which every browser renders, so the surface has
+ * a visibly warped specular streak rather than a flat tint. Both are fall back
+ * safe: if the filter is missing the browser simply paints the layer flat.
+ */
+export function RefractionPane({
+  children,
+  strength = 'regular',
+  className = '',
+}: {
+  children: React.ReactNode;
+  strength?: 'soft' | 'regular' | 'heavy';
+  className?: string;
+}) {
+  const refracts = useBackdropRefraction();
+  const strengthClass =
+    strength === 'soft' ? 'mvg-refract-soft' : strength === 'heavy' ? 'mvg-refract-heavy' : '';
+  return (
+    <div
+      className={`mvg-surface mvg-refract-front ${refracts ? 'mvg-refract-back' : ''} ${strengthClass} ${className}`}
+    >
+      <span aria-hidden="true" className="mvg-layer mvg-refract-sheet" />
+      {children}
+    </div>
+  );
+}

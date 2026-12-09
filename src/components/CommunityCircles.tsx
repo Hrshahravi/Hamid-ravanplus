@@ -34,7 +34,12 @@ import {
 } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { GlassNavigation, SPRING_SNAPPY } from '../social/glass/LiquidGlass';
+import {
+  GlassNavigation,
+  GlassRefractionDefs,
+  RefractionPane,
+  SPRING_SNAPPY,
+} from '../social/glass/LiquidGlass';
 import { SHARED_PODCASTS } from '../data/platformsData';
 import { EXTRA_STRINGS } from '../i18n/extra';
 import {
@@ -384,6 +389,10 @@ export function CommunityCircles({
         )}
       </div>
 
+      {/* The displacement filter for every glass pane in this module. Mounted
+          once, here, so the social module owns it and the clinic does not. */}
+      <GlassRefractionDefs />
+
       {/* 4 Interactive Sub-Tabs, on the social module's floating glass bar. */}
       <GlassNavigation className="flex flex-wrap gap-2">
         <div
@@ -423,10 +432,7 @@ export function CommunityCircles({
       {activeSubTab === 'feed' && (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
           <div className="space-y-5 lg:col-span-7">
-            <section
-              aria-label={t.feedHeading}
-              className="spatial-glass space-y-4 rounded-3xl p-6"
-            >
+            <RefractionPane className="space-y-4 rounded-3xl p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-base font-semibold text-slate-50">
                   {t.feedHeading}
@@ -507,7 +513,7 @@ export function CommunityCircles({
                   </p>
                 )}
               </form>
-            </section>
+            </RefractionPane>
 
             {/* Category Filters + Living Feed */}
             <section aria-label={t.feedHeading} className="space-y-4">

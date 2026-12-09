@@ -42,6 +42,13 @@ jobs:
         env:
           VISUAL_REVIEW: '1'
         run: npx playwright test e2e/visual-review.spec.ts
+      # The Social Media module is photographed by its own suite: the clinic is
+      # never evidence of social quality, and vice versa.
+      - name: Render the social module
+        if: always()
+        env:
+          VISUAL_REVIEW: '1'
+        run: npx playwright test e2e/social-visual.spec.ts
       - name: Publish the pictures
         if: always()
         run: |
