@@ -585,7 +585,7 @@ export function GlassRefractionDefs() {
           <feDisplacementMap
             in="SourceGraphic"
             in2="softPane"
-            scale={16}
+            scale={9}
             xChannelSelector="R"
             yChannelSelector="G"
             result="warped"
@@ -600,7 +600,7 @@ export function GlassRefractionDefs() {
           <feDisplacementMap
             in="warped"
             in2="ripple"
-            scale={2.4}
+            scale={1.6}
             xChannelSelector="R"
             yChannelSelector="G"
           />

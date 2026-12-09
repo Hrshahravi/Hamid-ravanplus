@@ -165,17 +165,22 @@
   -webkit-backdrop-filter: url("#mvg-refract") blur(20px) saturate(168%);
 }
 
+/*
+ * The highlight sheet is a narrow streak, not a wash: at 0.5 opacity with a wide
+ * radial it read as a white smear across the post text in the render, which is
+ * the opposite of a specular. It is now a thin band, low opacity, displaced only
+ * enough to break its edge.
+ */
 .mvg-refract-sheet {
   position: absolute;
   inset: 1px;
   border-radius: inherit;
   pointer-events: none;
   z-index: 2;
-  opacity: 0.5;
+  opacity: 0.22;
   background:
-    linear-gradient(105deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 34%),
-    radial-gradient(120% 90% at 82% 8%, rgba(214, 241, 255, 0.2), transparent 62%),
-    linear-gradient(285deg, rgba(180, 184, 255, 0.16) 0%, rgba(180, 184, 255, 0) 40%);
+    linear-gradient(112deg, transparent 26%, rgba(255, 255, 255, 0.3) 34%, rgba(255, 255, 255, 0.06) 42%, transparent 50%),
+    linear-gradient(292deg, transparent 74%, rgba(180, 184, 255, 0.22) 84%, transparent 92%);
 }
 
 /* The displaced highlight: the lens bending the light that falls across it. */
@@ -184,17 +189,17 @@
 }
 
 .mvg-refract-soft > .mvg-refract-sheet {
-  opacity: 0.34;
+  opacity: 0.16;
 }
 
 .mvg-refract-heavy > .mvg-refract-sheet {
-  opacity: 0.66;
+  opacity: 0.3;
 }
 
 /* A device that cannot afford the displacement keeps the flat highlight. */
 .mvg-quiet .mvg-refract-sheet {
   filter: none;
-  opacity: 0.28;
+  opacity: 0.14;
 }
 
 @media (prefers-reduced-motion: reduce) {
