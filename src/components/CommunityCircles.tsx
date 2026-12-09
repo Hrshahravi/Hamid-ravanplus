@@ -550,7 +550,7 @@ export function CommunityCircles({
                   return (
                     <article
                       key={post.id}
-                      className="spatial-glass space-y-3 rounded-3xl p-5"
+                      className="mvg-surface mvg-regular mvg-holo space-y-3 rounded-3xl p-5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
@@ -696,7 +696,7 @@ export function CommunityCircles({
           <aside className="space-y-4 lg:col-span-5">
             <section
               aria-labelledby="peers-directory-heading"
-              className="spatial-glass space-y-4 rounded-3xl p-6"
+              className="mvg-surface mvg-regular mvg-holo space-y-4 rounded-3xl p-6"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -875,7 +875,7 @@ export function CommunityCircles({
       {activeSubTab === 'rooms' && (
         <section
           aria-labelledby="audio-rooms-heading"
-          className="spatial-glass space-y-5 rounded-3xl p-6"
+          className="mvg-surface mvg-regular mvg-holo space-y-5 rounded-3xl p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1050,7 +1050,7 @@ export function CommunityCircles({
       {activeSubTab === 'podcasts' && (
         <section
           aria-labelledby="podcasts-heading"
-          className="spatial-glass space-y-5 rounded-3xl p-6"
+          className="mvg-surface mvg-regular mvg-holo space-y-5 rounded-3xl p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1181,7 +1181,7 @@ export function CommunityCircles({
       {activeSubTab === 'gratitude' && (
         <section
           aria-labelledby="gratitude-wall-heading"
-          className="spatial-glass space-y-5 rounded-3xl p-6"
+          className="mvg-surface mvg-regular mvg-holo space-y-5 rounded-3xl p-6"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
