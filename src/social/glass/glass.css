@@ -12,15 +12,15 @@
   --mvg-ink-primary: #f4f7fb;
   --mvg-ink-secondary: #9aa6b8;
   /*
-   * These fills are more opaque than a bare sheet of glass on purpose. The app's
-   * own ambient backdrop is a large teal and green wash, and at 0.68 alpha it
-   * showed through as a mint circle in the middle of a post card — the render
-   * made that obvious. The blur, the rim and the highlight are what read as
-   * glass here; the fill only has to keep the backdrop from showing through.
+   * What sits behind the social feed is not a flat page: it is the 3D sanctuary,
+   * and its large teal light orb was being blurred into a mint circle in the
+   * middle of a post card. A feed card has to be read, so the fill is nearly
+   * solid and the glass reads through the rim, the highlight and the shadow
+   * instead of through the card body.
    */
-  --mvg-surface-thin: rgba(13, 21, 36, 0.66);
-  --mvg-surface-regular: rgba(10, 17, 30, 0.88);
-  --mvg-surface-thick: rgba(8, 13, 24, 0.96);
+  --mvg-surface-thin: rgba(13, 21, 36, 0.82);
+  --mvg-surface-regular: rgba(9, 15, 27, 0.94);
+  --mvg-surface-thick: rgba(8, 13, 24, 0.97);
   --mvg-accent-ice: #7cc6ee;
   --mvg-accent-glacial: #d6f1ff;
   --mvg-accent-violet: rgba(180, 184, 255, 0.28);
