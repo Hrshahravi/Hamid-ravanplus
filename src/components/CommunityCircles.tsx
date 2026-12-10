@@ -362,7 +362,18 @@ export function CommunityCircles({
   };
 
   return (
-    <div className="space-y-6">
+    /*
+     * mvg-stage: the social module stands on a surface of its own.
+     *
+     * What is painted behind this screen is the 3D sanctuary, and its large teal
+     * light orb was being blurred into a mint disc by every card's
+     * backdrop-filter. Filling the cards more and more opaque barely moved it,
+     * because 6% of a near-white orb over a dark card is still visible. This
+     * layer covers the canvas for the social screen only, so the cards filter the
+     * social stage instead: the orb cannot bleed through, and the cards stay
+     * translucent glass because there is nothing bright left behind them.
+     */
+    <div className="mvg-scope mvg-stage space-y-6">
       {/* Header + Active Room Banner */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
