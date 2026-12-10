@@ -61,6 +61,25 @@ test('the social module, as it renders', async ({ page }) => {
       }
       await page.getByRole('tab', { name: /Feed/i }).first().click();
       await page.waitForTimeout(600);
+
+      // The feed category filters, which now sit on the same glass system.
+      const filters = page.getByRole('group', { name: /filter|فیلتر/i });
+      const filterChips = (await filters.count()) > 0
+        ? filters.getByRole('button')
+        : page.locator('button[aria-pressed]').first().locator('..').getByRole('button');
+      const chipCount = await filterChips.count();
+      for (let index = 0; index < Math.min(chipCount, 5); index += 1) {
+        await filterChips.nth(index).click({ timeout: 4000 }).catch(() => undefined);
+        await page.waitForTimeout(450);
+        await section.screenshot({ path: path.join(OUT, `filter-${index}-${viewport.name}.png`) });
+      }
+      // A reaction state, pressed and released, so the feedback is on the record.
+      const reaction = page.locator('article button[aria-pressed]').first();
+      if ((await reaction.count()) > 0) {
+        await reaction.click({ timeout: 4000 }).catch(() => undefined);
+        await page.waitForTimeout(450);
+        await section.screenshot({ path: path.join(OUT, `reaction-${viewport.name}.png`) });
+      }
     }
 
     // The refraction filter must be in the document, and it must displace: the

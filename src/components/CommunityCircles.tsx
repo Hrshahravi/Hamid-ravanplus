@@ -372,7 +372,7 @@ export function CommunityCircles({
         </div>
 
         {activeRoom && (
-          <div className="liquid-pill flex items-center gap-3 self-start rounded-2xl px-4 py-2 text-xs text-slate-100">
+          <div className="mvg-surface mvg-thin flex items-center gap-3 self-start rounded-2xl px-4 py-2 text-xs text-slate-100">
             <Radio aria-hidden="true" className="h-4 w-4 text-emerald-300" />
             <span>
               {t.inRoomPrefix} {activeRoom.title}
@@ -451,7 +451,7 @@ export function CommunityCircles({
                       key={starter.id}
                       type="button"
                       onClick={() => onCreateSocialPost(content, starter.category, starter.role)}
-                      className="liquid-pill inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-100 hover:bg-white/15 whitespace-nowrap"
+                      className="mvg-surface mvg-thin inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-100 hover:bg-white/15 whitespace-nowrap"
                     >
                       <Icon aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
                       <span>+ {label}</span>
@@ -529,7 +529,7 @@ export function CommunityCircles({
                       className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                         active
                           ? 'bg-sky-200 text-slate-950'
-                          : 'liquid-pill text-slate-300 hover:bg-white/15'
+                          : 'mvg-surface mvg-thin text-slate-300 hover:bg-white/15'
                       }`}
                     >
                       <Icon aria-hidden="true" className="h-3.5 w-3.5" />
@@ -608,7 +608,7 @@ export function CommunityCircles({
                           onClick={() =>
                             setOpenCommentsPostId((prev) => (prev === post.id ? null : post.id))
                           }
-                          className="liquid-pill ms-auto inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/15"
+                          className="mvg-surface mvg-thin ms-auto inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/15"
                         >
                           <MessageCircle aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
                           <span>
@@ -649,7 +649,7 @@ export function CommunityCircles({
                                   key={chip.id}
                                   type="button"
                                   onClick={() => onAddComment(post.id, text)}
-                                  className="liquid-pill inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] text-sky-200 hover:bg-white/15"
+                                  className="mvg-surface mvg-thin inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] text-sky-200 hover:bg-white/15"
                                 >
                                   <Icon aria-hidden="true" className="h-3 w-3" />
                                   <span>{label}</span>
@@ -714,7 +714,7 @@ export function CommunityCircles({
                 <button
                   type="button"
                   onClick={() => setActiveSubTab('rooms')}
-                  className="liquid-pill inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-white/15"
+                  className="mvg-surface mvg-thin inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-sky-200 hover:bg-white/15"
                 >
                   <Radio aria-hidden="true" className="h-3.5 w-3.5" />
                   <span>{t.voiceClubsBtn}</span>
@@ -729,7 +729,7 @@ export function CommunityCircles({
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
                     peerFilter === 'all'
                       ? 'bg-sky-200 text-slate-950'
-                      : 'liquid-pill text-slate-300 hover:bg-white/15'
+                      : 'mvg-surface mvg-thin text-slate-300 hover:bg-white/15'
                   }`}
                 >
                   <Users aria-hidden="true" className="h-3.5 w-3.5" />
@@ -744,7 +744,7 @@ export function CommunityCircles({
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
                     peerFilter === 'connected'
                       ? 'bg-sky-200 text-slate-950'
-                      : 'liquid-pill text-slate-300 hover:bg-white/15'
+                      : 'mvg-surface mvg-thin text-slate-300 hover:bg-white/15'
                   }`}
                 >
                   <UserCheck aria-hidden="true" className="h-3.5 w-3.5" />
@@ -759,7 +759,7 @@ export function CommunityCircles({
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors ${
                     peerFilter === 'pending'
                       ? 'bg-sky-200 text-slate-950'
-                      : 'liquid-pill text-slate-300 hover:bg-white/15'
+                      : 'mvg-surface mvg-thin text-slate-300 hover:bg-white/15'
                   }`}
                 >
                   <Clock aria-hidden="true" className="h-3.5 w-3.5" />
@@ -814,7 +814,7 @@ export function CommunityCircles({
                               <button
                                 type="button"
                                 onClick={() => onFriendAction(peer.id, 'cancel')}
-                                className="liquid-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/15 whitespace-nowrap"
+                                className="mvg-surface mvg-thin inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/15 whitespace-nowrap"
                               >
                                 <X aria-hidden="true" className="h-3 w-3" />
                                 {ex.friendCancel}
@@ -834,7 +834,7 @@ export function CommunityCircles({
                               <button
                                 type="button"
                                 onClick={() => onFriendAction(peer.id, 'decline')}
-                                className="liquid-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/15 whitespace-nowrap"
+                                className="mvg-surface mvg-thin inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/15 whitespace-nowrap"
                               >
                                 <X aria-hidden="true" className="h-3 w-3" />
                                 {ex.friendDecline}
@@ -850,7 +850,7 @@ export function CommunityCircles({
                               <button
                                 type="button"
                                 onClick={() => onFriendAction(peer.id, 'remove')}
-                                className="liquid-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/15 whitespace-nowrap"
+                                className="mvg-surface mvg-thin inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/15 whitespace-nowrap"
                               >
                                 <UserMinus aria-hidden="true" className="h-3 w-3" />
                                 {ex.friendRemove}
@@ -967,7 +967,7 @@ export function CommunityCircles({
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-sky-200 text-slate-950'
-                      : 'liquid-pill text-slate-300 hover:bg-white/15'
+                      : 'mvg-surface mvg-thin text-slate-300 hover:bg-white/15'
                   }`}
                 >
                   <Icon aria-hidden="true" className="h-3.5 w-3.5" />
@@ -1017,7 +1017,7 @@ export function CommunityCircles({
                       onClick={() => onToggleJoinRoom(room.id)}
                       className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-all whitespace-nowrap ${
                         isJoined
-                          ? 'liquid-pill text-sky-200 border-sky-300/50'
+                          ? 'mvg-surface mvg-thin text-sky-200 border-sky-300/50'
                           : 'bg-sky-200 text-slate-950 hover:bg-sky-100'
                       }`}
                     >
@@ -1077,7 +1077,7 @@ export function CommunityCircles({
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-sky-200 text-slate-950'
-                      : 'liquid-pill text-slate-300 hover:bg-white/15'
+                      : 'mvg-surface mvg-thin text-slate-300 hover:bg-white/15'
                   }`}
                 >
                   <Icon aria-hidden="true" className="h-3.5 w-3.5" />
@@ -1142,7 +1142,7 @@ export function CommunityCircles({
                         onClick={() =>
                           setPodcastProgress((prev) => ({ ...prev, [pod.id]: 0 }))
                         }
-                        className="liquid-pill inline-flex h-9 items-center gap-1 rounded-xl px-3 text-xs text-slate-300 hover:bg-white/15"
+                        className="mvg-surface mvg-thin inline-flex h-9 items-center gap-1 rounded-xl px-3 text-xs text-slate-300 hover:bg-white/15"
                       >
                         <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
                         <span>{t.resetBtn}</span>
@@ -1206,7 +1206,7 @@ export function CommunityCircles({
                   key={note.id}
                   type="button"
                   onClick={() => onPostGratitude(message, note.theme, t.globalCircle)}
-                  className="liquid-pill inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-medium text-slate-100 transition-all hover:bg-white/15 whitespace-nowrap"
+                  className="mvg-surface mvg-thin inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-medium text-slate-100 transition-all hover:bg-white/15 whitespace-nowrap"
                 >
                   <Icon aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
                   <span>+ {label}</span>
@@ -1272,7 +1272,7 @@ export function CommunityCircles({
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     active
                       ? 'bg-sky-200 text-slate-950'
-                      : 'liquid-pill text-slate-300 hover:bg-white/15'
+                      : 'mvg-surface mvg-thin text-slate-300 hover:bg-white/15'
                   }`}
                 >
                   <Icon aria-hidden="true" className="h-3 w-3" />
