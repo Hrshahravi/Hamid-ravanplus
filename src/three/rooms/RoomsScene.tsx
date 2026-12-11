@@ -8,6 +8,7 @@ import {
   lightPool,
   metricPlane,
   oakFloor,
+  rugFor,
   runnerFloor,
   skyView,
   softShadow,
@@ -504,8 +505,28 @@ function Planter({ at, scale = 1, leaf = '#7f9782' }: { at: Pair; scale?: number
   );
 }
 
+/**
+ * A rug, not a coloured rectangle on the floor.
+ *
+ * It was one flat box in the lobby, right in the entrance camera's path, and in
+ * the corridor render it read as a broken patch of floor rather than a rug. It
+ * now has a woven face whose texture is measured from the building (so the weave
+ * keeps its real size), a darker border and a shadow gap under it, the same way
+ * the rugs the rooms use are built.
+ */
 function Rug({ at, size, color }: { at: Pair; size: Pair; color: string }) {
-  return <Box size={[size[0], 0.02, size[1]]} position={[at[0], 0.02, at[1]]} look={{ color, roughness: 1 }} />;
+  const face = useMemo(
+    () => metricPlane(size[0], size[1], 1.2, at[0], at[1]),
+    [size[0], size[1], at[0], at[1]],
+  );
+  useEffect(() => () => face.dispose(), [face]);
+  return (
+    <group position={[at[0], 0, at[1]]}>
+      <Box size={[size[0] + 0.08, 0.018, size[1] + 0.08]} position={[0, 0.011, 0]} look={{ color: '#222722', roughness: 1 }} />
+      <Box size={[size[0] + 0.04, 0.008, size[1] + 0.04]} position={[0, 0.024, 0]} look={{ color, roughness: 1 }} />
+      <mesh geometry={face} material={rugFor(color)} position={[0, 0.031, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow />
+    </group>
+  );
 }
 
 function FloorLamp({ at, color }: { at: Pair; color: string }) {
@@ -1464,9 +1485,17 @@ const Room = memo(function Room({
 
   return (
     <group>
+      {/*
+        The room floor, level with the corridor oak and tucked under the wall.
+        It used to sit at 0.01 while the corridor oak sits at 0.018, and its
+        plane stopped exactly on the wall's centre line, so every doorway had an
+        8 mm step and a hairline seam where the oak edge ended above it. It is
+        now at the corridor's own height and runs 9 cm past the wall centre, so
+        the two surfaces overlap under the wall instead of meeting at an edge.
+      */}
       <Slab
-        size={[OUTER_X - CORRIDOR_HALF, ROOM_DEPTH]}
-        position={[into(4), 0.01, zc]}
+        size={[OUTER_X - CORRIDOR_HALF + 0.18, ROOM_DEPTH]}
+        position={[into(4), 0.018, zc]}
         look={{ color: room.floorHex, roughness: 0.75 }}
       />
 
@@ -1918,7 +1947,12 @@ function ClinicShell({ lang }: { lang: LocaleCode }) {
       {/* The lobby: reception, a welcome wall, seating and tall greenery. */}
       <ReceptionDesk />
       <WelcomeSign lang={lang} />
-      <Rug at={[0, 18]} size={[4.4, 2.6]} color="#3b4a40" />
+      {/*
+        The lobby rug sits under the seating, not across the entrance: at the
+        centre of the lobby it covered the walking path and the entrance camera
+        read it as a broken floor.
+      */}
+      <Rug at={[-6.8, 17.4]} size={[4.2, 2.6]} color="#3b4a40" />
       <Armchair at={[-8.4, 15.6]} facing={Math.PI / 2} color="#4d5b4f" />
       <Armchair at={[-8.4, 18.4]} facing={Math.PI / 2} color="#4d5b4f" />
       <CoffeeTable at={[-6.6, 17]} />
@@ -2054,6 +2088,18 @@ export default function RoomsScene({
 }) {
   const [slot, setSlot] = useState(0);
   const [lost, setLost] = useState(false);
+  /*
+   * The corridor shell paints first, and the eight furnished rooms follow on the
+   * next frame. Every interior used to be built in the same commit as the
+   * corridor shell, which is what froze the scene on entry: eight furnished rooms
+   * with their own ceilings, downlights and slat walls are thousands of meshes and
+   * the first frame waited for all of them.
+   */
+  const [dressed, setDressed] = useState(false);
+  useEffect(() => {
+    const next = requestAnimationFrame(() => setDressed(true));
+    return () => cancelAnimationFrame(next);
+  }, []);
   const quality = QUALITY_SETTINGS[profile];
   // One stable handler, so a memoised room is not rebuilt when the scene
   // re-renders for an unrelated reason.
@@ -2152,7 +2198,8 @@ export default function RoomsScene({
                   room.id === activeRoomId ||
                   (slot > 0 && Math.abs(roomSlot(room.id) - (slot - 1)) <= 1)
                 }
-                detail={profile === 'high' ? 1 : 0.5}
+                detail={dressed ? (profile === 'high' ? 1 : 0.5) : 0}
+                dressed={dressed}
                 onEnter={handleEnter}
               />
             ))}
