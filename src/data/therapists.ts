@@ -38,9 +38,19 @@ export type DegreeCode =
   | 'md'
   | 'mdSupportive';
 
+/**
+ * What a person actually is, as the source page describes them.
+ *
+ * The page lists two colleagues who are not clinicians: a website developer and
+ * finance manager, and a lawyer. They belong on the page, so they stay in the
+ * data, but they are never presented as therapists and never counted as ones.
+ */
+export type ProfessionalCategory = 'clinical' | 'administrative' | 'legal';
+
 export interface Therapist {
   id: string;
   nameFa: string;
+  category: ProfessionalCategory;
   /** Exactly the credentials the source page lists, as codes. */
   credentials: CredentialCode[];
   degrees: DegreeCode[];
@@ -65,9 +75,11 @@ const entry = (
   degrees: DegreeCode[],
   rolesFa: string[],
   specialtiesFa: string[],
+  category: ProfessionalCategory = 'clinical',
 ): Therapist => ({
   id,
   nameFa,
+  category,
   credentials,
   degrees,
   rolesFa,
@@ -94,11 +106,11 @@ export const THERAPISTS: Therapist[] = [
   entry('dana', 'مریم دانا', ['licensed'], ['phdHealth'], ['مشاور دانشگاه', 'مدرس دوره‌های آموزشی ویژه متخصصین', 'مدیر کمیته درمان، دپارتمان EFT انجمن مطالعات روان‌درمانی ایران'], ['روان‌درمانگر فردی', 'زوج درمانگر', 'سایکوانکولوژیست']),
   entry('rah-anjam', 'حمیرا ره انجام', ['member'], ['phdGeneral'], ['مشاور دانشگاه'], ['مشاوره فردی', 'زوج درمانگر', 'سکستراپ']),
   entry('shamloo', 'سمیه شاملو', ['licensed'], ['phdEducational'], ['مشاور دانشگاه', 'مدرس دوره‌های آموزشی ویژه عموم'], ['مشاوره کودک و نوجوان']),
-  entry('heydari', 'محمدرضا حیدری', ['lawLicence'], ['phdCandidate', 'phdLaw'], ['وکیل پایه یک دادگستری', 'مشاور حقوقی شرکت‌های مادر تخصصی وزارت نیرو، بانک ملت، دانشگاه', 'مدرس دوره‌های آموزشی ویژه عموم'], ['مشاوره حقوق خانواده']),
+  entry('heydari', 'محمدرضا حیدری', ['lawLicence'], ['phdCandidate', 'phdLaw'], ['وکیل پایه یک دادگستری', 'مشاور حقوقی شرکت‌های مادر تخصصی وزارت نیرو، بانک ملت، دانشگاه', 'مدرس دوره‌های آموزشی ویژه عموم'], ['مشاوره حقوق خانواده'], 'legal'),
   entry('zamaniha', 'شیما زمانیها', ['member'], ['phdGeneral'], ['مشاور دانشگاه'], ['مشاوره بالینی', 'مشاوره فردی']),
   entry('dabbagh', 'سعید دباغ قزوینی', ['licensed'], ['phdHealth'], ['مدرس دوره‌های آموزشی ویژه متخصصین'], ['مشاوره بالینی', 'مشاوره فردی']),
   entry('rezvani', 'فریما رضوانی', ['licensed'], ['phdGeneral'], ['مدرس و مشاور دانشگاه', 'مدرس دوره‌های ویژه عموم'], ['مشاوره بالینی', 'مشاوره فردی', 'زوج درمانی', 'خانواده']),
-  entry('aminzadeh', 'ابوالفضل امین زاده', [], ['maPhysics'], ['طراح و برنامه‌نویس وب‌سایت کلینیک بینش نوین', 'مدیر مالی کلینیک بینش نوین'], []),
+  entry('aminzadeh', 'ابوالفضل امین زاده', [], ['maPhysics'], ['طراح و برنامه‌نویس وب‌سایت کلینیک بینش نوین', 'مدیر مالی کلینیک بینش نوین'], [], 'administrative'),
   entry('fatemi', 'فائزه سادات فاطمی', ['member'], ['phdCandidate'], ['کاندیدای دکتری روان‌شناسی'], ['استعدادیابی', 'سنجش و ارزیابی کودک و نوجوان']),
   entry('haghlesan', 'مریم حق لسان', ['member'], ['phdClinical'], ['مدرس دوره‌های آموزشی ویژه عموم'], ['مشاوره بالینی', 'مشاوره فردی']),
   entry('shah safi', 'محمد عماد شاه صفی', ['licensed'], ['phdClinical'], ['مشاور دانشگاه', 'مدرس دوره‌های ویژه عموم'], ['مشاوره بالینی', 'مشاوره فردی']),
@@ -164,3 +176,20 @@ export const MISSING_FIELDS_FA = [
   'ظرفیت و زمان‌های آزاد',
   'تعرفه',
 ] as const;
+
+
+export const CATEGORY_FA: Record<ProfessionalCategory, string> = {
+  clinical: 'درمانگر',
+  administrative: 'اداری و فنی',
+  legal: 'حقوقی',
+};
+
+/** Only these are presented as therapists. The others are shown as staff. */
+export const CLINICAL_THERAPISTS = THERAPISTS.filter(
+  (therapist) => therapist.category === 'clinical',
+);
+
+/** The colleagues on the page who are not clinicians, kept and labelled. */
+export const NON_CLINICAL_STAFF = THERAPISTS.filter(
+  (therapist) => therapist.category !== 'clinical',
+);

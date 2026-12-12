@@ -14,9 +14,12 @@ import {
 } from 'lucide-react';
 import { LocaleCode } from '../types/mindsync';
 import {
+  CATEGORY_FA,
+  CLINICAL_THERAPISTS,
   CREDENTIAL_FA,
   DEGREE_FA,
   MISSING_FIELDS_FA,
+  NON_CLINICAL_STAFF,
   SOURCE_URL,
   THERAPISTS,
 } from '../data/therapists';
@@ -213,6 +216,9 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   const [query, setQuery] = useState('');
   const [specialty, setSpecialty] = useState('all');
   const [mode, setMode] = useState<'all' | ConsultationMode>('all');
+  /* Therapists are the list by default; the page's non-clinical staff are a
+     separate list and are never counted as therapists. */
+  const [showStaff, setShowStaff] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [requests, setRequests] = useState<BookingRequest[]>([]);
 
@@ -230,13 +236,17 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
 
   const specialties = useMemo(() => {
     const all = new Set<string>();
-    THERAPISTS.forEach((therapist) => therapist.specialtiesFa.forEach((item) => all.add(item)));
+    (showStaff ? NON_CLINICAL_STAFF : CLINICAL_THERAPISTS).forEach((therapist) =>
+      therapist.specialtiesFa.forEach((item) => all.add(item)),
+    );
     return Array.from(all).sort((a, b) => a.localeCompare(b, 'fa'));
-  }, []);
+  }, [showStaff]);
+
+  const base = showStaff ? NON_CLINICAL_STAFF : CLINICAL_THERAPISTS;
 
   const filtered = useMemo(() => {
     const needle = query.trim();
-    return THERAPISTS.filter((therapist) => {
+    return base.filter((therapist) => {
       if (specialty !== 'all' && !therapist.specialtiesFa.includes(specialty)) return false;
       if (mode === 'online' && therapist.online !== 'stated') return false;
       if (mode === 'in-person' && therapist.inPerson !== 'stated') return false;
@@ -247,7 +257,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
         therapist.degrees.some((degree) => DEGREE_FA[degree].includes(needle))
       );
     });
-  }, [query, specialty, mode]);
+  }, [base, query, specialty, mode]);
 
   const open = openId ? THERAPISTS.find((therapist) => therapist.id === openId) ?? null : null;
 
@@ -389,10 +399,36 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
             </button>
           ))}
         </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
+          <button
+            type="button"
+            aria-pressed={!showStaff}
+            onClick={() => {
+              setShowStaff(false);
+              setSpecialty('all');
+            }}
+            className={`min-h-[36px] rounded-xl px-3 text-xs font-medium ${!showStaff ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+          >
+            {fa ? `درمانگران (${CLINICAL_THERAPISTS.length})` : `Therapists (${CLINICAL_THERAPISTS.length})`}
+          </button>
+          <button
+            type="button"
+            aria-pressed={showStaff}
+            onClick={() => {
+              setShowStaff(true);
+              setSpecialty('all');
+            }}
+            className={`min-h-[36px] rounded-xl px-3 text-xs font-medium ${showStaff ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+          >
+            {fa
+              ? `همکاران غیردرمانگر (${NON_CLINICAL_STAFF.length})`
+              : `Non-clinical staff (${NON_CLINICAL_STAFF.length})`}
+          </button>
+        </div>
         <p className="text-[11px] text-slate-400">
           {fa
-            ? `${filtered.length} متخصص از ${THERAPISTS.length}. فیلتر آنلاین فقط مواردی را نشان می‌دهد که منبع، مشاورهٔ آنلاین را برایشان ذکر کرده است.`
-            : `${filtered.length} of ${THERAPISTS.length} specialists. The online filter shows only those the source states offer online consultation.`}
+            ? `${filtered.length} نفر از ${base.length}. فیلتر آنلاین فقط مواردی را نشان می‌دهد که منبع، مشاورهٔ آنلاین را برایشان ذکر کرده است.`
+            : `${filtered.length} of ${base.length}. The online filter shows only those the source states offer online consultation.`}
         </p>
       </div>
 
@@ -410,6 +446,11 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                 </span>
                 <div className="min-w-0">
                   <h3 className="font-display text-sm font-semibold text-slate-50">{therapist.nameFa}</h3>
+                  {therapist.category !== 'clinical' && (
+                    <p className="mt-0.5 inline-flex rounded-lg border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] text-slate-300">
+                      {CATEGORY_FA[therapist.category]}
+                    </p>
+                  )}
                   <p className="text-[11px] leading-relaxed text-slate-400">
                     {therapist.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
                   </p>
@@ -499,6 +540,11 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                 <h3 id="therapist-profile-title" className="font-display text-lg font-semibold text-slate-50">
                   {open.nameFa}
                 </h3>
+                {open.category !== 'clinical' && (
+                  <p className="mt-1 inline-flex rounded-lg border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] text-slate-300">
+                    {CATEGORY_FA[open.category]}
+                  </p>
+                )}
                 <p className="text-xs text-slate-400">
                   {open.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
                 </p>
@@ -543,7 +589,15 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
               </div>
             </div>
 
-            {step === 0 && (
+            {step === 0 && open.category !== 'clinical' && (
+              <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-slate-300">
+                {fa
+                  ? 'این همکار، درمانگر نیست و وقت مشاوره نمی‌پذیرد؛ نام و نقش او فقط برای شناسایی کارکنان مرکز آمده است.'
+                  : 'This colleague is not a therapist and does not take consultations. Their name and role are listed to identify the centre’s staff.'}
+              </p>
+            )}
+
+            {step === 0 && open.category === 'clinical' && (
               <button
                 type="button"
                 onClick={() => setStep(1)}
