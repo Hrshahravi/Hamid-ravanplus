@@ -20,7 +20,15 @@ import {
   SOURCE_URL,
   THERAPISTS,
 } from '../data/therapists';
-import { JALALI_MONTHS_FA, formatJalali, jalaliOf, jalaliMonthLength, nextDays } from '../utils/jalali';
+import {
+  JALALI_MONTHS_FA,
+  JALALI_WEEKDAYS_FA,
+  formatJalali,
+  jalaliOf,
+  jalaliMonthLength,
+  jalaliWeekday,
+  nextDays,
+} from '../utils/jalali';
 
 /*
  * Specialized Support: the therapist directory of the Binesh Novin centre.
@@ -79,6 +87,14 @@ function writeRequests(requests: BookingRequest[]): void {
 const dayKey = (date: { year: number; month: number; day: number }): number =>
   date.year * 10_000 + date.month * 100 + date.day;
 
+/** 1404/09/21 as «۲۱ آذر ۱۴۰۴», so the chosen day is read, not counted. */
+function faDate(value: string): string {
+  const [year, month, day] = value.split('/').map((part) => Number(part));
+  const monthName = JALALI_MONTHS_FA[month - 1] ?? '';
+  const weekday = jalaliWeekday(year, month, day);
+  return `${JALALI_WEEKDAYS_FA[weekday]} ${day} ${monthName} ${year}`;
+}
+
 function reference(): string {
   const random = Math.floor(Math.random() * 9_000 + 1_000);
   return `RP-${new Date().getFullYear()}-${random}`;
@@ -98,39 +114,41 @@ function JalaliCalendar({
   const [year, setYear] = useState(today.year);
 
   const length = jalaliMonthLength(year, month);
+  /* The column the 1st belongs under: 0 is Saturday, as a Persian month is set. */
+  const leading = useMemo(() => jalaliWeekday(year, month, 1), [year, month]);
   const days = Array.from({ length }, (_, index) => index + 1);
+  const todayKey = dayKey(today);
+
+  const shift = (direction: -1 | 1) => {
+    const nextMonth = month + direction;
+    if (nextMonth < 1) {
+      setMonth(12);
+      setYear(year - 1);
+    } else if (nextMonth > 12) {
+      setMonth(1);
+      setYear(year + 1);
+    } else {
+      setMonth(nextMonth);
+    }
+  };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => {
-            if (month === 1) {
-              setMonth(12);
-              setYear(year - 1);
-            } else {
-              setMonth(month - 1);
-            }
-          }}
+          onClick={() => shift(-1)}
           className="liquid-pill inline-flex min-h-[40px] items-center rounded-xl px-3 text-xs text-slate-100"
           aria-label="ماه پیش"
         >
           ماه قبل
         </button>
-        <p className="font-display text-sm font-semibold text-slate-50">
+        <p aria-live="polite" className="font-display text-sm font-semibold text-slate-50">
           {JALALI_MONTHS_FA[month - 1]} {year}
         </p>
         <button
           type="button"
-          onClick={() => {
-            if (month === 12) {
-              setMonth(1);
-              setYear(year + 1);
-            } else {
-              setMonth(month + 1);
-            }
-          }}
+          onClick={() => shift(1)}
           className="liquid-pill inline-flex min-h-[40px] items-center rounded-xl px-3 text-xs text-slate-100"
           aria-label="ماه بعد"
         >
@@ -138,12 +156,22 @@ function JalaliCalendar({
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-1.5" role="grid" aria-label="تقویم شمسی">
+      <div role="grid" aria-label="تقویم شمسی" className="grid grid-cols-7 gap-1">
+        {JALALI_WEEKDAYS_FA.map((weekday) => (
+          <p key={weekday} className="pb-1 text-center text-[10px] text-slate-500">
+            {weekday.slice(0, 1)}
+          </p>
+        ))}
+        {/* The empty cells before the 1st, so it sits under its own weekday. */}
+        {Array.from({ length: leading }, (_, index) => (
+          <span key={`blank-${index}`} aria-hidden="true" />
+        ))}
         {days.map((day) => {
           const date = { year, month, day };
           const label = formatJalali(date);
-          const past = dayKey(date) < dayKey(today);
+          const past = dayKey(date) < todayKey;
           const active = value === label;
+          const isToday = dayKey(date) === todayKey;
           return (
             <button
               key={day}
@@ -151,14 +179,17 @@ function JalaliCalendar({
               role="gridcell"
               disabled={past}
               aria-selected={active}
+              aria-current={isToday ? 'date' : undefined}
               aria-label={label}
               onClick={() => onSelect(label)}
-              className={`min-h-[40px] rounded-xl text-xs tabular-nums transition-colors ${
+              className={`min-h-[40px] rounded-lg text-xs tabular-nums transition-colors ${
                 active
                   ? 'bg-sky-200 font-semibold text-slate-950'
                   : past
                     ? 'cursor-not-allowed bg-white/[0.02] text-slate-600'
-                    : 'bg-white/[0.06] text-slate-100 hover:bg-white/15'
+                    : isToday
+                      ? 'border border-sky-300/50 bg-white/[0.08] text-sky-100'
+                      : 'bg-white/[0.06] text-slate-100 hover:bg-white/15'
               }`}
             >
               {day}
@@ -166,6 +197,11 @@ function JalaliCalendar({
           );
         })}
       </div>
+      {value && (
+        <p className="text-[11px] text-sky-200">
+          {faDate(value)}
+        </p>
+      )}
     </div>
   );
 }
@@ -409,6 +445,11 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
           <h3 className="font-display text-sm font-semibold text-slate-50">
             {fa ? 'درخواست‌های من' : 'My requests'}
           </h3>
+          <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-[11px] leading-relaxed text-amber-100">
+            {fa
+              ? 'این فهرست فقط در همین مرورگر ذخیره شده است و برای کلینیک ارسال نمی‌شود. هر درخواست تا زمانی که مرکز مشاوره بینش نوین آن را تأیید نکند، «در انتظار تأیید» است.'
+              : 'This list is stored in this browser only and is not sent to the clinic. Every request stays “awaiting confirmation” until the Binesh Novin centre confirms it.'}
+          </p>
           <ul className="space-y-2">
             {requests.map((request) => (
               <li
