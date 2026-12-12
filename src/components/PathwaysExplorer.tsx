@@ -29,6 +29,7 @@ import { localizePathway, UI_STRINGS } from '../i18n/translations';
 import { ClinicalPathway, LocaleCode, PathwayCategoryGroup } from '../types/mindsync';
 import { filterPathways } from '../utils/companionEngine';
 import { CareLevels, ClinicalSupportCard, SupportDistinction, UrgentHelpBanner } from './ProfessionalSupport';
+import { TherapistDirectory } from './TherapistDirectory';
 
 interface PathwaysExplorerProps {
   lang: LocaleCode;
@@ -99,6 +100,9 @@ export function PathwaysExplorer({
     <div className="space-y-6">
       <UrgentHelpBanner lang={lang} />
       <SupportDistinction lang={lang} />
+      {/* Specialized support: the clinic's own therapists, with the real
+          names, degrees and specialities read from its public page. */}
+      <TherapistDirectory lang={lang} />
 
       {/* Compact Search & Filter Bar */}
       <section className="spatial-glass rounded-3xl p-6">

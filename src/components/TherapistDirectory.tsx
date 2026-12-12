@@ -1,0 +1,666 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  CalendarDays,
+  CheckCircle2,
+  ChevronLeft,
+  Clock,
+  ExternalLink,
+  MapPin,
+  Search,
+  ShieldCheck,
+  Stethoscope,
+  Video,
+  X,
+} from 'lucide-react';
+import { LocaleCode } from '../types/mindsync';
+import {
+  CREDENTIAL_FA,
+  DEGREE_FA,
+  MISSING_FIELDS_FA,
+  SOURCE_URL,
+  THERAPISTS,
+} from '../data/therapists';
+import { JALALI_MONTHS_FA, formatJalali, jalaliOf, jalaliMonthLength, nextDays } from '../utils/jalali';
+
+/*
+ * Specialized Support: the therapist directory of the Binesh Novin centre.
+ *
+ * Every card and profile is built from src/data/therapists.ts, which was read from
+ * the centre's own page. Nothing is invented: a field the page does not state is
+ * shown as needing confirmation, and no availability, price or phone number is ever
+ * made up.
+ *
+ * Booking here is a REQUEST. There is no clinic schedule connected to this build
+ * and no backend on GitHub Pages, so the form records the request in this browser,
+ * gives it a reference, and labels it as waiting for the clinic. It never says an
+ * appointment is confirmed.
+ */
+
+const STORE_KEY = 'ravanplus.support.requests.v1';
+
+export type ConsultationMode = 'online' | 'in-person';
+
+export interface BookingRequest {
+  reference: string;
+  therapistId: string;
+  therapistNameFa: string;
+  mode: ConsultationMode;
+  /** Jalali date, as 1404/09/21. */
+  date: string;
+  /** A preferred window the visitor asks for; this is not confirmed availability. */
+  window: string;
+  fullName: string;
+  mobile: string;
+  status: 'pending-confirmation' | 'cancelled';
+  createdAt: string;
+}
+
+const WINDOWS = ['۹ تا ۱۱', '۱۱ تا ۱۳', '۱۴ تا ۱۶', '۱۶ تا ۱۸', '۱۸ تا ۲۰'];
+
+function readRequests(): BookingRequest[] {
+  try {
+    const raw = window.localStorage.getItem(STORE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as BookingRequest[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRequests(requests: BookingRequest[]): void {
+  try {
+    window.localStorage.setItem(STORE_KEY, JSON.stringify(requests));
+  } catch {
+    // A blocked storage keeps the request in memory for this visit only.
+  }
+}
+
+const dayKey = (date: { year: number; month: number; day: number }): number =>
+  date.year * 10_000 + date.month * 100 + date.day;
+
+function reference(): string {
+  const random = Math.floor(Math.random() * 9_000 + 1_000);
+  return `RP-${new Date().getFullYear()}-${random}`;
+}
+
+/* ------------------------------------------------------------------ calendar */
+
+function JalaliCalendar({
+  value,
+  onSelect,
+}: {
+  value: string | null;
+  onSelect: (date: string) => void;
+}) {
+  const today = useMemo(() => jalaliOf(new Date()), []);
+  const [month, setMonth] = useState(today.month);
+  const [year, setYear] = useState(today.year);
+
+  const length = jalaliMonthLength(year, month);
+  const days = Array.from({ length }, (_, index) => index + 1);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            if (month === 1) {
+              setMonth(12);
+              setYear(year - 1);
+            } else {
+              setMonth(month - 1);
+            }
+          }}
+          className="liquid-pill inline-flex min-h-[40px] items-center rounded-xl px-3 text-xs text-slate-100"
+          aria-label="ماه پیش"
+        >
+          ماه قبل
+        </button>
+        <p className="font-display text-sm font-semibold text-slate-50">
+          {JALALI_MONTHS_FA[month - 1]} {year}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            if (month === 12) {
+              setMonth(1);
+              setYear(year + 1);
+            } else {
+              setMonth(month + 1);
+            }
+          }}
+          className="liquid-pill inline-flex min-h-[40px] items-center rounded-xl px-3 text-xs text-slate-100"
+          aria-label="ماه بعد"
+        >
+          ماه بعد
+        </button>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1.5" role="grid" aria-label="تقویم شمسی">
+        {days.map((day) => {
+          const date = { year, month, day };
+          const label = formatJalali(date);
+          const past = dayKey(date) < dayKey(today);
+          const active = value === label;
+          return (
+            <button
+              key={day}
+              type="button"
+              role="gridcell"
+              disabled={past}
+              aria-selected={active}
+              aria-label={label}
+              onClick={() => onSelect(label)}
+              className={`min-h-[40px] rounded-xl text-xs tabular-nums transition-colors ${
+                active
+                  ? 'bg-sky-200 font-semibold text-slate-950'
+                  : past
+                    ? 'cursor-not-allowed bg-white/[0.02] text-slate-600'
+                    : 'bg-white/[0.06] text-slate-100 hover:bg-white/15'
+              }`}
+            >
+              {day}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ directory */
+
+export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
+  const fa = lang === 'fa';
+  const [query, setQuery] = useState('');
+  const [specialty, setSpecialty] = useState('all');
+  const [mode, setMode] = useState<'all' | ConsultationMode>('all');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [requests, setRequests] = useState<BookingRequest[]>([]);
+
+  // Request flow state.
+  const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
+  const [bookingMode, setBookingMode] = useState<ConsultationMode>('in-person');
+  const [date, setDate] = useState<string | null>(null);
+  const [windowSlot, setWindowSlot] = useState<string>(WINDOWS[0]);
+  const [fullName, setFullName] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [problem, setProblem] = useState('');
+  const [receipt, setReceipt] = useState<BookingRequest | null>(null);
+
+  useEffect(() => setRequests(readRequests()), []);
+
+  const specialties = useMemo(() => {
+    const all = new Set<string>();
+    THERAPISTS.forEach((therapist) => therapist.specialtiesFa.forEach((item) => all.add(item)));
+    return Array.from(all).sort((a, b) => a.localeCompare(b, 'fa'));
+  }, []);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim();
+    return THERAPISTS.filter((therapist) => {
+      if (specialty !== 'all' && !therapist.specialtiesFa.includes(specialty)) return false;
+      if (mode === 'online' && therapist.online !== 'stated') return false;
+      if (mode === 'in-person' && therapist.inPerson !== 'stated') return false;
+      if (!needle) return true;
+      return (
+        therapist.nameFa.includes(needle) ||
+        therapist.specialtiesFa.some((item) => item.includes(needle)) ||
+        therapist.degrees.some((degree) => DEGREE_FA[degree].includes(needle))
+      );
+    });
+  }, [query, specialty, mode]);
+
+  const open = openId ? THERAPISTS.find((therapist) => therapist.id === openId) ?? null : null;
+
+  const resetFlow = () => {
+    setStep(0);
+    setBookingMode('in-person');
+    setDate(null);
+    setWindowSlot(WINDOWS[0]);
+    setFullName('');
+    setMobile('');
+    setProblem('');
+    setReceipt(null);
+  };
+
+  const submit = () => {
+    if (!open || !date) return;
+    const trimmedMobile = mobile.replace(/\s+/g, '');
+    if (fullName.trim().length < 3 || !/^0?9\d{9}$/.test(trimmedMobile)) {
+      setProblem(fa ? 'نام و شمارهٔ همراه معتبر لازم است.' : 'A full name and a valid mobile number are required.');
+      return;
+    }
+    const duplicate = requests.find(
+      (request) =>
+        request.status === 'pending-confirmation' &&
+        request.therapistId === open.id &&
+        request.date === date &&
+        request.window === windowSlot,
+    );
+    if (duplicate) {
+      setProblem(
+        fa
+          ? `برای همین متخصص و همین روز، یک درخواست در بازهٔ ${windowSlot} ثبت شده است (${duplicate.reference}).`
+          : `A request for this therapist on this day in the ${windowSlot} window already exists (${duplicate.reference}).`,
+      );
+      return;
+    }
+    const request: BookingRequest = {
+      reference: reference(),
+      therapistId: open.id,
+      therapistNameFa: open.nameFa,
+      mode: bookingMode,
+      date,
+      window: windowSlot,
+      fullName: fullName.trim(),
+      mobile: trimmedMobile,
+      status: 'pending-confirmation',
+      createdAt: new Date().toISOString(),
+    };
+    const next = [request, ...requests];
+    setRequests(next);
+    writeRequests(next);
+    setProblem('');
+    setReceipt(request);
+    setStep(3);
+  };
+
+  const cancel = (ref: string) => {
+    const next = requests.map((request) =>
+      request.reference === ref ? { ...request, status: 'cancelled' as const } : request,
+    );
+    setRequests(next);
+    writeRequests(next);
+  };
+
+  return (
+    <section aria-labelledby="therapist-directory-title" className="space-y-5" data-testid="therapist-directory">
+      <div className="space-y-2">
+        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-200/85">
+          <Stethoscope aria-hidden="true" className="h-3.5 w-3.5" />
+          {fa ? 'پشتیبانی تخصصی' : 'Specialized support'}
+        </p>
+        <h2 id="therapist-directory-title" className="font-display text-xl font-semibold text-slate-50 sm:text-2xl">
+          {fa ? 'متخصص مناسب مسیر درمان خود را پیدا کنید' : 'Find the right specialist for your journey'}
+        </h2>
+        <p className="max-w-2xl text-xs leading-relaxed text-slate-400">
+          {fa
+            ? 'فهرست همکاران مرکز مشاوره بینش نوین، همان‌گونه که در صفحهٔ رسمی این مرکز آمده است. اطلاعاتی که آن صفحه ذکر نکرده، در اینجا خالی است و باید از خود کلینیک تأیید شود.'
+            : 'The colleagues of the Binesh Novin centre, as listed on its official page. Anything that page does not state is left empty here and needs confirmation from the clinic.'}
+        </p>
+        <a
+          href={SOURCE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-200 hover:text-sky-100"
+        >
+          <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+          {fa ? 'منبع رسمی اطلاعات' : 'Official source'}
+        </a>
+      </div>
+
+      {/* Search and filters */}
+      <div className="spatial-glass space-y-3 rounded-3xl p-4 sm:p-5">
+        <div className="relative flex items-center">
+          <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 h-4 w-4 text-slate-400" />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={fa ? 'جست‌وجوی نام یا تخصص' : 'Search by name or speciality'}
+            aria-label={fa ? 'جست‌وجوی متخصص' : 'Search a therapist'}
+            className="h-11 w-full min-w-0 rounded-2xl border border-white/15 bg-white/5 ps-10 pe-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            aria-pressed={specialty === 'all'}
+            onClick={() => setSpecialty('all')}
+            className={`min-h-[36px] rounded-xl px-3 text-xs font-medium ${specialty === 'all' ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+          >
+            {fa ? 'همهٔ تخصص‌ها' : 'All specialities'}
+          </button>
+          {specialties.map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-pressed={specialty === item}
+              onClick={() => setSpecialty(item)}
+              className={`min-h-[36px] rounded-xl px-3 text-xs font-medium ${specialty === item ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {(['all', 'in-person', 'online'] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={mode === option}
+              onClick={() => setMode(option)}
+              className={`min-h-[36px] rounded-xl px-3 text-xs font-medium ${mode === option ? 'bg-emerald-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+            >
+              {option === 'all'
+                ? fa ? 'همهٔ روش‌ها' : 'All methods'
+                : option === 'in-person'
+                  ? fa ? 'حضوری' : 'In person'
+                  : fa ? 'آنلاین' : 'Online'}
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] text-slate-400">
+          {fa
+            ? `${filtered.length} متخصص از ${THERAPISTS.length}. فیلتر آنلاین فقط مواردی را نشان می‌دهد که منبع، مشاورهٔ آنلاین را برایشان ذکر کرده است.`
+            : `${filtered.length} of ${THERAPISTS.length} specialists. The online filter shows only those the source states offer online consultation.`}
+        </p>
+      </div>
+
+      {/* Cards */}
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="therapist-list">
+        {filtered.map((therapist) => (
+          <li key={therapist.id}>
+            <article className="spatial-glass flex h-full flex-col gap-2 rounded-3xl p-4">
+              <div className="flex items-start gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.06] font-display text-base font-semibold text-sky-100"
+                >
+                  {therapist.nameFa.trim().charAt(0)}
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-display text-sm font-semibold text-slate-50">{therapist.nameFa}</h3>
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    {therapist.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-300">
+                {therapist.specialtiesFa.join(' · ') || (fa ? 'تخصص در منبع ذکر نشده است.' : 'No speciality stated in the source.')}
+              </p>
+              {therapist.credentials.length > 0 && (
+                <p className="inline-flex items-start gap-1.5 text-[11px] text-emerald-200">
+                  <ShieldCheck aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{therapist.credentials.map((code) => CREDENTIAL_FA[code]).join(' · ')}</span>
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenId(therapist.id);
+                  resetFlow();
+                }}
+                className="mt-auto inline-flex min-h-[40px] items-center justify-center rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100"
+              >
+                {fa ? 'مشاهدهٔ پروفایل و درخواست وقت' : 'View profile & request an appointment'}
+              </button>
+            </article>
+          </li>
+        ))}
+      </ul>
+
+      {/* Requests already made in this browser */}
+      {requests.length > 0 && (
+        <div className="spatial-glass space-y-3 rounded-3xl p-4 sm:p-5">
+          <h3 className="font-display text-sm font-semibold text-slate-50">
+            {fa ? 'درخواست‌های من' : 'My requests'}
+          </h3>
+          <ul className="space-y-2">
+            {requests.map((request) => (
+              <li
+                key={request.reference}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-xs"
+              >
+                <span className="font-mono text-[11px] text-sky-200">{request.reference}</span>
+                <span className="text-slate-200">{request.therapistNameFa}</span>
+                <span className="text-slate-400">
+                  {request.date} · {request.window}
+                </span>
+                <span
+                  className={
+                    request.status === 'cancelled' ? 'text-rose-200' : 'text-amber-200'
+                  }
+                >
+                  {request.status === 'cancelled'
+                    ? fa ? 'لغو شده' : 'Cancelled'
+                    : fa ? 'در انتظار تأیید کلینیک' : 'Awaiting clinic confirmation'}
+                </span>
+                {request.status === 'pending-confirmation' && (
+                  <button
+                    type="button"
+                    onClick={() => cancel(request.reference)}
+                    className="min-h-[32px] rounded-lg border border-rose-300/40 px-2 text-[11px] text-rose-100"
+                  >
+                    {fa ? 'لغو' : 'Cancel'}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Profile + request flow */}
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-md sm:items-center sm:p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="therapist-profile-title"
+            className="spatial-glass max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl p-5 sm:rounded-3xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 id="therapist-profile-title" className="font-display text-lg font-semibold text-slate-50">
+                  {open.nameFa}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {open.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenId(null);
+                  resetFlow();
+                }}
+                aria-label={fa ? 'بستن پروفایل' : 'Close profile'}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
+              >
+                <X aria-hidden="true" className="h-4 w-4 text-slate-200" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-xs leading-relaxed text-slate-300">
+              {open.rolesFa.length > 0 && (
+                <div>
+                  <p className="font-semibold text-slate-100">{fa ? 'نقش‌های حرفه‌ای' : 'Professional roles'}</p>
+                  <ul className="mt-1 list-disc space-y-1 ps-5">
+                    {open.rolesFa.map((role) => (
+                      <li key={role}>{role}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {open.specialtiesFa.length > 0 && (
+                <div>
+                  <p className="font-semibold text-slate-100">{fa ? 'حوزهٔ تخصص' : 'Areas of expertise'}</p>
+                  <p>{open.specialtiesFa.join(' · ')}</p>
+                </div>
+              )}
+              <div>
+                <p className="font-semibold text-emerald-200">{fa ? 'مجوزهای ذکرشده در منبع' : 'Credentials stated in the source'}</p>
+                <p>{open.credentials.length > 0 ? open.credentials.map((code) => CREDENTIAL_FA[code]).join(' · ') : fa ? 'در منبع ذکر نشده است.' : 'Not stated in the source.'}</p>
+              </div>
+              <div className="rounded-2xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-amber-100">
+                <p className="font-semibold">{fa ? 'نیازمند تأیید از کلینیک' : 'Needs confirmation from the clinic'}</p>
+                <p className="mt-1">{MISSING_FIELDS_FA.join(' · ')}</p>
+              </div>
+            </div>
+
+            {step === 0 && (
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-sky-200 text-sm font-semibold text-slate-950 hover:bg-sky-100"
+              >
+                <CalendarDays aria-hidden="true" className="h-4 w-4" />
+                {fa ? 'درخواست وقت مشاوره' : 'Request an appointment'}
+              </button>
+            )}
+
+            {step === 1 && (
+              <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
+                <p className="text-xs font-semibold text-slate-100">{fa ? '۱. نوع مشاوره' : '1. Consultation type'}</p>
+                <div className="flex flex-wrap gap-2">
+                  {(['in-person', 'online'] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={bookingMode === option}
+                      onClick={() => setBookingMode(option)}
+                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium ${bookingMode === option ? 'bg-emerald-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+                    >
+                      {option === 'in-person' ? (
+                        <MapPin aria-hidden="true" className="h-3.5 w-3.5" />
+                      ) : (
+                        <Video aria-hidden="true" className="h-3.5 w-3.5" />
+                      )}
+                      {option === 'in-person' ? (fa ? 'حضوری' : 'In person') : fa ? 'آنلاین' : 'Online'}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  {fa
+                    ? 'مرکز در صفحهٔ رسمی خود مشاورهٔ حضوری، تلفنی و آنلاین را اعلام کرده است. پذیرش نهایی نوع مشاوره با کلینیک است.'
+                    : 'The centre states in-person, telephone and online consultation on its official page. The final mode is confirmed by the clinic.'}
+                </p>
+                <p className="text-xs font-semibold text-slate-100">{fa ? '۲. تاریخ (شمسی)' : '2. Date (Jalali)'}</p>
+                <JalaliCalendar value={date} onSelect={setDate} />
+                <p className="text-xs font-semibold text-slate-100">{fa ? '۳. بازهٔ زمانی دلخواه' : '3. Preferred time window'}</p>
+                <div className="flex flex-wrap gap-2">
+                  {WINDOWS.map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      aria-pressed={windowSlot === option}
+                      onClick={() => setWindowSlot(option)}
+                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs ${windowSlot === option ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+                    >
+                      <Clock aria-hidden="true" className="h-3.5 w-3.5" />
+                      {option}
+                    </button>
+                  ))}
+                </div>
+                <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-[11px] leading-relaxed text-amber-100">
+                  {fa
+                    ? 'این بازه‌ها «زمان آزاد تأییدشده» نیستند؛ فقط بازهٔ دلخواه شما را ثبت می‌کنند تا کلینیک آن را تأیید کند.'
+                    : 'These windows are not confirmed free slots. They record the window you prefer, for the clinic to confirm.'}
+                </p>
+                <button
+                  type="button"
+                  disabled={!date}
+                  onClick={() => setStep(2)}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-sky-200 text-sm font-semibold text-slate-950 disabled:opacity-45"
+                >
+                  {fa ? 'ادامه' : 'Continue'}
+                </button>
+              </div>
+            )}
+
+            {step === 2 && (
+              <div className="mt-4 space-y-3 border-t border-white/10 pt-4">
+                <p className="text-xs font-semibold text-slate-100">{fa ? '۴. نام و شمارهٔ همراه' : '4. Your name and mobile'}</p>
+                <label htmlFor="booking-name" className="sr-only">
+                  {fa ? 'نام و نام خانوادگی' : 'Full name'}
+                </label>
+                <input
+                  id="booking-name"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  placeholder={fa ? 'نام و نام خانوادگی' : 'Full name'}
+                  className="h-11 w-full min-w-0 rounded-2xl border border-white/15 bg-white/5 px-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
+                />
+                <label htmlFor="booking-mobile" className="sr-only">
+                  {fa ? 'شمارهٔ همراه' : 'Mobile number'}
+                </label>
+                <input
+                  id="booking-mobile"
+                  inputMode="tel"
+                  value={mobile}
+                  onChange={(event) => setMobile(event.target.value)}
+                  placeholder={fa ? '۰۹xxxxxxxxx' : '09xxxxxxxxx'}
+                  className="h-11 w-full min-w-0 rounded-2xl border border-white/15 bg-white/5 px-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
+                />
+                <p className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] text-slate-300">
+                  {open.nameFa} · {bookingMode === 'in-person' ? (fa ? 'حضوری' : 'In person') : fa ? 'آنلاین' : 'Online'}
+                  {' · '}
+                  {date} · {windowSlot}
+                </p>
+                <p className="text-[11px] leading-relaxed text-slate-400">
+                  {fa
+                    ? 'فقط همین چند مورد پرسیده می‌شود: هیچ اطلاعات سلامت روان در این فرم ذخیره نمی‌شود.'
+                    : 'Only these fields are asked: no mental-health information is stored in this form.'}
+                </p>
+                {problem && (
+                  <p role="alert" className="text-xs text-amber-200">
+                    {problem}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 text-xs text-slate-200"
+                  >
+                    <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+                    {fa ? 'بازگشت' : 'Back'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={submit}
+                    className="inline-flex min-h-[44px] flex-[2] items-center justify-center rounded-xl bg-emerald-200 text-sm font-semibold text-slate-950"
+                  >
+                    {fa ? 'ثبت درخواست' : 'Submit request'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {step === 3 && receipt && (
+              <div className="mt-4 space-y-3 border-t border-white/10 pt-4" role="status">
+                <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-200">
+                  <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
+                  {fa ? 'درخواست شما ثبت شد' : 'Your request was recorded'}
+                </p>
+                <p className="font-mono text-sm text-sky-100">{receipt.reference}</p>
+                <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-[11px] leading-relaxed text-amber-100">
+                  {fa
+                    ? 'این یک «درخواست» است، نه وقت تأییدشده. سامانهٔ نوبت‌دهی کلینیک به این نسخه متصل نیست؛ برای تأیید نهایی با مرکز مشاوره بینش نوین تماس بگیرید.'
+                    : 'This is a request, not a confirmed appointment. The clinic’s scheduling system is not connected to this build; contact the Binesh Novin centre to confirm.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenId(null);
+                    resetFlow();
+                  }}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-sky-200 text-sm font-semibold text-slate-950"
+                >
+                  {fa ? 'بستن' : 'Close'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A few of the next days, as Jalali labels, for the calendar's quick picks. */
+export const NEXT_DAYS_FA = nextDays(7).map((date) => formatJalali(date));
