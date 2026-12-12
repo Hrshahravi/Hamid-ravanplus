@@ -1926,7 +1926,16 @@ function ClinicShell({ lang }: { lang: LocaleCode }) {
       {/* The lobby: reception, a welcome wall, seating and tall greenery. */}
       <ReceptionDesk />
       <WelcomeSign lang={lang} />
-      <Rug at={[0, 18]} size={[4.4, 2.6]} color="#3b4a40" />
+      {/*
+        The lobby rug belongs under the lounge seating, not in the entrance.
+        It was a flat 4.4 x 2.6 m box at [0, 18], which put it across the
+        entrance camera's near field at x -2.2..2.2, z 16.7..19.3, and in the
+        entrance render it read as a green patch on the floor rather than a rug.
+        The armchairs sit at x -8.4 and the coffee table at -6.6, so the rug is
+        moved to hold that seating instead, and the whole visible entrance floor
+        is the oak.
+      */}
+      <Rug at={[-7.3, 17]} size={[4.6, 4.2]} color="#3b4a40" />
       <Armchair at={[-8.4, 15.6]} facing={Math.PI / 2} color="#4d5b4f" />
       <Armchair at={[-8.4, 18.4]} facing={Math.PI / 2} color="#4d5b4f" />
       <CoffeeTable at={[-6.6, 17]} />
