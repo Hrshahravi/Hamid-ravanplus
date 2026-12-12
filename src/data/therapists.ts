@@ -51,6 +51,10 @@ export interface Therapist {
   id: string;
   nameFa: string;
   category: ProfessionalCategory;
+  /** Higher comes first in the directory, whatever the chosen sort. */
+  priority?: number;
+  /** A real portrait, when the clinic supplies one. Never a generated face. */
+  photoUrl?: string;
   /** Exactly the credentials the source page lists, as codes. */
   credentials: CredentialCode[];
   degrees: DegreeCode[];
@@ -193,3 +197,28 @@ export const CLINICAL_THERAPISTS = THERAPISTS.filter(
 export const NON_CLINICAL_STAFF = THERAPISTS.filter(
   (therapist) => therapist.category !== 'clinical',
 );
+
+/**
+ * The order of the directory.
+ *
+ * منیره حاتمی leads it because the clinic asked for her to lead it. The pin is a
+ * field on the record, so it survives every filter and every sort instead of
+ * depending on where her name falls in an alphabet or on a count.
+ */
+const PINNED: Record<string, number> = { hatami: 2 };
+
+export function withPriority(therapist: Therapist): Therapist {
+  const priority = PINNED[therapist.id] ?? 0;
+  return priority === (therapist.priority ?? 0) ? therapist : { ...therapist, priority };
+}
+
+/** The therapists only, the pinned one first, then the rest as the page lists them. */
+export const THERAPIST_LIST: Therapist[] = CLINICAL_THERAPISTS.map(withPriority).sort(
+  (a, b) => (b.priority ?? 0) - (a.priority ?? 0),
+);
+
+/** A person is pinned when the clinic asked for them to lead the list. */
+export function isPinned(therapist: Therapist): boolean {
+  return (therapist.priority ?? 0) > 0;
+}
+
