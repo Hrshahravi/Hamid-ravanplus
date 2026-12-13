@@ -34,12 +34,22 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      # `wrangler whoami` asks for Account Settings:Read, which a Workers AI
+      # token does not carry; the deploy below does not need it, because the
+      # account id is given explicitly. So this stays informational.
       - name: Which account, and what this token may do
+        continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
-        run: npx --yes wrangler@4 whoami
+        run: |
+          if [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "both secrets are present (values never printed)"
+          else
+            echo "a secret is missing: CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN"
+          fi
+          npx --yes wrangler@4 whoami || true
       - name: Deploy the Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
