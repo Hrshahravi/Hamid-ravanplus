@@ -16,6 +16,7 @@ class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode
     return this.state.failed ? this.props.fallback : this.props.children;
   }
 }
+import { MessageCircleHeart } from 'lucide-react';
 import { LocaleCode } from '../types/mindsync';
 import { ROOMS } from '../three/rooms/roomsData';
 import {
@@ -33,7 +34,19 @@ const RoomsScene = lazy(() => import('../three/rooms/RoomsScene'));
  * also a real button below it, so entry and exit work on every device, with a
  * keyboard, a screen reader, and without WebGL.
  */
-export function RoomsExperience({ lang }: { lang: LocaleCode }) {
+export function RoomsExperience({
+  lang,
+  onOpenChat,
+}: {
+  lang: LocaleCode;
+  /**
+   * Open the companion inside this room, with an optional starter message.
+   *
+   * Without it a room is only a description: the visitor enters, reads who the
+   * consultant is, and finds no way to talk. That was the navigation failure.
+   */
+  onOpenChat?: (roomId: string, starter?: string) => void;
+}) {
   const [profile, setProfile] = useState<QualityProfile>('accessible');
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
 
@@ -131,15 +144,37 @@ export function RoomsExperience({ lang }: { lang: LocaleCode }) {
             </p>
             <ul className="flex flex-wrap gap-2" data-testid="room-starters">
               {consultantStarters(activeConsultant, lang).map((starter) => (
-                <li
-                  key={starter}
-                  className="rounded-xl border border-white/15 bg-white/[0.03] px-3 py-2 text-xs text-slate-200"
-                >
-                  {starter}
+                <li key={starter}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenChat?.(activeRoom.id, starter)}
+                    className="min-h-[36px] rounded-xl border border-white/15 bg-white/[0.03] px-3 py-2 text-xs text-slate-200 hover:bg-white/10"
+                  >
+                    {starter}
+                  </button>
                 </li>
               ))}
             </ul>
           </div>
+
+          {/*
+            The way into the conversation, from inside the room.
+
+            It was missing: a visitor entered a room, saw who the consultant is,
+            and had no control that opened the chat. This button carries the
+            room's own id to the companion.
+          */}
+          <button
+            type="button"
+            onClick={() => onOpenChat?.(activeRoom.id)}
+            data-testid="room-open-chat"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-sky-200 px-4 text-sm font-semibold text-slate-950 hover:bg-sky-100"
+          >
+            <MessageCircleHeart aria-hidden="true" className="h-4 w-4" />
+            {lang === 'fa'
+              ? `گفت‌وگو با همراه هوش مصنوعی در اتاق ${activeRoom.nameFa}`
+              : `Talk with the AI companion in ${activeRoom.nameEn}`}
+          </button>
 
           <p
             role="note"
@@ -147,8 +182,8 @@ export function RoomsExperience({ lang }: { lang: LocaleCode }) {
             className="rounded-xl border border-amber-300/30 bg-amber-300/10 p-3 text-xs leading-relaxed text-amber-100"
           >
             {lang === 'fa'
-              ? 'این مشاور یک سیستم هوش مصنوعی است، نه روان‌شناس یا روان‌پزشک دارای مجوز. او تشخیص نمی‌دهد و دارو تجویز نمی‌کند. گفت‌وگوی زنده پس از تأیید سرویس امن سرور فعال می‌شود؛ تا آن زمان هیچ پیامی ارسال یا نمایش داده نمی‌شود.'
-              : 'This consultant is an AI system, not a licensed psychologist or psychiatrist. It does not diagnose or prescribe. Live conversation starts once the secure server service is approved; until then no message is sent or simulated.'}
+              ? 'این همراه یک سیستم هوش مصنوعی است، نه روان‌شناس یا روان‌پزشک دارای مجوز. تشخیص نمی‌دهد و دارو تجویز نمی‌کند. پاسخ‌ها از مدل زبانی روی سرویس امن کلینیک می‌آید و با برچسب «پاسخ از مدل» نشان داده می‌شود؛ اگر سرویس در دسترس نباشد، خطا نشان داده می‌شود و پاسخی ساخته نمی‌شود.'
+              : 'This companion is an AI system, not a licensed psychologist or psychiatrist. It does not diagnose or prescribe. Answers come from a language model on the clinic’s secure service and are labelled “model answer”; if the service is unavailable an error is shown and no answer is invented.'}
           </p>
         </div>
       )}

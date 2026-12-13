@@ -475,7 +475,17 @@ export function CalmHub({
               rooms, from the same data the 3D clinic is built from, and the API
               validates them against it; the general companion is the default.
             */}
+            <p className="text-[11px] text-slate-300" data-testid="companion-room-label">
+              {room === null
+                ? lang === 'fa'
+                  ? 'اتاق فعال: همراه عمومی'
+                  : 'Active room: general companion'
+                : lang === 'fa'
+                  ? `اتاق فعال: ${ROOMS.find((entry) => entry.id === room)?.nameFa ?? ''}`
+                  : `Active room: ${ROOMS.find((entry) => entry.id === room)?.nameEn ?? ''}`}
+            </p>
             <div
+              id="hub-companion"
               role="group"
               aria-label={lang === 'fa' ? 'اتاق گفت‌وگو' : 'Conversation room'}
               data-testid="companion-room"

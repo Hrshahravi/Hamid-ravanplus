@@ -269,8 +269,22 @@ export default function App() {
     ]);
   };
 
-  const handleQuickReliefFromPathway = (pathway: ClinicalPathway) => {
-    setCompanionContextPathway(pathway);
+  /*
+   * From a room into the conversation in that room.
+   *
+   * The room's id is what the API validates and what its protocol is chosen by.
+   * The chat lives on the Calm Hub screen, so this switches there and brings the
+   * companion into view; a starter message can come with it, so the first thing
+   * the visitor sees is their own question in the room.
+   */
+  const handleOpenRoomChat = (roomId: string, starter?: string) => {
+    setCompanionRoom(roomId);
+    setActiveScreen('today');
+    focusSection('hub-companion');
+    if (starter) void handleSendCompanionMessage(starter);
+  };
+
+  const handleQuickReliefFromPathway = (pathway: ClinicalPathway) => {    setCompanionContextPathway(pathway);
     setBreathingActive(true);
     setActiveScreen('today');
   };
@@ -528,7 +542,9 @@ export default function App() {
             onHeartGratitude={handleHeartGratitude}
           />
         )}
-        {activeScreen === 'rooms' && <RoomsExperience lang={lang} />}
+        {activeScreen === 'rooms' && (
+          <RoomsExperience lang={lang} onOpenChat={handleOpenRoomChat} />
+        )}
       </main>
 
       <footer className="relative z-10 mx-auto max-w-[1360px] border-t border-white/10 px-4 py-5 text-xs text-slate-400 sm:px-6 lg:px-8">
