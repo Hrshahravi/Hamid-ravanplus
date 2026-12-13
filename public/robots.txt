@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://hrshahravi.github.io/Hamid-ravanplus/sitemap.xml

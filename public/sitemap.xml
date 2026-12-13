@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The product is one page: every screen is reached inside it, so there is one URL
+  to list. The Persian and the English interface share it, because the language is
+  a setting of the page rather than a path of its own.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://hrshahravi.github.io/Hamid-ravanplus/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>
