@@ -1,0 +1,165 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/*
+ * The therapist directory, tested as a visitor meets it.
+ *
+ * The list is built from the clinic's own page, so the checks here are about the
+ * behaviour around that data: one colleague leads it, a filter is offered only
+ * when it can answer, a search that matches nobody explains itself, the profile
+ * behaves like a dialog for a keyboard, and a request never leaves a real name or
+ * phone number in the browser's storage.
+ */
+
+const DIRECTORY = '[data-testid="therapist-directory"]';
+
+async function openDirectory(page: Page): Promise<void> {
+  await page.goto('/');
+  await page
+    .getByRole('navigation', { name: 'Primary navigation' })
+    .getByRole('button', { name: 'Pathways', exact: true })
+    .click();
+  await expect(page.getByTestId('therapist-directory')).toBeVisible();
+}
+
+test('the list leads with the clinic’s chosen colleague and offers only useful filters', async ({
+  page,
+}) => {
+  await openDirectory(page);
+
+  const list = page.getByTestId('therapist-list');
+  await expect(list.locator('li')).toHaveCount(44);
+  await expect(list.locator('li').first()).toContainText('منیره حاتمی');
+  await expect(list.locator('li').first()).toContainText('Featured');
+
+  // The source states online consultation for the centre, not per colleague, so
+  // an Online chip would always answer with an empty list.
+  const directory = page.locator(DIRECTORY);
+  await expect(directory.getByRole('button', { name: 'Online', exact: true })).toHaveCount(0);
+  await expect(directory.getByText(/the online filter appears once/i)).toBeVisible();
+
+  // The method filter that is offered still narrows the list.
+  await directory.getByRole('button', { name: 'In person', exact: true }).click();
+  await expect(list.locator('li')).toHaveCount(44);
+});
+
+test('the speciality row shows its first rows and then the rest on request', async ({ page }) => {
+  await openDirectory(page);
+  const directory = page.locator(DIRECTORY);
+
+  const before = await directory.locator('button[aria-pressed]').count();
+  await directory.getByRole('button', { name: /more specialities$/ }).click();
+  const opened = await directory.locator('button[aria-pressed]').count();
+  expect(opened).toBeGreaterThan(before);
+
+  await directory.getByRole('button', { name: 'Show fewer', exact: true }).click();
+  await expect(directory.locator('button[aria-pressed]')).toHaveCount(before);
+});
+
+test('a search that matches nobody says so and can be cleared', async ({ page }) => {
+  await openDirectory(page);
+  const directory = page.locator(DIRECTORY);
+
+  await directory.getByRole('searchbox').fill('zzz no such therapist');
+  await expect(directory.getByRole('status')).toContainText('No therapist matches this search');
+  await expect(page.getByTestId('therapist-list')).toHaveCount(0);
+
+  await directory.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await expect(page.getByTestId('therapist-list').locator('li')).toHaveCount(44);
+  await expect(directory.getByRole('searchbox')).toHaveValue('');
+});
+
+test('the profile closes on Escape and returns the focus to its card', async ({ page }) => {
+  await openDirectory(page);
+
+  const card = page
+    .getByTestId('therapist-list')
+    .locator('li')
+    .first()
+    .getByRole('button', { name: /View profile/ });
+  await card.click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(card).toBeFocused();
+});
+
+test('a request is recorded without the visitor’s name or phone number', async ({ page }) => {
+  await openDirectory(page);
+
+  await page
+    .getByTestId('therapist-list')
+    .locator('li')
+    .first()
+    .getByRole('button', { name: /View profile/ })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Request an appointment' }).click();
+
+  // The first day the calendar offers is today, so it is always bookable.
+  await dialog
+    .getByRole('group', { name: 'Jalali calendar' })
+    .locator('button:not([disabled])')
+    .first()
+    .click();
+  await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
+  await dialog.getByLabel('Full name').fill('کاربر آزمایشی');
+  await dialog.getByLabel('Mobile number').fill('09120000000');
+  await dialog.getByRole('button', { name: 'Submit request' }).click();
+
+  await expect(dialog.getByText('Your request was recorded')).toBeVisible();
+  await expect(dialog.getByText(/This is a request, not a confirmed appointment/)).toBeVisible();
+
+  const stored = await page.evaluate(() =>
+    window.localStorage.getItem('ravanplus.support.requests.v1'),
+  );
+  expect(stored).not.toBeNull();
+  const requests = JSON.parse(stored ?? '[]') as Record<string, unknown>[];
+  expect(requests).toHaveLength(1);
+  expect(requests[0].status).toBe('pending-confirmation');
+  expect(requests[0]).not.toHaveProperty('fullName');
+  expect(requests[0]).not.toHaveProperty('mobile');
+  expect(stored).not.toContain('09120000000');
+  expect(stored).not.toContain('کاربر آزمایشی');
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 393, height: 852 } });
+
+  test('the booking calendar is on screen without scrolling', async ({ page }) => {
+    await page.goto('/');
+    await page
+      .getByRole('navigation', { name: 'Mobile navigation' })
+      .getByRole('button', { name: 'Pathways', exact: true })
+      .click();
+    await expect(page.getByTestId('therapist-directory')).toBeVisible();
+
+    await page
+      .getByTestId('therapist-list')
+      .locator('li')
+      .first()
+      .getByRole('button', { name: /View profile/ })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Request an appointment' }).click();
+
+    const calendar = dialog.getByRole('group', { name: 'Jalali calendar' });
+    await expect(calendar).toBeVisible();
+    const box = await calendar.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(852);
+
+    // The month buttons and every bookable day are on screen too.
+    await expect(dialog.getByRole('button', { name: 'Previous month' })).toBeInViewport();
+    await expect(dialog.getByRole('button', { name: 'Next month' })).toBeInViewport();
+    const days = dialog.locator('[role="group"][aria-label="Jalali calendar"] > button');
+    expect(await days.count()).toBeGreaterThanOrEqual(29);
+
+    await dialog.getByRole('button', { name: 'Next month' }).click();
+    await expect(dialog.getByRole('button', { name: 'Previous month' })).toBeEnabled();
+  });
+});

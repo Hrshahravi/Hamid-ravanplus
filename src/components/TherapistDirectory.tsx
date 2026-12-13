@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   CheckCircle2,
@@ -70,6 +70,15 @@ export interface BookingRequest {
 
 const WINDOWS = ['۹ تا ۱۱', '۱۱ تا ۱۳', '۱۴ تا ۱۶', '۱۶ تا ۱۸', '۱۸ تا ۲۰'];
 
+/*
+ * How many speciality chips a phone shows before it offers the rest.
+ *
+ * The source states many areas of expertise, and one row of chips per speciality
+ * pushed the first therapist card 700 px down the screen. Eight chips is one
+ * comfortable block of rows; the button under them says how many are left.
+ */
+const SPECIALTY_CHIP_LIMIT = 8;
+
 function readRequests(): BookingRequest[] {
   try {
     const raw = window.localStorage.getItem(STORE_KEY);
@@ -110,9 +119,11 @@ function reference(): string {
 function JalaliCalendar({
   value,
   onSelect,
+  fa,
 }: {
   value: string | null;
   onSelect: (date: string) => void;
+  fa: boolean;
 }) {
   const today = useMemo(() => jalaliOf(new Date()), []);
   const [month, setMonth] = useState(today.month);
@@ -123,6 +134,20 @@ function JalaliCalendar({
   const leading = useMemo(() => jalaliWeekday(year, month, 1), [year, month]);
   const days = Array.from({ length }, (_, index) => index + 1);
   const todayKey = dayKey(today);
+
+  /*
+   * «ماه قبل» is offered only while the month before this one still holds a day
+   * that is today or later. It used to walk into a month of disabled days, which
+   * reads as a broken calendar instead of as a month that has already passed.
+   */
+  const previousMonthLastDayKey = useMemo(
+    () =>
+      month === 1
+        ? dayKey({ year: year - 1, month: 12, day: jalaliMonthLength(year - 1, 12) })
+        : dayKey({ year, month: month - 1, day: jalaliMonthLength(year, month - 1) }),
+    [year, month],
+  );
+  const canGoBack = previousMonthLastDayKey >= todayKey;
 
   const shift = (direction: -1 | 1) => {
     const nextMonth = month + direction;
@@ -143,10 +168,11 @@ function JalaliCalendar({
         <button
           type="button"
           onClick={() => shift(-1)}
-          className="liquid-pill inline-flex min-h-[40px] items-center rounded-xl px-3 text-xs text-slate-100"
-          aria-label="ماه پیش"
+          disabled={!canGoBack}
+          className="liquid-pill inline-flex min-h-[40px] items-center rounded-xl px-3 text-xs text-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+          aria-label={fa ? 'ماه پیش' : 'Previous month'}
         >
-          ماه قبل
+          {fa ? 'ماه قبل' : 'Previous'}
         </button>
         <p aria-live="polite" className="font-display text-sm font-semibold text-slate-50">
           {JALALI_MONTHS_FA[month - 1]} {year}
@@ -155,13 +181,19 @@ function JalaliCalendar({
           type="button"
           onClick={() => shift(1)}
           className="liquid-pill inline-flex min-h-[40px] items-center rounded-xl px-3 text-xs text-slate-100"
-          aria-label="ماه بعد"
+          aria-label={fa ? 'ماه بعد' : 'Next month'}
         >
-          ماه بعد
+          {fa ? 'ماه بعد' : 'Next'}
         </button>
       </div>
 
-      <div role="grid" aria-label="تقویم شمسی" className="grid grid-cols-7 gap-1">
+      {/* A group of day buttons, not a grid: the days are not arrow-navigable,
+          and role="grid" without rows is not valid ARIA. */}
+      <div
+        role="group"
+        aria-label={fa ? 'تقویم شمسی' : 'Jalali calendar'}
+        className="grid grid-cols-7 gap-1"
+      >
         {JALALI_WEEKDAYS_FA.map((weekday) => (
           <p key={weekday} className="pb-1 text-center text-[10px] text-slate-500">
             {weekday.slice(0, 1)}
@@ -181,9 +213,8 @@ function JalaliCalendar({
             <button
               key={day}
               type="button"
-              role="gridcell"
               disabled={past}
-              aria-selected={active}
+              aria-pressed={active}
               aria-current={isToday ? 'date' : undefined}
               aria-label={label}
               onClick={() => onSelect(label)}
@@ -218,6 +249,8 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   const [query, setQuery] = useState('');
   const [specialty, setSpecialty] = useState('all');
   const [mode, setMode] = useState<'all' | ConsultationMode>('all');
+  /* A phone shows the first row of specialities; this opens the rest. */
+  const [allSpecialties, setAllSpecialties] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [requests, setRequests] = useState<BookingRequest[]>([]);
 
@@ -238,6 +271,36 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     THERAPIST_LIST.forEach((therapist) => therapist.specialtiesFa.forEach((item) => all.add(item)));
     return Array.from(all).sort((a, b) => a.localeCompare(b, 'fa'));
   }, []);
+
+  /* The chips on screen, and how many the source states beyond them. */
+  const visibleSpecialties = useMemo(() => {
+    if (allSpecialties) return specialties;
+    const head = specialties.slice(0, SPECIALTY_CHIP_LIMIT);
+    /* A chosen speciality stays in the row even when it sits past the first row. */
+    return specialty !== 'all' && !head.includes(specialty) ? [...head, specialty] : head;
+  }, [specialties, allSpecialties, specialty]);
+  const remainingSpecialties = specialties.length - visibleSpecialties.length;
+
+  /*
+   * The methods offered, taken from the records instead of assumed.
+   *
+   * The source page states in-person, telephone and online consultation for the
+   * centre as a whole, not per colleague, so no record carries an online
+   * statement. An «Online» chip would therefore always answer with an empty list,
+   * which reads as a broken filter; it is offered only once the clinic states it
+   * for someone.
+   */
+  const modeOptions = useMemo(() => {
+    const options: Array<'all' | ConsultationMode> = ['all'];
+    if (THERAPIST_LIST.some((therapist) => therapist.inPerson === 'stated')) {
+      options.push('in-person');
+    }
+    if (THERAPIST_LIST.some((therapist) => therapist.online === 'stated')) {
+      options.push('online');
+    }
+    return options;
+  }, []);
+  const offersOnline = modeOptions.includes('online');
 
   /* The therapists only. A colleague who is not one is not in this list at all. */
   const base = THERAPIST_LIST;
@@ -261,6 +324,13 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
 
   const open = openId ? THERAPIST_LIST.find((therapist) => therapist.id === openId) ?? null : null;
 
+  /* Nothing matched: one action takes the reader back to the whole list. */
+  const clearFilters = () => {
+    setQuery('');
+    setSpecialty('all');
+    setMode('all');
+  };
+
   const resetFlow = () => {
     setStep(0);
     setBookingMode('in-person');
@@ -271,6 +341,53 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     setProblem('');
     setReceipt(null);
   };
+
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  /*
+   * A dialog has to behave like one for a keyboard and a screen reader.
+   *
+   * It had aria-modal but nothing put the focus inside it, Escape did nothing,
+   * Tab walked out of it into the page behind, and closing it dropped the reader
+   * at the top of the document instead of back on the card they opened.
+   */
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const dialog = dialogRef.current;
+    dialog?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenId(null);
+        resetFlow();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialog) return;
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute('disabled') && element.offsetParent !== null);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      previous?.focus?.();
+    };
+  }, [open]);
 
   const submit = () => {
     if (!open || !date) return;
@@ -383,7 +500,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
           >
             {fa ? 'همهٔ تخصص‌ها' : 'All specialities'}
           </button>
-          {specialties.map((item) => (
+          {visibleSpecialties.map((item) => (
             <button
               key={item}
               type="button"
@@ -394,9 +511,31 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
               {item}
             </button>
           ))}
+          {remainingSpecialties > 0 && (
+            <button
+              type="button"
+              aria-expanded={allSpecialties}
+              onClick={() => setAllSpecialties((prev) => !prev)}
+              className="min-h-[36px] rounded-xl border border-sky-300/40 px-3 text-xs font-medium text-sky-200"
+            >
+              {fa
+                ? `${remainingSpecialties} تخصص دیگر`
+                : `${remainingSpecialties} more specialities`}
+            </button>
+          )}
+          {allSpecialties && specialties.length > SPECIALTY_CHIP_LIMIT && (
+            <button
+              type="button"
+              aria-expanded={allSpecialties}
+              onClick={() => setAllSpecialties(false)}
+              className="min-h-[36px] rounded-xl border border-white/15 px-3 text-xs font-medium text-slate-300"
+            >
+              {fa ? 'بستن فهرست تخصص‌ها' : 'Show fewer'}
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
-          {(['all', 'in-person', 'online'] as const).map((option) => (
+          {modeOptions.map((option) => (
             <button
               key={option}
               type="button"
@@ -412,14 +551,39 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
             </button>
           ))}
         </div>
-        <p className="text-[11px] text-slate-400">
+        <p className="text-[11px] leading-relaxed text-slate-400">
           {fa
-            ? `${filtered.length} نفر از ${base.length} درمانگر. فیلتر آنلاین فقط مواردی را نشان می‌دهد که منبع، مشاورهٔ آنلاین را برایشان ذکر کرده است.`
-            : `${filtered.length} of ${base.length} therapists. The online filter shows only those the source states offer online consultation.`}
+            ? `${filtered.length} نفر از ${base.length} درمانگر.`
+            : `${filtered.length} of ${base.length} therapists.`}
+          {!offersOnline &&
+            (fa
+              ? ' منبع رسمی، مشاورهٔ آنلاین را برای مرکز ذکر کرده است، نه برای هر همکار؛ پس فیلتر «آنلاین» تا زمانی که کلینیک وضعیت هر فرد را اعلام کند نمایش داده نمی‌شود.'
+              : ' The official page states online consultation for the centre, not for each colleague; the online filter appears once the clinic states it per person.')}
         </p>
       </div>
 
       {/* Cards */}
+      {filtered.length === 0 && (
+        <div role="status" className="spatial-glass space-y-3 rounded-3xl p-5 text-xs text-slate-300">
+          <p className="text-sm font-semibold text-slate-100">
+            {fa ? 'با این جست‌وجو درمانگری پیدا نشد' : 'No therapist matches this search'}
+          </p>
+          <p className="leading-relaxed">
+            {fa
+              ? 'همهٔ همکاران مرکز در فهرست هستند؛ هیچ‌کدام با جست‌وجو و فیلترهای کنونی هم‌خوان نشد.'
+              : 'Every colleague of the centre is in the list; none matches this search and these filters.'}
+          </p>
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="inline-flex min-h-[40px] items-center rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950"
+          >
+            {fa ? 'پاک کردن فیلترها' : 'Clear filters'}
+          </button>
+        </div>
+      )}
+
+      {filtered.length > 0 && (
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="therapist-list">
         {filtered.map((therapist) => (
           <li key={therapist.id}>
@@ -503,6 +667,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
           </li>
         ))}
       </ul>
+      )}
 
       {/* Requests already made in this browser */}
       {requests.length > 0 && (
@@ -554,10 +719,12 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-md sm:items-center sm:p-4">
           <div
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="therapist-profile-title"
-            className="spatial-glass max-h-[92vh] max-h-[92dvh] w-full max-w-2xl touch-pan-y overflow-y-auto overscroll-contain rounded-t-3xl p-5 [-webkit-overflow-scrolling:touch] sm:max-h-[88vh] sm:rounded-3xl sm:p-6"
+            tabIndex={-1}
+            className="spatial-glass max-h-[92vh] max-h-[92dvh] w-full max-w-2xl touch-pan-y overflow-y-auto overscroll-contain rounded-t-3xl p-5 [-webkit-overflow-scrolling:touch] focus:outline-none sm:max-h-[88vh] sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -671,7 +838,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                     : 'The centre states in-person, telephone and online consultation on its official page. The final mode is confirmed by the clinic.'}
                 </p>
                 <p className="text-xs font-semibold text-slate-100">{fa ? '۲. تاریخ (شمسی)' : '2. Date (Jalali)'}</p>
-                <JalaliCalendar value={date} onSelect={setDate} />
+                <JalaliCalendar value={date} onSelect={setDate} fa={fa} />
                 <p className="text-xs font-semibold text-slate-100">{fa ? '۳. بازهٔ زمانی دلخواه' : '3. Preferred time window'}</p>
                 <div className="flex flex-wrap gap-2">
                   {WINDOWS.map((option) => (
