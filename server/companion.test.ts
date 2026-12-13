@@ -15,9 +15,11 @@ import {
   redactForModel,
   replyContainsSecret,
   requestCompanionReply,
+  requestBodyFor,
   responseShape,
   safeFallback,
   textFromResponse,
+  usageFromResponse,
   type ModelConfig,
 } from './companion';
 import { ROOM_PROFILES } from './rooms';
@@ -652,4 +654,63 @@ test('a plain-string result is accepted, and a shape diagnostic names only field
   assert.ok(shape.includes('result[response]'));
   assert.equal(responseShape(null), 'nothing');
   assert.equal(responseShape('a string'), 'string');
+});
+
+
+test('Workers AI gets max_completion_tokens, and the thinking-off field only when asked', () => {
+  const messages = buildMessages('سلام', 'fa', [], 'individual-therapy');
+
+  const normal = JSON.parse(requestBodyFor(cloudflareConfig, messages)) as Record<string, unknown>;
+  assert.equal(normal.max_completion_tokens, 1200);
+  // Cloudflare documents max_tokens as deprecated, so it is not sent.
+  assert.equal('max_tokens' in normal, false);
+  assert.equal('chat_template_kwargs' in normal, false);
+
+  const probe = JSON.parse(requestBodyFor(cloudflareConfig, messages, true)) as Record<string, unknown>;
+  assert.deepEqual(probe.chat_template_kwargs, { enable_thinking: false });
+
+  // Another provider keeps the OpenAI-compatible body it documents.
+  const other = JSON.parse(requestBodyFor(config, messages)) as Record<string, unknown>;
+  assert.equal(other.model, config.model);
+  assert.equal(other.max_tokens, 800);
+  assert.equal('chat_template_kwargs' in other, false);
+});
+
+test('token usage is read from both shapes, and never invented', () => {
+  assert.deepEqual(
+    usageFromResponse('cloudflare', {
+      result: { usage: { prompt_tokens: 812, completion_tokens: 340 } },
+      success: true,
+    }),
+    { input: 812, output: 340 },
+  );
+  assert.deepEqual(
+    usageFromResponse('gemini', { usage: { prompt_tokens: 10, completion_tokens: 20 } }),
+    { input: 10, output: 20 },
+  );
+  assert.equal(usageFromResponse('cloudflare', { result: {} }), null);
+  assert.equal(usageFromResponse('cloudflare', null), null);
+  assert.equal(usageFromResponse('groq', {}), null);
+});
+
+test('an answer carries its own token usage, when the provider reports it', async () => {
+  const fetcher = (async () =>
+    new Response(
+      JSON.stringify({
+        result: {
+          choices: [{ message: { content: 'یک نفس آرام بکشیم.' } }],
+          usage: { prompt_tokens: 500, completion_tokens: 120 },
+        },
+        success: true,
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )) as typeof fetch;
+
+  const reply = await requestCompanionReply('حالم گرفته', 'fa', {
+    config: cloudflareConfig,
+    fetcher,
+    retries: 0,
+  });
+  assert.equal(reply.kind, 'answer');
+  if (reply.kind === 'answer') assert.deepEqual(reply.usage, { input: 500, output: 120 });
 });
