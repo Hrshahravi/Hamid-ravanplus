@@ -73,3 +73,27 @@ Never write `continue-on-error` for a gate that gates a release once it passes. 
 - Accessibility was checked: keyboard order, focus, labels, reduced motion, contrast.
 - No new dependency without a stated reason, a verified version and a license.
 - The report states what was verified and what was not.
+
+
+## 7. The therapist directory
+
+`src/components/TherapistDirectory.tsx` is where the clinic's colleagues appear. It follows rules of its own:
+
+- Everything on a card is read from `src/data/therapists.ts`, which was read from the centre's own page.
+  A field the page does not state stays empty and says it needs confirmation. No name, degree,
+  speciality, photograph, phone number, fee or availability is invented to make a card look finished.
+- Booking is a request: there is no clinic schedule behind it, it is labelled «در انتظار تأیید کلینیک»,
+  and the visitor's name and mobile number are held for the visit only — never written to storage.
+- A stored request is validated when it is read. Anything in `localStorage` that is not a request is
+  dropped, because one hand-edited entry used to make the whole page blank.
+- The profile dialog is portalled into `document.body`. Rendered inside `<main>` (`z-index: 10`), its own
+  `z-index: 50` still painted under the `z-index: 40` header and phone navigation, so the bottom bar
+  covered the card's own buttons.
+- A filter is offered only when the records can answer it. The source states online consultation for the
+  centre as a whole, so «آنلاین» appears only once a record states it for a person.
+- The calendar's months, weekdays and preferred windows are named in both languages, while a stored
+  request keeps the clinic's Persian window label.
+- Accessibility: Escape closes the profile, the dialog takes the focus and gives it back to the card
+  button, Tab stays inside, and the 44 px target and 12 px text floors hold here too.
+
+`e2e/directory.spec.ts` is the regression suite for all of the above. Run it before changing this file.
