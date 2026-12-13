@@ -55,8 +55,8 @@ export const FAMILY_RATIONALE: Record<SpecialityFamily, string> = {
 const RAW_MAP: Record<string, SpecialityFamily> = {
   // Work with one adult.
   'مشاوره فردی': 'individual',
-  'رواندرمانگر فردی': 'individual',
-  'رواندرمانی فردی': 'individual',
+  'روان‌درمانگر فردی': 'individual',
+  'روان‌درمانی فردی': 'individual',
   'روان‌شناسی سلامت': 'individual',
 
   // Work with a relationship.
@@ -107,8 +107,7 @@ export function normalizePhrase(phrase: string): string {
     .replace(/\u064a/g, '\u06cc')
     .replace(/\u0643/g, '\u06a9')
     .replace(/\u0640/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/\s+/g, '');
 }
 
 const MAP: Record<string, SpecialityFamily> = Object.fromEntries(
