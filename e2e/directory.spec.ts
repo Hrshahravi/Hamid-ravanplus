@@ -157,6 +157,49 @@ async function touchTargets(page: Page, selector: string) {
   }, selector);
 }
 
+test('a hand-edited or older stored list cannot break the directory', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'ravanplus.support.requests.v1',
+      JSON.stringify([
+        null,
+        42,
+        { reference: 'legacy-without-fields', fullName: 'کاربر قدیمی', mobile: '09120000000' },
+        {
+          reference: 'RP-2026-1000',
+          therapistId: 'hatami',
+          therapistNameFa: 'منیره حاتمی',
+          mode: 'in-person',
+          date: '1405/09/22',
+          window: '۹ تا ۱۱',
+          fullName: 'کاربر قدیمی',
+          mobile: '09120000000',
+          status: 'pending-confirmation',
+          createdAt: '2026-12-13T00:00:00.000Z',
+        },
+      ]),
+    );
+  });
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await openDirectory(page);
+
+  // The list still renders, and only the record that is a request survives.
+  await expect(page.getByTestId('therapist-list').locator('li')).toHaveCount(44);
+  await expect(page.getByText('RP-2026-1000')).toBeVisible();
+  expect(errors).toEqual([]);
+
+  // The name and the phone number an older version saved are gone from the device.
+  const stored = await page.evaluate(() =>
+    window.localStorage.getItem('ravanplus.support.requests.v1'),
+  );
+  expect(stored).not.toBeNull();
+  expect(stored).not.toContain('09120000000');
+  expect(stored).not.toContain('کاربر قدیمی');
+  expect(JSON.parse(stored ?? '[]')).toHaveLength(1);
+});
+
 test('every control keeps a 44px target and no text drops below 12px', async ({ page }) => {
   await openDirectory(page);
 

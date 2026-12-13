@@ -84,10 +84,43 @@ function readRequests(): BookingRequest[] {
     const raw = window.localStorage.getItem(STORE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as BookingRequest[]) : [];
+    return Array.isArray(parsed) ? parsed.filter(isRequest).map(withoutContactDetails) : [];
   } catch {
     return [];
   }
+}
+
+/*
+ * The storage belongs to the visitor: an older version of this page wrote into
+ * it, and it can be edited by hand. A record that is not a request is dropped,
+ * because reading it as one broke the whole directory on the next visit.
+ */
+function isRequest(value: unknown): value is BookingRequest {
+  if (typeof value !== 'object' || value === null) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.reference === 'string' &&
+    typeof record.therapistId === 'string' &&
+    typeof record.therapistNameFa === 'string' &&
+    (record.mode === 'online' || record.mode === 'in-person') &&
+    typeof record.date === 'string' &&
+    typeof record.window === 'string' &&
+    (record.status === 'pending-confirmation' || record.status === 'cancelled') &&
+    typeof record.createdAt === 'string'
+  );
+}
+
+/*
+ * Requests saved before the contact details were kept out of storage still carry
+ * a name and a mobile number. Reading them without these fields leaves the
+ * record as it is shown, and the rewrite on load takes them off the device.
+ */
+function withoutContactDetails(request: BookingRequest): BookingRequest {
+  if (!request.fullName && !request.mobile) return request;
+  const { fullName: name, mobile: number, ...rest } = request;
+  void name;
+  void number;
+  return rest;
 }
 
 function writeRequests(requests: BookingRequest[]): void {
@@ -264,7 +297,13 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   const [problem, setProblem] = useState('');
   const [receipt, setReceipt] = useState<BookingRequest | null>(null);
 
-  useEffect(() => setRequests(readRequests()), []);
+  useEffect(() => {
+    const loaded = readRequests();
+    setRequests(loaded);
+    /* A record from an older visit may still hold a name and a phone number, so
+       the list is written back without them the first time it is read. */
+    writeRequests(loaded);
+  }, []);
 
   const specialties = useMemo(() => {
     const all = new Set<string>();
