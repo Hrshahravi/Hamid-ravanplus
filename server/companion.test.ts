@@ -638,7 +638,7 @@ test('Workers AI is read in either of its two answer shapes', () => {
 
   assert.equal(textFromResponse('cloudflare', { result: null, success: false }), null);
   assert.equal(textFromResponse('cloudflare', { result: { response: '   ' }, success: true }), null);
-  assert.equal(textFromResponse('cloudflare', { result: 'a string', success: true }), null);
+  assert.equal(textFromResponse('cloudflare', { result: 'a string' }), 'a string');
   assert.equal(textFromResponse('cloudflare', null), null);
 });
 
