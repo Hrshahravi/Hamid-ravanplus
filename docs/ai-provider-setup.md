@@ -75,6 +75,34 @@ It must never be: committed, put in `.env.example`, written into a test, put in 
 chat. `.gitignore` refuses every `.env*` file except the template, and the live bundle was checked: it
 contains no key, no `gemini`, no provider endpoint and no `/api/companion` path.
 
+### Setting the secret from a terminal
+
+`gh` reads the value from a prompt or from an environment variable, so it never has to be typed into a
+shell history or written into a file:
+
+```bash
+gh secret set GEMINI_API_KEY --repo Hrshahravi/Hamid-ravanplus
+# or, with the value already exported in this shell only:
+gh secret set GEMINI_API_KEY --repo Hrshahravi/Hamid-ravanplus --body "$GEMINI_API_KEY"
+```
+
+Verify the secret exists **without reading it**: `gh secret list --repo Hrshahravi/Hamid-ravanplus` shows
+its name and the date it was updated, never its value. A secret cannot be read back through the API by
+design; the only way to prove it works is to run a workflow that uses it.
+
+```bash
+gh workflow run "Gemini models" --repo Hrshahravi/Hamid-ravanplus
+gh run list --repo Hrshahravi/Hamid-ravanplus --workflow "Gemini models" --limit 1
+```
+
+That run prints the model ids the key can reach and the Flash model to put in `GEMINI_MODEL`; it never
+prints the key. If the secret is missing, it stops at the first line with an instruction instead of
+pretending.
+
+**This chat cannot set the secret.** There is no secret-management action among the tools it has: it can
+read the repository, push commits, read CI results and create pull requests, and nothing more. GitHub does
+not expose a secret's value to any client, and a value pasted into a chat would be exposed by definition.
+
 **A GitHub Pages deployment cannot hold this key.** Pages serves static files only; there is no server
 there to make the call. The integration is implemented and tested, and it cannot serve a live request
 until a server host exists (see `server/README.md`) — that is a blocker, not a detail.
