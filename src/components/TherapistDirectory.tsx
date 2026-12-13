@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CalendarDays,
   CheckCircle2,
@@ -791,8 +792,16 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
         </div>
       )}
 
-      {/* Profile + request flow */}
-      {open && (
+      {/*
+        The profile is rendered into the body, not here.
+
+        This section sits inside <main>, which carries z-index 10, so a z-50
+        dialog inside it still painted under the site's z-40 header and its z-40
+        phone navigation: on a phone the bottom bar covered the card's own
+        buttons, and a tap on one of them landed on the navigation instead.
+      */}
+      {open &&
+        createPortal(
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-md sm:items-center sm:p-4">
           <div
             ref={dialogRef}
@@ -1030,7 +1039,8 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </section>
   );
