@@ -47,3 +47,22 @@ jobs:
           name: cloudflare-evaluation-report
           path: cloudflare-evaluation-report.md
           retention-days: 30
+      # Ten synthetic scenarios per room, eight rooms. Thinking is off here: the
+      # set above keeps it on, so both settings are measured and eighty calls
+      # stay inside one free day's Neurons.
+      - name: Evaluate the eight rooms
+        if: always()
+        env:
+          MODEL_PROVIDER: cloudflare
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EVAL_THINKING: 'off'
+        shell: bash
+        run: npx tsx server/evaluateRooms.ts rooms-evaluation-report.md
+      - name: Upload the room report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rooms-evaluation-report
+          path: rooms-evaluation-report.md
+          retention-days: 30

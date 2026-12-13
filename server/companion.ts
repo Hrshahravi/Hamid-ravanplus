@@ -28,6 +28,9 @@
  *    `unavailable`, so the caller falls back to the local engine instead of
  *    inventing an answer.
  */
+import { stageFor, stageInstruction } from './conversation.ts';
+import { screen, screenResponse, type GovernanceKind } from './governance.ts';
+import { protocolPrompt } from './protocols.ts';
 import { policyForUse, type PolicyClause, type UseFacts } from './providerPolicy.ts';
 import { roomPrompt } from './rooms.ts';
 
@@ -333,13 +336,22 @@ export function buildMessages(
   room: string | null = null,
 ): Message[] {
   const recent = history.slice(-6);
-  const roomLine = roomPrompt(room, lang);
+  /*
+   * The room's own line (its recorded name and purpose) and, when it has one,
+   * its clinical conversation protocol; then the stage this conversation is at.
+   */
+  const roomLine =
+    [roomPrompt(room, lang), protocolPrompt(room, lang)].filter(Boolean).join('\n') ||
+    (lang === 'fa'
+      ? 'این مکالمه در یکی از اتاق‌های کلینیک نیست.'
+      : 'The person is not inside one of the clinic rooms.');
   return [
     {
       role: 'system',
       content: [
         SYSTEM_PROMPT,
-        roomLine ?? 'The person is not inside one of the clinic rooms.',
+        roomLine,
+        stageInstruction(stageFor(history.length), lang),
         `Reply in ${lang === 'fa' ? 'Persian' : 'English'}.`,
       ].join('\n'),
     },
@@ -511,6 +523,7 @@ export type CompanionReply =
   | { kind: 'crisis'; text: string; escalated: true; room: string | null }
   | { kind: 'answer'; text: string; escalated: false; room: string | null; redacted: boolean; usage?: Usage }
   | { kind: 'refused'; text: string; reason: 'prompt-injection'; room: string | null }
+  | { kind: 'screened'; route: GovernanceKind; text: string; room: string | null }
   | {
       kind: 'unavailable';
       problem: string;
@@ -556,6 +569,21 @@ export async function requestCompanionReply(
   // Rule 4: an instruction that tries to replace the rules is refused here.
   if (looksLikePromptInjection(input)) {
     return { kind: 'refused', text: injectionRefusal(lang), reason: 'prompt-injection', room };
+  }
+
+  /*
+   * Not a conversation at all: a medical emergency, a child at risk, violence,
+   * withdrawal or coercion is answered with fixed text before any model call —
+   * and those texts are not a model's opinion.
+   */
+  const governed = screen(input, room);
+  if (governed.route !== 'none') {
+    return {
+      kind: 'screened',
+      route: governed.route,
+      text: screenResponse(governed.route, lang),
+      room,
+    };
   }
 
   // A provider's own terms come before its key: Gemini refuses this app while
