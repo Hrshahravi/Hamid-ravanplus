@@ -15,6 +15,7 @@ import {
   redactForModel,
   replyContainsSecret,
   requestCompanionReply,
+  responseShape,
   safeFallback,
   textFromResponse,
   type ModelConfig,
@@ -639,4 +640,16 @@ test('Workers AI is read in either of its two answer shapes', () => {
   assert.equal(textFromResponse('cloudflare', { result: { response: '   ' }, success: true }), null);
   assert.equal(textFromResponse('cloudflare', { result: 'a string', success: true }), null);
   assert.equal(textFromResponse('cloudflare', null), null);
+});
+
+
+test('a plain-string result is accepted, and a shape diagnostic names only fields', () => {
+  assert.equal(textFromResponse('cloudflare', { result: 'یک نفس آرام.', success: true }), 'یک نفس آرام.');
+
+  const shape = responseShape({ result: { response: 'secret text' }, success: true });
+  assert.equal(shape.includes('secret text'), false);
+  assert.ok(shape.includes('top['));
+  assert.ok(shape.includes('result[response]'));
+  assert.equal(responseShape(null), 'nothing');
+  assert.equal(responseShape('a string'), 'string');
 });

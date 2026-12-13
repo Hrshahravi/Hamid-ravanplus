@@ -384,18 +384,42 @@ export function textFromResponse(provider: Provider, body: unknown): string | nu
   if (!body || typeof body !== 'object') return null;
   if (provider === 'cloudflare') {
     const record = body as {
-      result?: { response?: unknown; choices?: { message?: { content?: unknown } }[] };
+      result?: unknown;
       success?: unknown;
     };
     if (record.success === false) return null;
-    const direct = record.result?.response;
+    const result = record.result;
+    // Some Workers AI models answer a plain string, some an object.
+    if (typeof result === 'string') return result;
+    if (!result || typeof result !== 'object') return null;
+    const inner = result as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
+    const direct = inner.response;
     if (typeof direct === 'string' && direct.trim()) return direct;
-    const choice = record.result?.choices?.[0]?.message?.content;
+    const choice = inner.choices?.[0]?.message?.content;
     return typeof choice === 'string' && choice.trim() ? choice : null;
   }
   const choices = (body as { choices?: { message?: { content?: unknown } }[] }).choices;
   const text = choices?.[0]?.message?.content;
   return typeof text === 'string' ? text : null;
+}
+
+/**
+ * The field names of an answer, for a diagnostic line.
+ *
+ * Names only, never content: this is what tells an operator that a provider
+ * changed its shape, and it cannot carry anything a person wrote.
+ */
+export function responseShape(body: unknown): string {
+  if (body === null) return 'nothing';
+  if (typeof body !== 'object') return typeof body;
+  const record = body as Record<string, unknown>;
+  const top = Object.keys(record).slice(0, 5).sort();
+  const result = record.result;
+  if (result && typeof result === 'object') {
+    const inner = Object.keys(result as Record<string, unknown>).slice(0, 6).sort();
+    return `top[${top.join(',')}] result[${inner.join(',')}]`;
+  }
+  return `top[${top.join(',')}] result:${typeof result}`;
 }
 
 export type CompanionReply =
@@ -559,16 +583,19 @@ export async function requestCompanionReply(
 
       // A proxy or an outage can answer with HTML instead of JSON; that is a
       // failure to fall back from, not an exception thrown at the caller.
+      let parsed: unknown = null;
       let text: string | null = null;
       try {
-        text = textFromResponse(config.provider, await response.json());
+        parsed = await response.json();
+        text = textFromResponse(config.provider, parsed);
       } catch {
+        parsed = null;
         text = null;
       }
       if (typeof text !== 'string' || !text.trim()) {
         return {
           kind: 'unavailable',
-          problem: 'The model answered with nothing usable.',
+          problem: `The model answered with nothing usable (${responseShape(parsed)}).`,
           fallback: 'local-engine',
         };
       }
