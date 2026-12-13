@@ -145,6 +145,33 @@ export const JALALI_MONTHS_FA = [
 /** Saturday first, as a Persian calendar is printed. */
 export const JALALI_WEEKDAYS_FA = ['شنبه', 'یک‌شنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'جمعه'];
 
+/* The same two rows for the English interface, so a visitor reading English is
+   not handed a month header or a weekday column in another script. */
+export const JALALI_MONTHS_EN = [
+  'Farvardin',
+  'Ordibehesht',
+  'Khordad',
+  'Tir',
+  'Mordad',
+  'Shahrivar',
+  'Mehr',
+  'Aban',
+  'Azar',
+  'Dey',
+  'Bahman',
+  'Esfand',
+];
+
+export const JALALI_WEEKDAYS_EN = [
+  'Saturday',
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+];
+
 /** The form a date is stored and shown in: 1404/09/21. */
 export function formatJalali(date: JalaliDate): string {
   return `${date.year}/${String(date.month).padStart(2, '0')}/${String(date.day).padStart(2, '0')}`;

@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import {
   formatJalali,
   isPast,
+  JALALI_MONTHS_EN,
+  JALALI_MONTHS_FA,
+  JALALI_WEEKDAYS_EN,
+  JALALI_WEEKDAYS_FA,
   jalaliMonthLength,
   jalaliWeekday,
   toGregorian,
@@ -75,4 +79,16 @@ test('a past day is past and a future day is not', () => {
 test('an impossible Jalali date is refused rather than shifted', () => {
   assert.throws(() => toGregorian(1404, 12, 30));
   assert.throws(() => toGregorian(1404, 13, 1));
+});
+
+test('both languages name the same twelve months and seven days', () => {
+  assert.equal(JALALI_MONTHS_FA.length, 12);
+  assert.equal(JALALI_MONTHS_EN.length, 12);
+  assert.equal(JALALI_WEEKDAYS_FA.length, 7);
+  assert.equal(JALALI_WEEKDAYS_EN.length, 7);
+  // The ninth month of the published calendar is Azar, and the first day is a Saturday.
+  assert.equal(JALALI_MONTHS_FA[8], 'آذر');
+  assert.equal(JALALI_MONTHS_EN[8], 'Azar');
+  assert.equal(JALALI_WEEKDAYS_EN[jalaliWeekday(1403, 1, 4)], 'Saturday');
+  assert.equal(JALALI_WEEKDAYS_FA[jalaliWeekday(1403, 1, 1)], 'چهارشنبه');
 });

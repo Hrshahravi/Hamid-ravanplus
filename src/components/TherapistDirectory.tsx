@@ -24,7 +24,9 @@ import {
   isPinned,
 } from '../data/therapists';
 import {
+  JALALI_MONTHS_EN,
   JALALI_MONTHS_FA,
+  JALALI_WEEKDAYS_EN,
   JALALI_WEEKDAYS_FA,
   formatJalali,
   jalaliOf,
@@ -68,7 +70,23 @@ export interface BookingRequest {
   createdAt: string;
 }
 
-const WINDOWS = ['۹ تا ۱۱', '۱۱ تا ۱۳', '۱۴ تا ۱۶', '۱۶ تا ۱۸', '۱۸ تا ۲۰'];
+/*
+ * The preferred windows, as the clinic's staff read them.
+ *
+ * The Persian label is what is stored with a request, so a record means the same
+ * thing whatever the visitor's language; the English label is only what an English
+ * page shows for it.
+ */
+const WINDOWS = [
+  { fa: '۹ تا ۱۱', en: '9–11' },
+  { fa: '۱۱ تا ۱۳', en: '11–13' },
+  { fa: '۱۴ تا ۱۶', en: '14–16' },
+  { fa: '۱۶ تا ۱۸', en: '16–18' },
+  { fa: '۱۸ تا ۲۰', en: '18–20' },
+];
+
+const windowLabel = (value: string, fa: boolean): string =>
+  fa ? value : WINDOWS.find((option) => option.fa === value)?.en ?? value;
 
 /*
  * How many speciality chips a phone shows before it offers the rest.
@@ -134,12 +152,14 @@ function writeRequests(requests: BookingRequest[]): void {
 const dayKey = (date: { year: number; month: number; day: number }): number =>
   date.year * 10_000 + date.month * 100 + date.day;
 
-/** 1404/09/21 as «۲۱ آذر ۱۴۰۴», so the chosen day is read, not counted. */
-function faDate(value: string): string {
+/** 1404/09/21 as «سه‌شنبه 21 آذر 1404» or «Tuesday 21 Azar 1404». */
+function readableDate(value: string, fa: boolean): string {
   const [year, month, day] = value.split('/').map((part) => Number(part));
-  const monthName = JALALI_MONTHS_FA[month - 1] ?? '';
-  const weekday = jalaliWeekday(year, month, day);
-  return `${JALALI_WEEKDAYS_FA[weekday]} ${day} ${monthName} ${year}`;
+  const months = fa ? JALALI_MONTHS_FA : JALALI_MONTHS_EN;
+  const weekdays = fa ? JALALI_WEEKDAYS_FA : JALALI_WEEKDAYS_EN;
+  const monthName = months[month - 1] ?? '';
+  const weekday = weekdays[jalaliWeekday(year, month, day)] ?? '';
+  return `${weekday} ${day} ${monthName} ${year}`;
 }
 
 function reference(): string {
@@ -181,6 +201,8 @@ function JalaliCalendar({
     [year, month],
   );
   const canGoBack = previousMonthLastDayKey >= todayKey;
+  const months = fa ? JALALI_MONTHS_FA : JALALI_MONTHS_EN;
+  const weekdays = fa ? JALALI_WEEKDAYS_FA : JALALI_WEEKDAYS_EN;
 
   const shift = (direction: -1 | 1) => {
     const nextMonth = month + direction;
@@ -208,7 +230,7 @@ function JalaliCalendar({
           {fa ? 'ماه قبل' : 'Previous'}
         </button>
         <p aria-live="polite" className="font-display text-sm font-semibold text-slate-50">
-          {JALALI_MONTHS_FA[month - 1]} {year}
+          {months[month - 1]} {year}
         </p>
         <button
           type="button"
@@ -227,9 +249,9 @@ function JalaliCalendar({
         aria-label={fa ? 'تقویم شمسی' : 'Jalali calendar'}
         className="grid grid-cols-7 gap-1"
       >
-        {JALALI_WEEKDAYS_FA.map((weekday) => (
+        {weekdays.map((weekday) => (
           <p key={weekday} className="pb-1 text-center text-[10px] text-slate-500">
-            {weekday.slice(0, 1)}
+            {weekday.slice(0, fa ? 1 : 2)}
           </p>
         ))}
         {/* The empty cells before the 1st, so it sits under its own weekday. */}
@@ -268,7 +290,7 @@ function JalaliCalendar({
       </div>
       {value && (
         <p className="text-[11px] text-sky-200">
-          {faDate(value)}
+          {readableDate(value, fa)}
         </p>
       )}
     </div>
@@ -291,7 +313,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
   const [bookingMode, setBookingMode] = useState<ConsultationMode>('in-person');
   const [date, setDate] = useState<string | null>(null);
-  const [windowSlot, setWindowSlot] = useState<string>(WINDOWS[0]);
+  const [windowSlot, setWindowSlot] = useState<string>(WINDOWS[0].fa);
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [problem, setProblem] = useState('');
@@ -374,7 +396,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     setStep(0);
     setBookingMode('in-person');
     setDate(null);
-    setWindowSlot(WINDOWS[0]);
+    setWindowSlot(WINDOWS[0].fa);
     setFullName('');
     setMobile('');
     setProblem('');
@@ -461,7 +483,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
       setProblem(
         fa
           ? `برای همین متخصص و همین روز، یک درخواست در بازهٔ ${windowSlot} ثبت شده است (${duplicate.reference}).`
-          : `A request for this therapist on this day in the ${windowSlot} window already exists (${duplicate.reference}).`,
+          : `A request for this therapist on this day in the ${windowLabel(windowSlot, fa)} window already exists (${duplicate.reference}).`,
       );
       return;
     }
@@ -743,7 +765,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                 <span className="font-mono text-[11px] text-sky-200">{request.reference}</span>
                 <span className="text-slate-200">{request.therapistNameFa}</span>
                 <span className="text-slate-400">
-                  {request.date} · {request.window}
+                  {request.date} · {windowLabel(request.window, fa)}
                 </span>
                 <span
                   className={
@@ -897,14 +919,14 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                 <div className="flex flex-wrap gap-2">
                   {WINDOWS.map((option) => (
                     <button
-                      key={option}
+                      key={option.fa}
                       type="button"
-                      aria-pressed={windowSlot === option}
-                      onClick={() => setWindowSlot(option)}
-                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs ${windowSlot === option ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+                      aria-pressed={windowSlot === option.fa}
+                      onClick={() => setWindowSlot(option.fa)}
+                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs ${windowSlot === option.fa ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
                     >
                       <Clock aria-hidden="true" className="h-3.5 w-3.5" />
-                      {option}
+                      {windowLabel(option.fa, fa)}
                     </button>
                   ))}
                 </div>
@@ -951,7 +973,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                 <p className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] text-slate-300">
                   {open.nameFa} · {bookingMode === 'in-person' ? (fa ? 'حضوری' : 'In person') : fa ? 'آنلاین' : 'Online'}
                   {' · '}
-                  {date} · {windowSlot}
+                  {date} · {windowLabel(windowSlot, fa)}
                 </p>
                 <p className="text-[11px] leading-relaxed text-slate-400">
                   {fa
