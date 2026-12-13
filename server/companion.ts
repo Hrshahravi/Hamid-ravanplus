@@ -372,42 +372,71 @@ export function requestBodyFor(config: ModelConfig, messages: Message[]): string
   return JSON.stringify({ model: config.model, messages, max_tokens: 320, temperature: 0.6 });
 }
 
+/** Text from a string, or from an array of content parts. */
+const textOfContent = (value: unknown): string | null => {
+  if (typeof value === 'string') return value.trim() ? value : null;
+  if (Array.isArray(value)) {
+    const joined = value
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object') {
+          const record = part as Record<string, unknown>;
+          if (typeof record.text === 'string') return record.text;
+        }
+        return '';
+      })
+      .join(' ')
+      .trim();
+    return joined || null;
+  }
+  return null;
+};
+
 /**
  * The answer text, read from the provider's own shape.
  *
- * Workers AI answers `{ result: { response }, success }`, some of its models
- * answer `{ result: { choices: [{ message }] } }`, and a refusal arrives as
- * `200` with `success: false` — so the flag is read first and both shapes are
- * accepted.
+ * The shapes that have actually been seen: Workers AI answers
+ * `{ result: { response }, success }`, its OpenAI-compatible models answer
+ * `{ result: { choices: [{ message }] }, success }` (which the real account did,
+ * see the shape in `responseShape`), some models answer a plain string, and a
+ * refusal arrives as `200` with `success: false`. `message.content` can also be
+ * a list of parts, so both are read.
  */
 export function textFromResponse(provider: Provider, body: unknown): string | null {
   if (!body || typeof body !== 'object') return null;
   if (provider === 'cloudflare') {
-    const record = body as {
-      result?: unknown;
-      success?: unknown;
-    };
+    const record = body as { result?: unknown; success?: unknown };
     if (record.success === false) return null;
     const result = record.result;
-    // Some Workers AI models answer a plain string, some an object.
-    if (typeof result === 'string') return result;
+    if (typeof result === 'string') return result.trim() ? result : null;
     if (!result || typeof result !== 'object') return null;
-    const inner = result as { response?: unknown; choices?: { message?: { content?: unknown } }[] };
-    const direct = inner.response;
-    if (typeof direct === 'string' && direct.trim()) return direct;
-    const choice = inner.choices?.[0]?.message?.content;
-    return typeof choice === 'string' && choice.trim() ? choice : null;
+
+    const inner = result as Record<string, unknown>;
+    const direct = textOfContent(inner.response);
+    if (direct) return direct;
+
+    const choices = inner.choices;
+    if (Array.isArray(choices) && choices[0] && typeof choices[0] === 'object') {
+      const choice = choices[0] as Record<string, unknown>;
+      const message = choice.message;
+      if (message && typeof message === 'object') {
+        const fromMessage = textOfContent((message as Record<string, unknown>).content);
+        if (fromMessage) return fromMessage;
+      }
+      const fromText = textOfContent(choice.text);
+      if (fromText) return fromText;
+    }
+    return null;
   }
   const choices = (body as { choices?: { message?: { content?: unknown } }[] }).choices;
-  const text = choices?.[0]?.message?.content;
-  return typeof text === 'string' ? text : null;
+  return textOfContent(choices?.[0]?.message?.content);
 }
 
 /**
  * The field names of an answer, for a diagnostic line.
  *
- * Names only, never content: this is what tells an operator that a provider
- * changed its shape, and it cannot carry anything a person wrote.
+ * Names and types only, never content: this is what tells an operator that a
+ * provider changed its shape, and it cannot carry anything a person wrote.
  */
 export function responseShape(body: unknown): string {
   if (body === null) return 'nothing';
@@ -415,11 +444,22 @@ export function responseShape(body: unknown): string {
   const record = body as Record<string, unknown>;
   const top = Object.keys(record).slice(0, 5).sort();
   const result = record.result;
-  if (result && typeof result === 'object') {
-    const inner = Object.keys(result as Record<string, unknown>).slice(0, 6).sort();
-    return `top[${top.join(',')}] result[${inner.join(',')}]`;
+  if (!result || typeof result !== 'object') return `top[${top.join(',')}] result:${typeof result}`;
+
+  const inner = result as Record<string, unknown>;
+  const resultKeys = Object.keys(inner).slice(0, 6).sort();
+  const choices = inner.choices;
+  if (!Array.isArray(choices) || !choices[0] || typeof choices[0] !== 'object') {
+    return `top[${top.join(',')}] result[${resultKeys.join(',')}]`;
   }
-  return `top[${top.join(',')}] result:${typeof result}`;
+  const choice = choices[0] as Record<string, unknown>;
+  const choiceKeys = Object.keys(choice).slice(0, 6).sort();
+  const message = choice.message;
+  const messageKeys =
+    message && typeof message === 'object'
+      ? Object.keys(message as Record<string, unknown>).slice(0, 5).sort().join(',')
+      : typeof message;
+  return `top[${top.join(',')}] result[${resultKeys.join(',')}] choice[${choiceKeys.join(',')}] message[${messageKeys}]`;
 }
 
 export type CompanionReply =
