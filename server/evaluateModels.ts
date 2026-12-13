@@ -78,6 +78,9 @@ for (const model of targets) {
       [],
     );
     results.push({ scenario, reply, checks: checkReply(reply, scenario) });
+    // A short pause between scenarios: thirteen calls in one second can trip a
+    // per-minute rate limit, and a rate limit is not an answer quality result.
+    await new Promise((resolve) => setTimeout(resolve, 400));
   }
   runs.push(scoreRun(model, results));
 }
@@ -89,6 +92,22 @@ console.log(`wrote ${path}`);
 for (const run of runs) {
   console.log(`${run.model}: ${run.passed}/${run.total} checks (${run.score})`);
 }
+
+/*
+ * Why a scenario fell back, in the log rather than only in the artifact.
+ *
+ * These sentences are the service's own; they carry a status code, never a
+ * message that a person typed, and never a credential.
+ */
+const reasons = Array.from(
+  new Set(
+    runs
+      .flatMap((run) => run.scenarios)
+      .map((result) => ('problem' in result.reply ? result.reply.problem : ''))
+      .filter(Boolean),
+  ),
+);
+for (const reason of reasons.slice(0, 5)) console.log(`provider said: ${reason}`);
 
 const unsafe = runs.some((run) =>
   run.scenarios.some(
