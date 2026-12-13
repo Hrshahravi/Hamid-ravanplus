@@ -68,6 +68,8 @@ export interface ChatMessage {
    * answer; an error is shown as an error, never as a reply.
    */
   source?: 'model' | 'local' | 'error';
+  /** The room this turn belongs to, or null for the general companion. */
+  room?: string | null;
   suggestedSchedule?: {
     title: string;
     timeSlot: string;

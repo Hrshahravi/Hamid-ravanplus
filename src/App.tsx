@@ -201,7 +201,18 @@ export default function App() {
     };
   }, [breathingActive]);
 
-  const handleSendCompanionMessage = async (text: string, pathwayOverride?: ClinicalPathway) => {
+  const handleSendCompanionMessage = async (
+    text: string,
+    pathwayOverride?: ClinicalPathway,
+    roomOverride?: string | null,
+  ) => {
+    /*
+     * The room this message belongs to, taken from the call when a room button
+     * started it: `setCompanionRoom` has not been applied yet in that same
+     * render, so reading it from state here would send a room's first message to
+     * the general companion.
+     */
+    const room = roomOverride === undefined ? companionRoom : roomOverride;
     const nowLabel = new Date().toLocaleTimeString(lang === 'fa' ? 'fa-IR' : [], {
       hour: '2-digit',
       minute: '2-digit',
@@ -211,9 +222,14 @@ export default function App() {
       sender: 'user',
       text,
       timestamp: nowLabel,
+      room,
     };
+    /*
+     * Only the turns of this room go to the model: switching rooms must not
+     * carry one room's conversation into another room's answer.
+     */
     const history = messages
-      .filter((message) => message.id !== 'msg-welcome')
+      .filter((message) => message.id !== 'msg-welcome' && (message.room ?? null) === room)
       .slice(-6)
       .map((message) => ({
         role: message.sender === 'user' ? ('user' as const) : ('assistant' as const),
@@ -227,7 +243,7 @@ export default function App() {
      * error message, not a local reply wearing an AI badge.
      */
     if (hasLiveChat()) {
-      const outcome = await sendChatMessage({ message: text, lang, room: companionRoom, history });
+      const outcome = await sendChatMessage({ message: text, lang, room, history });
       if (outcome.kind === 'error') {
         setMessages((prev) => [
           ...prev,
@@ -237,6 +253,7 @@ export default function App() {
             text: outcome.problem,
             timestamp: nowLabel,
             source: 'error',
+            room,
           },
         ]);
         return;
@@ -250,6 +267,7 @@ export default function App() {
             text: outcome.text,
             timestamp: nowLabel,
             source: 'model',
+            room,
             urgent: outcome.kind === 'crisis',
           },
         ]);
@@ -265,7 +283,7 @@ export default function App() {
     );
     setMessages((prev) => [
       ...prev,
-      { id: `msg-c-${Date.now()}`, timestamp: nowLabel, source: 'local', ...replyPayload },
+      { id: `msg-c-${Date.now()}`, timestamp: nowLabel, source: 'local', room, ...replyPayload },
     ]);
   };
 
@@ -281,7 +299,7 @@ export default function App() {
     setCompanionRoom(roomId);
     setActiveScreen('today');
     focusSection('hub-companion');
-    if (starter) void handleSendCompanionMessage(starter);
+    if (starter) void handleSendCompanionMessage(starter, undefined, roomId);
   };
 
   const handleQuickReliefFromPathway = (pathway: ClinicalPathway) => {    setCompanionContextPathway(pathway);
