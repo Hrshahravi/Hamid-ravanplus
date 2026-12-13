@@ -1,8 +1,97 @@
-# The companion's model provider — GroqCloud
+# The companion's model provider — Google Gemini, with GroqCloud as the alternative
 
-The companion can answer with a real model through `server/companion.ts`. **It is not running on the
-published site**: the site is a static build on GitHub Pages, it has no server and no key, and it keeps
-answering with the local rule engine and saying so. Nothing here is a claim of a live AI connection.
+The companion can answer with a real model through `server/companion.ts`. **It is not answering with
+one on the published site**: the site is a static build on GitHub Pages, with no server and no key, so
+it keeps answering with the local rule engine and says so. Nothing here is a claim of a live AI
+connection.
+
+## Google Gemini (preferred)
+
+| Setting | Value |
+| --- | --- |
+| Key | `GEMINI_API_KEY`, server-only |
+| Model | **`gemini-2.5-flash`** (`GEMINI_MODEL` overrides it) |
+| Endpoint | `https://generativelanguage.googleapis.com/v1beta/openai/` — Google's OpenAI-compatible surface |
+| Auth | `Authorization: Bearer $GEMINI_API_KEY`, never a query parameter |
+| Model list | `GET …/v1beta/openai/models`, so the exact reachable model is read, not guessed |
+
+Source: `https://ai.google.dev/gemini-api/docs/openai`, read on 2026-12-14.
+
+`npm run models:gemini` (or *Actions → “Gemini models” → Run workflow*) lists every model the key can
+reach and prints the Flash model to put in `GEMINI_MODEL`. If the account cannot reach
+`gemini-2.5-flash`, `chooseGeminiModel` picks a stable Flash model from that list instead of the code
+asking for a model that does not exist.
+
+### Google's terms hold Gemini back for this app, by design
+
+The Gemini API Additional Terms (effective 23 March 2026) say, in their own words:
+
+- **Age:** "You must be 18 years of age or older to use the APIs. You also will not use the Services
+  as part of a website, application, or other service … that is directed towards or is likely to be
+  accessed by individuals under the age of 18."
+- **Unpaid quota:** "Do not submit sensitive, confidential, or personal information to the Unpaid
+  Services." Human reviewers may read the input and output of unpaid requests.
+- **Clinical use:** the Services "may not be used … in clinical practice, to provide medical advice".
+
+RavanPlus lists a **child and adolescent room** and a child and adolescent area of expertise, so it is
+likely to be accessed by under-18s. That is why `server/providerPolicy.ts` refuses Gemini for this app:
+the refusal is a function with a test, not a note in a document. The same policy refuses Gemini on
+unpaid quota, because everything a real visitor writes here is sensitive by nature.
+
+Two environment variables are the only way to state otherwise, and both default to the safe answer:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `APP_ACCESSIBLE_TO_MINORS` | `true` | the app is, or may be, reached by someone under 18 |
+| `GEMINI_PAID_PROJECT` | `false` | the Gemini project is attached to an active billing account |
+
+Gemini answers only when the app is genuinely adult-only **and** the project is paid. With either
+default, the site answers with its local engine and the service says why:
+
+```
+clinic companion: the provider's terms hold it back (age). The local engine answers.
+```
+
+The evaluation runner is the single exception (`evaluation: true`): it sends **synthetic** scenarios,
+which the unpaid terms allow, and nothing a person wrote.
+
+## Where the key goes — and where it must never go
+
+The key is created at `https://aistudio.google.com/apikey` and enters in one of two places:
+
+1. **To run the evaluation or list the models (no host needed):** GitHub → this repository →
+   *Settings* → *Secrets and variables* → *Actions* → *New repository secret*, name
+   **`GEMINI_API_KEY`**. The *Model evaluation* and *Gemini models* workflows pass it to one step as an
+   environment variable and never print it.
+2. **To run the service:** as an environment variable of whatever host runs `server/Dockerfile`, with
+   `CLINIC_API_TOKEN`, `CLINIC_CONTACT_KEY`, `CLINIC_ALLOWED_ORIGIN`, and the two facts above.
+
+It must never be: committed, put in `.env.example`, written into a test, put in `localStorage`, put in a
+`VITE_`-prefixed variable (those are compiled into the browser bundle), put in a URL, or pasted into a
+chat. `.gitignore` refuses every `.env*` file except the template, and the live bundle was checked: it
+contains no key, no `gemini`, no provider endpoint and no `/api/companion` path.
+
+**A GitHub Pages deployment cannot hold this key.** Pages serves static files only; there is no server
+there to make the call. The integration is implemented and tested, and it cannot serve a live request
+until a server host exists (see `server/README.md`) — that is a blocker, not a detail.
+
+## GroqCloud, the alternative
+
+| Setting | Value |
+| --- | --- |
+| Model id | `openai/gpt-oss-120b` (production) · `qwen/qwen3.8-27b` (preview) |
+| Key | `GROQ_API_KEY` |
+| Endpoint | the OpenAI-compatible origin, `https://api.groq.com/openai/v1` |
+
+Set `MODEL_PROVIDER=groq` to use it while Gemini has a key. Without `MODEL_PROVIDER`, Gemini wins
+when its key exists, then GroqCloud, then any other OpenAI-compatible service (`MODEL_BASE_URL`,
+`MODEL_NAME`, `MODEL_API_KEY`).
+
+Groq's retention, as its own documentation states (`https://console.groq.com/docs/your-data`, read
+2026-12-14): inference requests are not retained by default; reliability and abuse logs are kept up to
+30 days; Zero Data Retention can be enabled by any customer at
+`https://console.groq.com/settings/data-controls`; retained data sits in US GCP buckets.
+
 
 ## Which model, and why not by assumption
 

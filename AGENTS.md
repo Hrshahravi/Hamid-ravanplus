@@ -110,11 +110,19 @@ actually exist — a request must never be reported as delivered when it was not
 - `server/companion.ts`: a risk to life is answered **before** the model is called, with fixed text
   naming the emergency number and a crisis line; an answer that reads like a diagnosis is replaced.
   These rules must not become model-dependent.
-- GroqCloud is the provider (`GROQ_API_KEY`, `GROQ_MODEL`, default `openai/gpt-oss-120b` because
-  `qwen/qwen3.8-27b` is a preview model). `server/rooms.ts` gives each of the clinic's eight rooms its
-  behaviour line, from the same room data the 3D clinic is built from. `redactForModel` removes phone
-  numbers, e-mail addresses, links and booking references before a request leaves the process.
-  `docs/ai-provider-setup.md` holds the retention facts, the evaluation protocol and the setup steps.
+- Google Gemini is the preferred provider (`GEMINI_API_KEY`, `GEMINI_MODEL`, default
+  `gemini-2.5-flash`, endpoint `https://generativelanguage.googleapis.com/v1beta/openai`); GroqCloud
+  (`openai/gpt-oss-120b`) stays available behind `MODEL_PROVIDER`. `server/rooms.ts` gives each of the
+  clinic's eight rooms its behaviour line, from the same room data the 3D clinic is built from.
+  `redactForModel` removes phone numbers, e-mail addresses, links and booking references before a request
+  leaves the process.
+- `server/providerPolicy.ts` enforces Gemini's own terms in code: its additional terms refuse an app
+  likely to be reached by under-18s, and refuse sensitive or personal input on unpaid quota. Both
+  variables default to the safe answer, so Gemini is held back and the local engine answers. Never
+  weaken that policy to "make the model work"; the evaluation runner (`evaluation: true`, synthetic
+  scenarios only) is the one exception.
+- `docs/ai-provider-setup.md` holds the terms, the retention facts, the evaluation protocol and the
+  setup steps.
 - The model key lives only in the server environment. It must never reach the browser bundle, a prompt,
   a test fixture, a commit or a `.env` file in this repository.
 - `src/api/bookingTransport.ts` is the browser's only integration point. With no base URL every request

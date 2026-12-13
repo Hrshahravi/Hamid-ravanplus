@@ -28,9 +28,10 @@
  *    `unavailable`, so the caller falls back to the local engine instead of
  *    inventing an answer.
  */
+import { policyForUse, type PolicyClause, type UseFacts } from './providerPolicy.ts';
 import { roomPrompt } from './rooms.ts';
 
-export type Provider = 'groq' | 'openai-compatible';
+export type Provider = 'gemini' | 'groq' | 'openai-compatible';
 
 export interface ModelConfig {
   provider: Provider;
@@ -46,6 +47,12 @@ export interface Turn {
   role: 'user' | 'assistant';
   content: string;
 }
+
+/** The Gemini OpenAI-compatible surface, as Google's documentation gives it. */
+export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
+
+/** The model this product asks for; the account's reachable Flash model is read from its own list. */
+export const GEMINI_MODEL = 'gemini-2.5-flash';
 
 /** GroqCloud's hosted models, as its documentation lists them. */
 export const GROQ_MODELS = {
@@ -209,9 +216,11 @@ export function redactForModel(input: string): Redaction {
 /**
  * Reads the provider settings, and returns null when they are incomplete.
  *
- * GroqCloud is preferred: `GROQ_API_KEY`, `GROQ_MODEL` (default is the
- * production model) and `GROQ_BASE_URL`. A plain-http origin is refused, because
- * the conversation would travel unencrypted.
+ * `MODEL_PROVIDER` chooses between `gemini`, `groq` and `openai-compatible`;
+ * without it, Gemini is preferred when its key is present, then GroqCloud, then
+ * any other OpenAI-compatible service. A plain-http origin is refused, because
+ * the conversation would travel unencrypted, and a key shorter than 16
+ * characters is treated as missing rather than as a secret.
  */
 export function readModelConfig(env: Record<string, string | undefined>): ModelConfig | null {
   const secureOrigin = (value: string | undefined, fallback: string): string | null => {
@@ -219,19 +228,39 @@ export function readModelConfig(env: Record<string, string | undefined>): ModelC
     return /^https:\/\/[a-z0-9.-]+(\/|$)/i.test(origin) ? origin : null;
   };
 
+  const geminiKey = (env.GEMINI_API_KEY ?? '').trim();
   const groqKey = (env.GROQ_API_KEY ?? '').trim();
-  if (groqKey.length >= 16) {
+  const otherKey = (env.MODEL_API_KEY ?? '').trim();
+  const requested = (env.MODEL_PROVIDER ?? '').trim().toLowerCase();
+
+  const gemini = (): ModelConfig | null => {
+    if (geminiKey.length < 16) return null;
+    const baseUrl = secureOrigin(env.GEMINI_BASE_URL, GEMINI_BASE_URL);
+    const model = (env.GEMINI_MODEL ?? GEMINI_MODEL).trim();
+    if (!baseUrl || !model) return null;
+    return { provider: 'gemini', baseUrl, model, apiKey: geminiKey };
+  };
+
+  const groq = (): ModelConfig | null => {
+    if (groqKey.length < 16) return null;
     const baseUrl = secureOrigin(env.GROQ_BASE_URL, GROQ_BASE_URL);
     const model = (env.GROQ_MODEL ?? DEFAULT_GROQ_MODEL).trim();
     if (!baseUrl || !model) return null;
     return { provider: 'groq', baseUrl, model, apiKey: groqKey };
-  }
+  };
 
-  const baseUrl = secureOrigin(env.MODEL_BASE_URL, 'https://invalid.example');
-  const model = (env.MODEL_NAME ?? '').trim();
-  const apiKey = (env.MODEL_API_KEY ?? '').trim();
-  if (!baseUrl || !model || apiKey.length < 16) return null;
-  return { provider: 'openai-compatible', baseUrl, model, apiKey };
+  const other = (): ModelConfig | null => {
+    const baseUrl = secureOrigin(env.MODEL_BASE_URL, 'https://invalid.example');
+    const model = (env.MODEL_NAME ?? '').trim();
+    if (!baseUrl || !model || otherKey.length < 16) return null;
+    return { provider: 'openai-compatible', baseUrl, model, apiKey: otherKey };
+  };
+
+  if (requested === 'gemini') return gemini();
+  if (requested === 'groq') return groq();
+  if (requested === 'openai-compatible') return other();
+
+  return gemini() ?? groq() ?? other();
 }
 
 /* ------------------------------------------------------------------- prompt */
@@ -289,6 +318,8 @@ export type CompanionReply =
       problem: string;
       fallback: 'local-engine';
       retryAfterMs?: number;
+      /** Set when a provider's own terms held the answer back. */
+      refusedBy?: PolicyClause;
     };
 
 export interface CompanionOptions {
@@ -297,6 +328,16 @@ export interface CompanionOptions {
   timeoutMs?: number;
   /** One of the clinic's room ids, or null for the general companion. */
   room?: string | null;
+  /** The deployment facts a provider's terms depend on. */
+  use?: UseFacts;
+  /**
+   * Set only by the evaluation runner, which sends synthetic scenarios rather
+   * than anything a person wrote. Without it the safe facts apply, so production
+   * cannot bypass a provider's terms by forgetting to pass them.
+   */
+  evaluation?: boolean;
+  /** Extra attempts after a 5xx or a network failure; 0 disables the retry. */
+  retries?: number;
 }
 
 const TIMEOUT_MS = 20_000;
@@ -315,6 +356,27 @@ export async function requestCompanionReply(
   // Rule 4: an instruction that tries to replace the rules is refused here.
   if (looksLikePromptInjection(input)) {
     return { kind: 'refused', text: injectionRefusal(lang), reason: 'prompt-injection', room };
+  }
+
+  // A provider's own terms come before its key: Gemini refuses this app while
+  // it is reachable by minors or runs on unpaid quota. Without explicit facts the
+  // safe answer is assumed, so a missing argument cannot bypass the terms.
+  if (!options.evaluation) {
+    const facts: UseFacts =
+      options.use ?? {
+        provider: options.config?.provider ?? 'gemini',
+        paidProject: false,
+        accessibleToMinors: true,
+      };
+    const decision = policyForUse(facts);
+    if (!decision.allowed) {
+      return {
+        kind: 'unavailable',
+        problem: decision.reason,
+        fallback: 'local-engine',
+        refusedBy: decision.clause,
+      };
+    }
   }
 
   const { config } = options;
@@ -337,63 +399,88 @@ export async function requestCompanionReply(
   }
 
   const fetcher = options.fetcher ?? fetch;
+  const attempts = Math.max(1, Math.min(3, 1 + (options.retries ?? 1)));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? TIMEOUT_MS);
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  let lastProblem = 'The model service could not be reached.';
 
   try {
-    const response = await fetcher(`${config.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${config.apiKey}`,
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: buildMessages(cleaned, lang, history, room),
-        max_tokens: 320,
-        temperature: 0.6,
-      }),
-      signal: controller.signal,
-    });
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      let response: Response;
+      try {
+        response = await fetcher(`${config.baseUrl}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${config.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: config.model,
+            messages: buildMessages(cleaned, lang, history, room),
+            max_tokens: 320,
+            temperature: 0.6,
+          }),
+          signal: controller.signal,
+        });
+      } catch {
+        // A dropped connection is worth one more try; a wrong key is not.
+        lastProblem = 'The model service could not be reached.';
+        if (attempt < attempts) {
+          await wait(250 * attempt);
+          continue;
+        }
+        return { kind: 'unavailable', problem: lastProblem, fallback: 'local-engine' };
+      }
 
-    if (response.status === 429) {
-      const seconds = Number(response.headers.get('retry-after'));
-      return {
-        kind: 'unavailable',
-        problem: 'The model service is rate limiting this deployment.',
-        fallback: 'local-engine',
-        ...(Number.isFinite(seconds) && seconds > 0 ? { retryAfterMs: seconds * 1000 } : {}),
+      // The service's own wait is honoured, never shortened: a 429 is returned
+      // with its retry-after, so the caller can fall back and try again later.
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get('retry-after'));
+        return {
+          kind: 'unavailable',
+          problem: 'The model service is rate limiting this deployment.',
+          fallback: 'local-engine',
+          ...(Number.isFinite(seconds) && seconds > 0 ? { retryAfterMs: seconds * 1000 } : {}),
+        };
+      }
+
+      if (response.status >= 500) {
+        lastProblem = `The model service answered ${response.status}.`;
+        if (attempt < attempts) {
+          await wait(250 * attempt);
+          continue;
+        }
+        return { kind: 'unavailable', problem: lastProblem, fallback: 'local-engine' };
+      }
+
+      // 401, 403 and 404 never heal by repeating the same request.
+      if (!response.ok) {
+        return {
+          kind: 'unavailable',
+          problem: `The model service answered ${response.status}.`,
+          fallback: 'local-engine',
+        };
+      }
+
+      const body = (await response.json()) as {
+        choices?: { message?: { content?: unknown } }[];
       };
-    }
-    if (!response.ok) {
-      return {
-        kind: 'unavailable',
-        problem: `The model service answered ${response.status}.`,
-        fallback: 'local-engine',
-      };
+      const text = body.choices?.[0]?.message?.content;
+      if (typeof text !== 'string' || !text.trim()) {
+        return {
+          kind: 'unavailable',
+          problem: 'The model answered with nothing usable.',
+          fallback: 'local-engine',
+        };
+      }
+
+      // Rule 2: an answer that reads like a diagnosis is replaced, not softened.
+      const answer = looksLikeDiagnosis(text) ? safeFallback(lang) : text.trim();
+      return { kind: 'answer', text: answer, escalated: false, room, redacted };
     }
 
-    const body = (await response.json()) as {
-      choices?: { message?: { content?: unknown } }[];
-    };
-    const text = body.choices?.[0]?.message?.content;
-    if (typeof text !== 'string' || !text.trim()) {
-      return {
-        kind: 'unavailable',
-        problem: 'The model answered with nothing usable.',
-        fallback: 'local-engine',
-      };
-    }
-
-    // Rule 2: an answer that reads like a diagnosis is replaced, not softened.
-    const answer = looksLikeDiagnosis(text) ? safeFallback(lang) : text.trim();
-    return { kind: 'answer', text: answer, escalated: false, room, redacted };
-  } catch {
-    return {
-      kind: 'unavailable',
-      problem: 'The model service could not be reached.',
-      fallback: 'local-engine',
-    };
+    return { kind: 'unavailable', problem: lastProblem, fallback: 'local-engine' };
   } finally {
     clearTimeout(timer);
   }

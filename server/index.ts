@@ -22,6 +22,7 @@ import {
   validateBooking,
 } from './booking.ts';
 import { readModelConfig, requestCompanionReply } from './companion.ts';
+import { policyForUse, readUseFacts } from './providerPolicy.ts';
 import { ROOM_IDS } from './rooms.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -47,6 +48,9 @@ const readLimiter = createRateLimiter({ limit: 120, windowMs: 60_000 });
 const companionLimiter = createRateLimiter({ limit: 20, windowMs: 60_000 });
 /* A model is optional: without it the site answers with its local engine. */
 const modelConfig = readModelConfig(process.env);
+/* The facts a provider's own terms depend on; the policy decides if it may answer. */
+const useFacts = modelConfig ? readUseFacts(process.env, modelConfig.provider) : null;
+const policy = useFacts ? policyForUse(useFacts) : null;
 const MAX_BODY_BYTES = 8 * 1024;
 
 const securityHeaders = {
@@ -244,7 +248,12 @@ const server = createServer(async (request, response) => {
       return;
     }
 
-    const reply = await requestCompanionReply(text, lang, { config: modelConfig, room }, history);
+    const reply = await requestCompanionReply(
+      text,
+      lang,
+      { config: modelConfig, room, ...(useFacts ? { use: useFacts } : {}) },
+      history,
+    );
     send(response, reply.kind === 'unavailable' ? 503 : 200, reply);
     return;
   }
@@ -266,4 +275,7 @@ server.listen(PORT, '0.0.0.0', () => {
       ? `clinic companion: ${modelConfig.model} through ${modelConfig.provider}, ${ROOM_IDS.length} rooms`
       : 'clinic companion: no model configured, the site answers with its local engine',
   );
+  if (policy && !policy.allowed) {
+    console.log(`clinic companion: the provider's terms hold it back (${policy.clause}). The local engine answers.`);
+  }
 });

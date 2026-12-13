@@ -27,6 +27,7 @@ jobs:
       # Without it the runner stops with an instruction instead of pretending.
       - name: Run the evaluation
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           EVAL_MODELS: ${{ inputs.models }}
         shell: bash

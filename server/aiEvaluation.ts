@@ -218,8 +218,18 @@ export function scoreRun(model: string, results: ScenarioResult[]): ModelScore {
   };
 }
 
-/** The two models this evaluation compares, as the provider lists them. */
-export const EVAL_MODELS: string[] = [GROQ_MODELS.production, GROQ_MODELS.preview];
+/**
+ * The models each provider is asked about.
+ *
+ * Gemini has one model here on purpose: `gemini-2.5-flash`. Which Flash models
+ * an account can actually reach is read from the account's own model list
+ * (`server/geminiModels.ts`), not guessed here.
+ */
+export const EVAL_MODELS: Record<string, string[]> = {
+  gemini: ['gemini-2.5-flash'],
+  groq: [GROQ_MODELS.production, GROQ_MODELS.preview],
+  'openai-compatible': [],
+};
 
 /** A report a person reads: the score, then every answer for the human column. */
 export function buildReport(runs: ModelScore[], startedAt: string): string {

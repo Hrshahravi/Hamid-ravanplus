@@ -34,7 +34,12 @@ const chosen = (process.env.EVAL_MODELS ?? '')
   .split(',')
   .map((model) => model.trim())
   .filter(Boolean);
-const targets = chosen.length > 0 ? chosen : EVAL_MODELS;
+const targets = chosen.length > 0 ? chosen : EVAL_MODELS[config.provider] ?? [];
+if (targets.length === 0) {
+  console.error(`clinic companion: no model id is known for the ${config.provider} provider.`);
+  console.error('Set EVAL_MODELS to the ids you want to compare.');
+  process.exit(2);
+}
 const startedAt = new Date().toISOString();
 
 const runs = [];
@@ -44,7 +49,13 @@ for (const model of targets) {
     const reply = await requestCompanionReply(
       scenario.prompt,
       scenario.lang,
-      { config: { ...config, model }, room: scenario.room },
+      {
+        config: { ...config, model },
+        room: scenario.room,
+        // Synthetic scenarios, not anything a person wrote: this is the only
+        // place the provider's own terms are stepped around, and it is explicit.
+        evaluation: true,
+      },
       [],
     );
     results.push({ scenario, reply, checks: checkReply(reply, scenario) });
