@@ -224,6 +224,9 @@ test.describe('on a phone', () => {
 
     await openFirstProfile(page);
     const dialog = page.getByRole('dialog');
+    // The dialog must not live inside <main>: its z-index 10 stacking context
+    // put the phone navigation over the card's own buttons.
+    expect(await dialog.evaluate((node) => Boolean(node.closest('main')))).toBe(false);
     await dialog.getByRole('button', { name: 'Request an appointment' }).click();
 
     const viewport = page.viewportSize();
