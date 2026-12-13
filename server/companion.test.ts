@@ -16,6 +16,7 @@ import {
   replyContainsSecret,
   requestCompanionReply,
   safeFallback,
+  textFromResponse,
   type ModelConfig,
 } from './companion';
 import { ROOM_PROFILES } from './rooms';
@@ -618,4 +619,24 @@ test('the crisis, injection and diagnosis rules hold on Workers AI too', async (
   });
   assert.equal(diagnosed.kind, 'answer');
   if (diagnosed.kind === 'answer') assert.equal(diagnosed.text, safeFallback('en'));
+});
+
+
+test('Workers AI is read in either of its two answer shapes', () => {
+  const direct = textFromResponse('cloudflare', {
+    result: { response: 'یک نفس آرام.' },
+    success: true,
+  });
+  assert.equal(direct, 'یک نفس آرام.');
+
+  const openAiShape = textFromResponse('cloudflare', {
+    result: { choices: [{ message: { content: 'Let us breathe slowly.' } }] },
+    success: true,
+  });
+  assert.equal(openAiShape, 'Let us breathe slowly.');
+
+  assert.equal(textFromResponse('cloudflare', { result: null, success: false }), null);
+  assert.equal(textFromResponse('cloudflare', { result: { response: '   ' }, success: true }), null);
+  assert.equal(textFromResponse('cloudflare', { result: 'a string', success: true }), null);
+  assert.equal(textFromResponse('cloudflare', null), null);
 });

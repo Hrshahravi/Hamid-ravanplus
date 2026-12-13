@@ -375,16 +375,23 @@ export function requestBodyFor(config: ModelConfig, messages: Message[]): string
 /**
  * The answer text, read from the provider's own shape.
  *
- * Workers AI answers `{ result: { response }, success }` and reports a refusal as
- * `200` with `success: false`, so the flag is checked before the text.
+ * Workers AI answers `{ result: { response }, success }`, some of its models
+ * answer `{ result: { choices: [{ message }] } }`, and a refusal arrives as
+ * `200` with `success: false` — so the flag is read first and both shapes are
+ * accepted.
  */
 export function textFromResponse(provider: Provider, body: unknown): string | null {
   if (!body || typeof body !== 'object') return null;
   if (provider === 'cloudflare') {
-    const record = body as { result?: { response?: unknown }; success?: unknown };
+    const record = body as {
+      result?: { response?: unknown; choices?: { message?: { content?: unknown } }[] };
+      success?: unknown;
+    };
     if (record.success === false) return null;
-    const text = record.result?.response;
-    return typeof text === 'string' ? text : null;
+    const direct = record.result?.response;
+    if (typeof direct === 'string' && direct.trim()) return direct;
+    const choice = record.result?.choices?.[0]?.message?.content;
+    return typeof choice === 'string' && choice.trim() ? choice : null;
   }
   const choices = (body as { choices?: { message?: { content?: unknown } }[] }).choices;
   const text = choices?.[0]?.message?.content;
