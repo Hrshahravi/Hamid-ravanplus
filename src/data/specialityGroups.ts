@@ -52,7 +52,7 @@ export const FAMILY_RATIONALE: Record<SpecialityFamily, string> = {
   specialised: 'A named technique or scope (neurotherapy, hypnotherapy, sex therapy, education, cross-border practice).',
 };
 
-const MAP: Record<string, SpecialityFamily> = {
+const RAW_MAP: Record<string, SpecialityFamily> = {
   // Work with one adult.
   'مشاوره فردی': 'individual',
   'رواندرمانگر فردی': 'individual',
@@ -94,10 +94,30 @@ const MAP: Record<string, SpecialityFamily> = {
   'مشاوره فردی در ایران و کانادا': 'specialised',
 };
 
+/*
+ * A phrase is looked up after removing the characters that carry no meaning to a
+ * reader but do to a string: the zero-width joiner, the Arabic yeh and kaf
+ * (which a Persian keyboard writes differently from an Arabic one), the tatweel
+ * and extra spaces. The card still prints the source phrase untouched.
+ */
+export function normalizePhrase(phrase: string): string {
+  return phrase
+    .replace(/[\u200c\u200d\u200e\u200f\ufeff]/g, '')
+    .replace(/\u064a/g, '\u06cc')
+    .replace(/\u0643/g, '\u06a9')
+    .replace(/\u0640/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const MAP: Record<string, SpecialityFamily> = Object.fromEntries(
+  Object.entries(RAW_MAP).map(([phrase, family]) => [normalizePhrase(phrase), family]),
+);
+
 /** The family a phrase belongs to, or null while it is still awaiting review. */
 export function familyOf(phrase: string): SpecialityFamily | null {
-  return MAP[phrase] ?? null;
+  return MAP[normalizePhrase(phrase)] ?? null;
 }
 
 /** Every phrase this file knows, so a test can compare it with the records. */
-export const MAPPED_PHRASES: string[] = Object.keys(MAP);
+export const MAPPED_PHRASES: string[] = Object.keys(RAW_MAP);
