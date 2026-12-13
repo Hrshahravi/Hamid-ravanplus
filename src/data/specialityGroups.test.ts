@@ -48,8 +48,8 @@ test('one phrase has one family, and that family is one the product knows', () =
 });
 
 test('a joiner, an Arabic yeh or kaf, and extra spaces do not change the family', () => {
-  // The same phrase, with a zero-width joiner inside a word and extra spaces.
-  assert.equal(familyOf('مشاو\u200cره بالینی'), familyOf('مشاوره بالینی'));
+  // Persian writes a joiner where the keyboard offers no space.
+  assert.equal(familyOf('مشاوره\u200cبالینی'), familyOf('مشاوره بالینی'));
   assert.equal(familyOf('  مشاوره   بالینی  '), familyOf('مشاوره بالینی'));
   // Arabic yeh (U+064A) and kaf (U+0643), as an Arabic keyboard writes them.
   assert.equal(familyOf('استعداد\u064aابي'), familyOf('استعدادیابی'));

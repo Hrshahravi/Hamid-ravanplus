@@ -97,3 +97,31 @@ Never write `continue-on-error` for a gate that gates a release once it passes. 
   button, Tab stays inside, and the 44 px target and 12 px text floors hold here too.
 
 `e2e/directory.spec.ts` is the regression suite for all of the above. Run it before changing this file.
+
+## 8. The prepared server, and what must not be claimed
+
+`server/` is a real, tested booking service for the clinic side. It is **not deployed**, and the
+published site does not talk to it. Keep it that way until a host, a clinic token and a contact key
+actually exist — a request must never be reported as delivered when it was not.
+
+- `server/booking.ts` seals a visitor's name and mobile number with AES-GCM under a server-only key,
+  with the request reference as authenticated data; the clinic's list contains neither, and one contact
+  is opened at a time. Never add a name or a phone number to a list response, a log line or an error.
+- `server/companion.ts`: a risk to life is answered **before** the model is called, with fixed text
+  naming the emergency number and a crisis line; an answer that reads like a diagnosis is replaced.
+  These rules must not become model-dependent.
+- The model key lives only in the server environment. It must never reach the browser bundle, a prompt,
+  a test fixture, a commit or a `.env` file in this repository.
+- `src/api/bookingTransport.ts` is the browser's only integration point. With no base URL every request
+  stays local and says so; a timeout, a refusal or a network error all report `local-only`.
+- Never add a Dockerfile at the repository root: it would turn this repository's publication from a
+  static site into a server app and take the GitHub Pages site with it. `server/Dockerfile` is the one
+  to deploy from.
+
+## 9. The clinical proposal is not a clinical fact
+
+`src/data/specialityGroups.ts` groups the 29 areas of expertise the source page states into six
+families **for navigation**. It renames nothing, merges nothing and adds nothing; the card still prints
+the source phrase. Its test fails if any stated phrase is unmapped or if the proposal invents one.
+`docs/clinical-speciality-review.md` lists what needs a licensed reviewer's decision; until that table
+is signed, no card, count or profile may change because of the proposal.

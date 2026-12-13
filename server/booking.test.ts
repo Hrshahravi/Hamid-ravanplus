@@ -87,13 +87,13 @@ test('the clinic list never carries a name or a phone number', () => {
   assert.equal(listed.length, 1);
   const serialised = JSON.stringify(listed);
   assert.equal(serialised.includes('سارا آزمون'), false);
-  assert.equal(serialised.includes('09123456789'), false);
+  assert.equal(serialised.includes('09121234567'), false);
   assert.equal('contact' in listed[0], false);
 
   // The contact detail is opened one request at a time, on purpose.
   assert.deepEqual(booking.openContact(created.reference), {
     fullName: 'سارا آزمون',
-    mobile: '09123456789',
+    mobile: '09121234567',
   });
   assert.equal(booking.openContact('RP-2026-0000'), null);
 });

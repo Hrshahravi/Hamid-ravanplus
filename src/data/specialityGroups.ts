@@ -96,13 +96,14 @@ const RAW_MAP: Record<string, SpecialityFamily> = {
 
 /*
  * A phrase is looked up after removing the characters that carry no meaning to a
- * reader but do to a string: the zero-width joiner, the Arabic yeh and kaf
- * (which a Persian keyboard writes differently from an Arabic one), the tatweel
- * and extra spaces. The card still prints the source phrase untouched.
+ * reader but do to a string: the zero-width joiner (which Persian uses in place
+ * of a space), the Arabic yeh and kaf (which an Arabic keyboard writes instead
+ * of a Persian one), the tatweel and extra spaces. The card still prints the
+ * source phrase untouched.
  */
 export function normalizePhrase(phrase: string): string {
   return phrase
-    .replace(/[\u200c\u200d\u200e\u200f\ufeff]/g, '')
+    .replace(/[\u200c\u200d\u200e\u200f\ufeff]/g, ' ')
     .replace(/\u064a/g, '\u06cc')
     .replace(/\u0643/g, '\u06a9')
     .replace(/\u0640/g, '')
