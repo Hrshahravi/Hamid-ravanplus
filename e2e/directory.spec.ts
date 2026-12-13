@@ -106,6 +106,8 @@ test('a request is recorded without the visitor’s name or phone number', async
     .first()
     .click();
   await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
+  // The step replaced the block the button lived in; the focus stays in the dialog.
+  await expect(dialog).toBeFocused();
   await dialog.getByLabel('Full name').fill('کاربر آزمایشی');
   await dialog.getByLabel('Mobile number').fill('09120000000');
   await dialog.getByRole('button', { name: 'Submit request' }).click();
@@ -124,6 +126,57 @@ test('a request is recorded without the visitor’s name or phone number', async
   expect(requests[0]).not.toHaveProperty('mobile');
   expect(stored).not.toContain('09120000000');
   expect(stored).not.toContain('کاربر آزمایشی');
+});
+
+/** The same measurement as e2e/a11y.spec.ts, scoped to one part of the page. */
+async function touchTargets(page: Page, selector: string) {
+  return page.evaluate((scoped) => {
+    const root = document.querySelector(scoped) as HTMLElement | null;
+    if (!root) return { missing: scoped };
+    const small: string[] = [];
+    const short: string[] = [];
+    for (const node of Array.from(root.querySelectorAll('*'))) {
+      const el = node as HTMLElement;
+      if (el.children.length > 0) continue;
+      if (!el.textContent?.trim()) continue;
+      if (el.closest('[aria-hidden="true"]')) continue;
+      const size = parseFloat(getComputedStyle(el).fontSize);
+      if (size < 11.9) small.push(`${size}px “${el.textContent.trim().slice(0, 24)}”`);
+    }
+    for (const node of Array.from(root.querySelectorAll('button, input, a[href]'))) {
+      const el = node as HTMLElement;
+      if (el.closest('[aria-hidden="true"]')) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      if (rect.height < 43.5) {
+        const label = (el.getAttribute('aria-label') || el.textContent || el.tagName).trim();
+        short.push(`${Math.round(rect.height)}px “${label.slice(0, 30)}”`);
+      }
+    }
+    return { small: small.slice(0, 12), short: short.slice(0, 12) };
+  }, selector);
+}
+
+test('every control keeps a 44px target and no text drops below 12px', async ({ page }) => {
+  await openDirectory(page);
+
+  const list = await touchTargets(page, DIRECTORY);
+  expect(list.small).toEqual([]);
+  expect(list.short).toEqual([]);
+
+  // The booking step holds the calendar, its month buttons and its day buttons.
+  await page
+    .getByTestId('therapist-list')
+    .locator('li')
+    .first()
+    .getByRole('button', { name: /View profile/ })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Request an appointment' }).click();
+
+  const booking = await touchTargets(page, '[role="dialog"]');
+  expect(booking.small).toEqual([]);
+  expect(booking.short).toEqual([]);
 });
 
 test.describe('on a phone', () => {

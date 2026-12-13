@@ -389,6 +389,21 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     };
   }, [open]);
 
+  /*
+   * A step change replaces the block the pressed button lived in, so the focus
+   * fell to the body and a keyboard or screen-reader user lost their place in
+   * the dialog. The new step takes the focus instead.
+   */
+  const firstStep = useRef(true);
+  useEffect(() => {
+    if (firstStep.current) {
+      firstStep.current = false;
+      return;
+    }
+    if (!open) return;
+    dialogRef.current?.focus();
+  }, [open, step]);
+
   const submit = () => {
     if (!open || !date) return;
     const trimmedMobile = mobile.replace(/\s+/g, '');
@@ -658,7 +673,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                     setOpenId(therapist.id);
                     resetFlow();
                   }}
-                  className="mt-auto inline-flex min-h-[42px] items-center justify-center rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100"
+                  className="mt-auto inline-flex min-h-[44px] items-center justify-center rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100"
                 >
                   {fa ? 'مشاهدهٔ پروفایل و درخواست وقت' : 'View profile & request an appointment'}
                 </button>
