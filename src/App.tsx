@@ -148,6 +148,8 @@ export default function App() {
 
   // Companion & Scheduler state
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
+  /** The clinic room the companion answers inside, or null for the general one. */
+  const [companionRoom, setCompanionRoom] = useState<string | null>(null);
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>(INITIAL_SCHEDULE);
 
   // Social & Warmth state
@@ -225,7 +227,7 @@ export default function App() {
      * error message, not a local reply wearing an AI badge.
      */
     if (hasLiveChat()) {
-      const outcome = await sendChatMessage({ message: text, lang, room: null, history });
+      const outcome = await sendChatMessage({ message: text, lang, room: companionRoom, history });
       if (outcome.kind === 'error') {
         setMessages((prev) => [
           ...prev,
@@ -455,6 +457,8 @@ export default function App() {
             onToggleAutoOrbit={() => setAutoOrbit((prev) => !prev)}
             messages={messages}
             onSendMessage={(text) => handleSendCompanionMessage(text)}
+            room={companionRoom}
+            onSelectRoom={setCompanionRoom}
             scheduleItems={scheduleItems}
             onAcceptSchedule={(id) =>
               setScheduleItems((prev) => applyScheduleAction(prev, { type: 'accept', id }))

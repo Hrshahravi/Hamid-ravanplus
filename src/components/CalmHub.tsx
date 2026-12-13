@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { MOOD_PRESETS, SOUNDSCAPE_TRACKS } from '../data/platformsData';
+import { ROOMS } from '../three/rooms/roomsData';
 import { CheckInApi } from '../hooks/useCheckIn';
 import { EXTRA_STRINGS } from '../i18n/extra';
 import {
@@ -82,6 +83,9 @@ interface CalmHubProps {
   onToggleAutoOrbit: () => void;
   messages: ChatMessage[];
   onSendMessage: (text: string) => void;
+  /** The clinic room this conversation is in, or null for the general companion. */
+  room: string | null;
+  onSelectRoom: (room: string | null) => void;
   scheduleItems: ScheduleItem[];
   onAcceptSchedule: (id: string) => void;
   onSnoozeSchedule: (id: string) => void;
@@ -154,6 +158,8 @@ export function CalmHub({
   onToggleAutoOrbit,
   messages,
   onSendMessage,
+  room,
+  onSelectRoom,
   scheduleItems,
   onAcceptSchedule,
   onSnoozeSchedule,
@@ -462,6 +468,38 @@ export function CalmHub({
                   </button>
                 );
               })}
+            </div>
+
+            {/*
+              The room the answer comes from. The eight ids are the clinic's own
+              rooms, from the same data the 3D clinic is built from, and the API
+              validates them against it; the general companion is the default.
+            */}
+            <div
+              role="group"
+              aria-label={lang === 'fa' ? 'اتاق گفت‌وگو' : 'Conversation room'}
+              data-testid="companion-room"
+              className="flex flex-wrap gap-1.5"
+            >
+              <button
+                type="button"
+                aria-pressed={room === null}
+                onClick={() => onSelectRoom(null)}
+                className={`min-h-[36px] rounded-xl px-2.5 text-[11px] ${room === null ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-300'}`}
+              >
+                {lang === 'fa' ? 'همراه عمومی' : 'General'}
+              </button>
+              {ROOMS.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  aria-pressed={room === entry.id}
+                  onClick={() => onSelectRoom(entry.id)}
+                  className={`min-h-[36px] rounded-xl px-2.5 text-[11px] ${room === entry.id ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-300'}`}
+                >
+                  {lang === 'fa' ? entry.nameFa : entry.nameEn}
+                </button>
+              ))}
             </div>
 
             <form onSubmit={handleSubmitDraft} className="flex gap-2">

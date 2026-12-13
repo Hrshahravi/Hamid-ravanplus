@@ -37,7 +37,12 @@ jobs:
         shell: bash
         run: |
           npm test 2>&1 | grep -B 2 -A 14 "^not ok" | head -80 || true
-      - run: npm run build
+      # The chat API's address, which is the Cloudflare Worker in `worker/`.
+      # It is a public address, not a secret: no token is in the bundle.
+      - name: Build the site with the chat API address
+        env:
+          VITE_CHAT_API_URL: https://ravanplus-chat.hrshahravi.workers.dev
+        run: npm run build
       - name: Verify build output
         run: |
           test -f dist/index.html
