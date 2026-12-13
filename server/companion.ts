@@ -364,12 +364,19 @@ export function endpointFor(config: ModelConfig): string {
   return `${config.baseUrl}/chat/completions`;
 }
 
-/** The body a provider expects. Workers AI takes `messages`, like the others. */
+/**
+ * The body a provider expects. Workers AI takes `messages`, like the others.
+ *
+ * The cap is 800 tokens, not 320: several Workers AI models reason before they
+ * answer, and a 320-token cap was spent on the reasoning, leaving `content`
+ * empty (the account's own answer shape showed `message[content,reasoning_content]`).
+ * The answer itself is still 2–4 sentences; the room is for the thinking.
+ */
 export function requestBodyFor(config: ModelConfig, messages: Message[]): string {
   if (config.provider === 'cloudflare') {
-    return JSON.stringify({ messages, max_tokens: 320, temperature: 0.6 });
+    return JSON.stringify({ messages, max_tokens: 800, temperature: 0.6 });
   }
-  return JSON.stringify({ model: config.model, messages, max_tokens: 320, temperature: 0.6 });
+  return JSON.stringify({ model: config.model, messages, max_tokens: 800, temperature: 0.6 });
 }
 
 /** Text from a string, or from an array of content parts. */
