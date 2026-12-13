@@ -39,6 +39,19 @@ if (config.provider === 'cloudflare' && !process.env.CLOUDFLARE_MODEL) {
 const thinkingOff = (process.env.EVAL_THINKING ?? 'off') !== 'on';
 console.log(`model: ${model} · thinking ${thinkingOff ? 'off (chat_template_kwargs)' : 'on'}`);
 
+/*
+ * A subset of the rooms can be evaluated per run.
+ *
+ * Eighty calls in one job is close to a runner's limit, so the workflow runs four
+ * groups of two rooms in parallel and passes EVAL_ROOMS. Unset means all eighty.
+ */
+const only = (process.env.EVAL_ROOMS ?? '')
+  .split(',')
+  .map((room) => room.trim())
+  .filter(Boolean);
+const SET = only.length > 0 ? ROOM_SCENARIOS.filter((entry) => only.includes(entry.room)) : ROOM_SCENARIOS;
+console.log(`rooms: ${only.length > 0 ? only.join(', ') : 'all'} · ${SET.length} scenarios`);
+
 const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim().slice(0, 260);
 const textOf = (reply: CompanionReply): string => ('text' in reply ? reply.text : `problem: ${reply.problem}`);
 const usageOf = (reply: CompanionReply): string =>
@@ -50,7 +63,7 @@ const results: { entry: RoomScenario; reply: CompanionReply; checks: { name: str
 let inputTokens = 0;
 let outputTokens = 0;
 
-for (const entry of ROOM_SCENARIOS) {
+for (const entry of SET) {
   const reply = await requestCompanionReply(
     entry.prompt,
     entry.lang,
