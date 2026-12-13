@@ -32,6 +32,22 @@ Rules the code enforces, each covered by `server/booking.test.ts`:
 - The clinic token is compared in constant time.
 - No request detail is ever written to a log.
 
+## The companion, in the same service
+
+`POST /api/companion` takes `{ text, lang: 'fa' | 'en', room?, history? }` and answers with the shape
+`{ kind: 'crisis' | 'answer' | 'refused' | 'unavailable', … }`. It is rate limited to 20 messages a
+minute per address, and returns `503` when the model is unavailable so the site can fall back to its
+local engine instead of inventing an answer.
+
+- `room` is one of the clinic's eight room ids (`server/rooms.ts`), each with its own behaviour line
+  taken from the same room data as the 3D clinic. An unknown room falls back to the general companion.
+- A model is **optional**: without `GROQ_API_KEY` the endpoint answers `503` and the site keeps its
+  local engine. `GET /health` never needs a model.
+- `server/evaluateModels.ts` (`npm run eval:models`) compares `openai/gpt-oss-120b` with
+  `qwen/qwen3.8-27b` on synthetic scenarios and writes a report with a human rating column.
+- Retention, the model choice, the redaction rules and where the key goes are in
+  `docs/ai-provider-setup.md`.
+
 ## Running it
 
 ```bash
