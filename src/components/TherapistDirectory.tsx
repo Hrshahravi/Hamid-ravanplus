@@ -542,7 +542,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="therapist-profile-title"
-            className="spatial-glass max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-3xl p-5 sm:rounded-3xl sm:p-6"
+            className="spatial-glass max-h-[92vh] max-h-[92dvh] w-full max-w-2xl touch-pan-y overflow-y-auto overscroll-contain rounded-t-3xl p-5 [-webkit-overflow-scrolling:touch] sm:max-h-[88vh] sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -571,32 +571,44 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
               </button>
             </div>
 
-            <div className="mt-4 space-y-3 text-xs leading-relaxed text-slate-300">
-              {open.rolesFa.length > 0 && (
+            {/*
+              The long profile details appear at the profile step only.
+
+              On a phone they pushed the calendar down to y 679 in an 852 pt
+              screen, so the month was below the fold and the panel's own scroll
+              container is the glass surface — which iOS Safari does not scroll
+              when it carries a backdrop-filter. The booking steps show a compact
+              summary instead, so the month, its days and its month buttons are
+              on screen without any scrolling at all.
+            */}
+            {step === 0 && (
+              <div className="mt-4 space-y-3 text-xs leading-relaxed text-slate-300">
+                {open.rolesFa.length > 0 && (
+                  <div>
+                    <p className="font-semibold text-slate-100">{fa ? 'نقش‌های حرفه‌ای' : 'Professional roles'}</p>
+                    <ul className="mt-1 list-disc space-y-1 ps-5">
+                      {open.rolesFa.map((role) => (
+                        <li key={role}>{role}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {open.specialtiesFa.length > 0 && (
+                  <div>
+                    <p className="font-semibold text-slate-100">{fa ? 'حوزهٔ تخصص' : 'Areas of expertise'}</p>
+                    <p>{open.specialtiesFa.join(' · ')}</p>
+                  </div>
+                )}
                 <div>
-                  <p className="font-semibold text-slate-100">{fa ? 'نقش‌های حرفه‌ای' : 'Professional roles'}</p>
-                  <ul className="mt-1 list-disc space-y-1 ps-5">
-                    {open.rolesFa.map((role) => (
-                      <li key={role}>{role}</li>
-                    ))}
-                  </ul>
+                  <p className="font-semibold text-emerald-200">{fa ? 'مجوزهای ذکرشده در منبع' : 'Credentials stated in the source'}</p>
+                  <p>{open.credentials.length > 0 ? open.credentials.map((code) => CREDENTIAL_FA[code]).join(' · ') : fa ? 'در منبع ذکر نشده است.' : 'Not stated in the source.'}</p>
                 </div>
-              )}
-              {open.specialtiesFa.length > 0 && (
-                <div>
-                  <p className="font-semibold text-slate-100">{fa ? 'حوزهٔ تخصص' : 'Areas of expertise'}</p>
-                  <p>{open.specialtiesFa.join(' · ')}</p>
+                <div className="rounded-2xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-amber-100">
+                  <p className="font-semibold">{fa ? 'نیازمند تأیید از کلینیک' : 'Needs confirmation from the clinic'}</p>
+                  <p className="mt-1">{MISSING_FIELDS_FA.join(' · ')}</p>
                 </div>
-              )}
-              <div>
-                <p className="font-semibold text-emerald-200">{fa ? 'مجوزهای ذکرشده در منبع' : 'Credentials stated in the source'}</p>
-                <p>{open.credentials.length > 0 ? open.credentials.map((code) => CREDENTIAL_FA[code]).join(' · ') : fa ? 'در منبع ذکر نشده است.' : 'Not stated in the source.'}</p>
               </div>
-              <div className="rounded-2xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-amber-100">
-                <p className="font-semibold">{fa ? 'نیازمند تأیید از کلینیک' : 'Needs confirmation from the clinic'}</p>
-                <p className="mt-1">{MISSING_FIELDS_FA.join(' · ')}</p>
-              </div>
-            </div>
+            )}
 
             {step === 0 && open.category !== 'clinical' && (
               <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-slate-300">
