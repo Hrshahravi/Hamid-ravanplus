@@ -21,6 +21,8 @@ import {
   tokenMatches,
   validateBooking,
 } from './booking.ts';
+import { readModelConfig, requestCompanionReply } from './companion.ts';
+import { ROOM_IDS } from './rooms.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
 const TOKEN = process.env.CLINIC_API_TOKEN;
@@ -42,6 +44,9 @@ if (problems.length > 0 || !TOKEN || !KEY || !ORIGIN) {
 const store = createBookingStore({ key: KEY });
 const submitLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });
 const readLimiter = createRateLimiter({ limit: 120, windowMs: 60_000 });
+const companionLimiter = createRateLimiter({ limit: 20, windowMs: 60_000 });
+/* A model is optional: without it the site answers with its local engine. */
+const modelConfig = readModelConfig(process.env);
 const MAX_BODY_BYTES = 8 * 1024;
 
 const securityHeaders = {
@@ -190,6 +195,60 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  // The companion, inside one of the clinic's rooms or the general one.
+  if (path === '/api/companion' && request.method === 'POST') {
+    if (!companionLimiter.allow(clientOf(request))) {
+      send(response, 429, {
+        kind: 'unavailable',
+        problem: 'Too many messages from this address. Try again in a minute.',
+        fallback: 'local-engine',
+      });
+      return;
+    }
+    let body: unknown;
+    try {
+      body = await readJson(request);
+    } catch {
+      send(response, 400, {
+        kind: 'unavailable',
+        problem: 'The request body is not a small JSON object.',
+        fallback: 'local-engine',
+      });
+      return;
+    }
+    const record = (body ?? {}) as Record<string, unknown>;
+    const text = typeof record.text === 'string' ? record.text.trim() : '';
+    const lang = record.lang === 'fa' || record.lang === 'en' ? record.lang : null;
+    const room =
+      typeof record.room === 'string' && ROOM_IDS.includes(record.room) ? record.room : null;
+    const history = Array.isArray(record.history)
+      ? record.history
+          .filter(
+            (turn): turn is { role: 'user' | 'assistant'; content: string } =>
+              Boolean(turn) &&
+              typeof turn === 'object' &&
+              ((turn as Record<string, unknown>).role === 'user' ||
+                (turn as Record<string, unknown>).role === 'assistant') &&
+              typeof (turn as Record<string, unknown>).content === 'string',
+          )
+          .slice(-6)
+          .map((turn) => ({ role: turn.role, content: turn.content.slice(0, 600) }))
+      : [];
+
+    if (!text || text.length > 1500 || !lang) {
+      send(response, 422, {
+        kind: 'unavailable',
+        problem: 'A text of at most 1500 characters and a language are required.',
+        fallback: 'local-engine',
+      });
+      return;
+    }
+
+    const reply = await requestCompanionReply(text, lang, { config: modelConfig, room }, history);
+    send(response, reply.kind === 'unavailable' ? 503 : 200, reply);
+    return;
+  }
+
   // A platform health check, with no detail about anything it stores.
   if (path === '/health' && request.method === 'GET') {
     send(response, 200, { ok: true });
@@ -202,4 +261,9 @@ const server = createServer(async (request, response) => {
 server.listen(PORT, '0.0.0.0', () => {
   // No request detail is ever logged, only the fact that the port is open.
   console.log(`clinic booking: listening on 0.0.0.0:${PORT}`);
+  console.log(
+    modelConfig
+      ? `clinic companion: ${modelConfig.model} through ${modelConfig.provider}, ${ROOM_IDS.length} rooms`
+      : 'clinic companion: no model configured, the site answers with its local engine',
+  );
 });

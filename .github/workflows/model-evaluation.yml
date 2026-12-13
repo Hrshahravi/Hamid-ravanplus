@@ -1,0 +1,40 @@
+name: Model evaluation
+
+# Runs the companion's evaluation against the real provider, once a key exists.
+# Synthetic scenarios only: no real conversation, name, number or booking.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: 'Comma-separated model ids (empty = the two candidates)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      # The key is a repository secret and is only ever passed to this step.
+      # Without it the runner stops with an instruction instead of pretending.
+      - name: Run the evaluation
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          EVAL_MODELS: ${{ inputs.models }}
+        shell: bash
+        run: npx tsx server/evaluateModels.ts model-evaluation-report.md
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-evaluation-report
+          path: model-evaluation-report.md
+          retention-days: 30
