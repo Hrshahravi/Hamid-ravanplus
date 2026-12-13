@@ -13,7 +13,7 @@ import {
   safeFallback,
   type ModelConfig,
 } from './companion';
-import { ROOM_IDS } from './rooms';
+import { ROOM_PROFILES } from './rooms';
 
 /*
  * The companion's server-side model layer, tested without a model.
@@ -289,10 +289,11 @@ test('a refusal, a server error, an empty answer and a timeout all fall back', a
 });
 
 test('every room adds its own behaviour line, and an unknown room adds none', () => {
-  for (const room of ROOM_IDS) {
-    const system = buildMessages('سلام', 'fa', [], room)[0].content;
-    assert.ok(system.includes('درمان'), room);
-    assert.equal(system.includes('The person is not inside one of the clinic rooms.'), false, room);
+  for (const profile of ROOM_PROFILES) {
+    const system = buildMessages('سلام', 'fa', [], profile.id)[0].content;
+    assert.ok(system.includes(profile.nameFa), profile.id);
+    assert.ok(system.includes(profile.purposeFa), profile.id);
+    assert.equal(system.includes('The person is not inside one of the clinic rooms.'), false, profile.id);
   }
 
   const general = buildMessages('سلام', 'fa')[0].content;

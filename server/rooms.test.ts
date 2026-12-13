@@ -40,7 +40,7 @@ test('every room has its own behaviour line, and none is the generic one', () =>
   }
 });
 
-test('a room prompt names the room and forbids a diagnosis', () => {
+test('a room prompt names the room and the purpose the clinic records for it', () => {
   for (const room of ROOMS) {
     const persian = roomPrompt(room.id, 'fa');
     const english = roomPrompt(room.id, 'en');
