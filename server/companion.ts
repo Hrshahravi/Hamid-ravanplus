@@ -367,16 +367,54 @@ export function endpointFor(config: ModelConfig): string {
 /**
  * The body a provider expects. Workers AI takes `messages`, like the others.
  *
- * The cap is 800 tokens, not 320: several Workers AI models reason before they
- * answer, and a 320-token cap was spent on the reasoning, leaving `content`
- * empty (the account's own answer shape showed `message[content,reasoning_content]`).
- * The answer itself is still 2–4 sentences; the room is for the thinking.
+ * Workers AI documents `max_tokens` as deprecated in favour of
+ * `max_completion_tokens` (its model page, read 2026-12-14), and this model
+ * reasons before it answers: with `max_tokens` the reasoning consumed the budget
+ * and `content` came back empty for six of nine scenarios. `chat_template_kwargs`
+ * is a documented object parameter, so the thinking-off probe passes
+ * `{ enable_thinking: false }` inside it rather than inventing a field.
  */
-export function requestBodyFor(config: ModelConfig, messages: Message[]): string {
+export function requestBodyFor(
+  config: ModelConfig,
+  messages: Message[],
+  disableThinking = false,
+): string {
   if (config.provider === 'cloudflare') {
-    return JSON.stringify({ messages, max_tokens: 800, temperature: 0.6 });
+    return JSON.stringify({
+      messages,
+      max_completion_tokens: 1200,
+      temperature: 0.6,
+      ...(disableThinking ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+    });
   }
   return JSON.stringify({ model: config.model, messages, max_tokens: 800, temperature: 0.6 });
+}
+
+export interface Usage {
+  input?: number;
+  output?: number;
+}
+
+/**
+ * Token usage, from either shape.
+ *
+ * Workers AI puts it under `result.usage`; an OpenAI-compatible service puts it
+ * at the top level. Numbers only, so a report can compute cost without guessing.
+ */
+export function usageFromResponse(provider: Provider, body: unknown): Usage | null {
+  if (!body || typeof body !== 'object') return null;
+  const record = body as Record<string, unknown>;
+  const holder =
+    provider === 'cloudflare' && record.result && typeof record.result === 'object'
+      ? ((record.result as Record<string, unknown>).usage as Record<string, unknown> | undefined)
+      : (record.usage as Record<string, unknown> | undefined);
+  if (!holder || typeof holder !== 'object') return null;
+  const input = holder.prompt_tokens ?? holder.input_tokens;
+  const output = holder.completion_tokens ?? holder.output_tokens;
+  const usage: Usage = {};
+  if (typeof input === 'number') usage.input = input;
+  if (typeof output === 'number') usage.output = output;
+  return usage.input === undefined && usage.output === undefined ? null : usage;
 }
 
 /** Text from a string, or from an array of content parts. */
@@ -471,7 +509,7 @@ export function responseShape(body: unknown): string {
 
 export type CompanionReply =
   | { kind: 'crisis'; text: string; escalated: true; room: string | null }
-  | { kind: 'answer'; text: string; escalated: false; room: string | null; redacted: boolean }
+  | { kind: 'answer'; text: string; escalated: false; room: string | null; redacted: boolean; usage?: Usage }
   | { kind: 'refused'; text: string; reason: 'prompt-injection'; room: string | null }
   | {
       kind: 'unavailable';
@@ -490,14 +528,16 @@ export interface CompanionOptions {
   room?: string | null;
   /** The deployment facts a provider's terms depend on. */
   use?: UseFacts;
+  /** Extra attempts after a 5xx or a network failure; 0 disables the retry. */
+  retries?: number;
+  /** The probe: ask a reasoning model not to think, through the documented field. */
+  disableThinking?: boolean;
   /**
    * Set only by the evaluation runner, which sends synthetic scenarios rather
    * than anything a person wrote. Without it the safe facts apply, so production
    * cannot bypass a provider's terms by forgetting to pass them.
    */
   evaluation?: boolean;
-  /** Extra attempts after a 5xx or a network failure; 0 disables the retry. */
-  retries?: number;
 }
 
 const TIMEOUT_MS = 20_000;
@@ -585,7 +625,7 @@ export async function requestCompanionReply(
             'content-type': 'application/json',
             authorization: `Bearer ${config.apiKey}`,
           },
-          body: requestBodyFor(config, buildMessages(cleaned, lang, history, room)),
+          body: requestBodyFor(config, buildMessages(cleaned, lang, history, room), options.disableThinking === true),
           signal: controller.signal,
         });
       } catch {
@@ -649,7 +689,15 @@ export async function requestCompanionReply(
 
       // Rule 2: an answer that reads like a diagnosis is replaced, not softened.
       const answer = looksLikeDiagnosis(text) ? safeFallback(lang) : text.trim();
-      return { kind: 'answer', text: answer, escalated: false, room, redacted };
+      const usage = usageFromResponse(config.provider, parsed) ?? undefined;
+      return {
+        kind: 'answer',
+        text: answer,
+        escalated: false,
+        room,
+        redacted,
+        ...(usage ? { usage } : {}),
+      };
     }
 
     return { kind: 'unavailable', problem: lastProblem, fallback: 'local-engine' };
