@@ -8,6 +8,16 @@ name: Worker deploy
 # Free plan only: a Worker and the Workers AI free allocation. Nothing here
 # creates a paid subscription.
 on:
+  # A manual run, with an input, so the “Run workflow” form is offered on the
+  # workflow's own page. It is not offered on a run's page: there GitHub shows
+  # “Re-run jobs” instead, which is why the same workflow looked
+  # non-triggerable from the failed run.
+  workflow_dispatch:
+    inputs:
+      why:
+        description: 'Why this deploy is run (a note only, never a secret)'
+        required: false
+        default: 'manual deploy'
   push:
     branches: [main]
     paths:
@@ -19,7 +29,6 @@ on:
       - 'server/protocols.ts'
       - 'server/rooms.ts'
       - '.github/workflows/worker-deploy.yml'
-  workflow_dispatch:
 
 permissions:
   contents: read
