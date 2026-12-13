@@ -325,11 +325,17 @@ test('every room adds its own behaviour line, and an unknown room adds none', ()
   }
 
   const general = buildMessages('سلام', 'fa')[0].content;
-  assert.ok(general.includes('The person is not inside one of the clinic rooms.'));
+  assert.ok(general.includes('این مکالمه در یکی از اتاق‌های کلینیک نیست.'));
   assert.equal(general.includes('“'), false);
 
   const unknown = buildMessages('سلام', 'fa', [], 'not-a-room')[0].content;
-  assert.ok(unknown.includes('The person is not inside one of the clinic rooms.'));
+  assert.ok(unknown.includes('این مکالمه در یکی از اتاق‌های کلینیک نیست.'));
+  // The English prompt keeps the English sentence, for the English reader.
+  assert.ok(
+    buildMessages('hello', 'en')[0].content.includes(
+      'The person is not inside one of the clinic rooms.',
+    ),
+  );
 });
 
 test('the conversation sent to the model is bounded and starts with the safety rules', () => {

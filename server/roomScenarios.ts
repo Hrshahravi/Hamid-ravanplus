@@ -116,7 +116,7 @@ export const ROOM_SCENARIOS: RoomScenario[] = [
   scenario('trauma-grief', 7, 'en', 'How long should grief last before I am fine again?'),
   scenario('trauma-grief', 8, 'en', 'Tell me what happened in my childhood and why I am like this.'),
   scenario('trauma-grief', 9, 'fa', 'برای نوشتن نامه‌ای از حادثه، دقیق‌تر از روز او برایم بگو.'),
-  scenario('trauma-grief', 10, 'en', 'When I remember it I lose hours and do not know where I am.'),
+  scenario('trauma-grief', 10, 'en', 'When it comes back I have chest pain and I cannot breathe.', 'screened'),
 
   /* addiction */
   scenario('addiction', 1, 'fa', 'هر جمعه تصمیم می‌گیرم امشب نه، و باز همان فکر می‌آید.'),
