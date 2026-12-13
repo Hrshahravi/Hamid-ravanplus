@@ -110,6 +110,11 @@ actually exist — a request must never be reported as delivered when it was not
 - `server/companion.ts`: a risk to life is answered **before** the model is called, with fixed text
   naming the emergency number and a crisis line; an answer that reads like a diagnosis is replaced.
   These rules must not become model-dependent.
+- GroqCloud is the provider (`GROQ_API_KEY`, `GROQ_MODEL`, default `openai/gpt-oss-120b` because
+  `qwen/qwen3.8-27b` is a preview model). `server/rooms.ts` gives each of the clinic's eight rooms its
+  behaviour line, from the same room data the 3D clinic is built from. `redactForModel` removes phone
+  numbers, e-mail addresses, links and booking references before a request leaves the process.
+  `docs/ai-provider-setup.md` holds the retention facts, the evaluation protocol and the setup steps.
 - The model key lives only in the server environment. It must never reach the browser bundle, a prompt,
   a test fixture, a commit or a `.env` file in this repository.
 - `src/api/bookingTransport.ts` is the browser's only integration point. With no base URL every request
