@@ -17,6 +17,10 @@ connection.
 
 Source: `https://ai.google.dev/gemini-api/docs/openai`, read on 2026-12-14.
 
+An unauthenticated request to `…/v1beta/openai/models` answers **404**, not 401, so whether the model
+list is reachable can only be confirmed with a real key — that is what the *Gemini models* workflow is
+for. Neither that list nor any completion has been called with a key in this repository.
+
 `npm run models:gemini` (or *Actions → “Gemini models” → Run workflow*) lists every model the key can
 reach and prints the Flash model to put in `GEMINI_MODEL`. If the account cannot reach
 `gemini-2.5-flash`, `chooseGeminiModel` picks a stable Flash model from that list instead of the code
