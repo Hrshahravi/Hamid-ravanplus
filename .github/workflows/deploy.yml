@@ -30,6 +30,13 @@ jobs:
       # Tests must pass: the data module no longer imports .jpg files, so node:test
       # can load it. A red test fails the build from here on.
       - run: npm test
+      # The run above ends with its summary; this repeats it only when it failed
+      # and prints the failing cases, so the end of the log names them.
+      - name: Show the failing unit tests
+        if: failure()
+        shell: bash
+        run: |
+          npm test 2>&1 | grep -B 2 -A 14 "^not ok" | head -80 || true
       - run: npm run build
       - name: Verify build output
         run: |

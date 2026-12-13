@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const VIEWPORTS = [320, 360, 375, 768, 1024, 1440];
+const VIEWPORTS = [320, 360, 375, 393, 430, 768, 1024, 1440];
 
 /** Diagnostics first: a failure must name the viewport, the measured widths and
  *  each offender with its computed layout, so the cause is visible in CI. */
