@@ -550,7 +550,14 @@ export async function requestCompanionReply(
         };
       }
 
-      const text = textFromResponse(config.provider, await response.json());
+      // A proxy or an outage can answer with HTML instead of JSON; that is a
+      // failure to fall back from, not an exception thrown at the caller.
+      let text: string | null = null;
+      try {
+        text = textFromResponse(config.provider, await response.json());
+      } catch {
+        text = null;
+      }
       if (typeof text !== 'string' || !text.trim()) {
         return {
           kind: 'unavailable',
