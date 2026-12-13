@@ -55,6 +55,7 @@ export const FAMILY_RATIONALE: Record<SpecialityFamily, string> = {
 const RAW_MAP: Record<string, SpecialityFamily> = {
   // Work with one adult.
   'مشاوره فردی': 'individual',
+  'مشاوره بالینی': 'individual',
   'روان‌درمانگر فردی': 'individual',
   'روان‌درمانی فردی': 'individual',
   'روان‌شناسی سلامت': 'individual',
