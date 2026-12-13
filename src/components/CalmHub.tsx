@@ -345,6 +345,19 @@ export function CalmHub({
                 msg.id === 'msg-welcome' && lang === 'fa'
                   ? 'به این فضای آرام خوش آمدید. هر کدام از حس‌های پایین را لمس کنید یا فکرتان را بنویسید—نیازی به توضیح کامل نیست.'
                   : msg.text;
+              /*
+               * Where an answer came from is always visible: the real model, the
+               * local engine, or a failed request. A visitor must never read a
+               * local or failed reply as an AI answer.
+               */
+              const sourceLabel =
+                msg.sender !== 'companion' || !msg.source
+                  ? null
+                  : msg.source === 'model'
+                    ? lang === 'fa' ? 'پاسخ از مدل Gemma 4' : 'Gemma 4 model answer'
+                    : msg.source === 'error'
+                      ? lang === 'fa' ? 'خطا — پاسخ مدل دریافت نشد' : 'Error — no model answer'
+                      : lang === 'fa' ? 'موتور محلی — هوش مصنوعی متصل نیست' : 'Local engine — AI not connected';
               return (
                 <div
                   key={msg.id}
@@ -358,10 +371,26 @@ export function CalmHub({
                         ? 'bg-sky-200 text-slate-950'
                         : msg.urgent
                           ? 'border border-rose-300/50 bg-rose-400/15 text-rose-50'
-                          : 'border border-white/10 bg-white/[0.045] text-slate-100'
+                          : msg.source === 'error'
+                            ? 'border border-rose-300/40 bg-rose-400/10 text-rose-100'
+                            : 'border border-white/10 bg-white/[0.045] text-slate-100'
                     }`}
                   >
                     <p>{displayText}</p>
+                    {sourceLabel && (
+                      <p
+                        data-testid="companion-source"
+                        className={`mt-1.5 text-[11px] ${
+                          msg.source === 'error'
+                            ? 'text-rose-200'
+                            : msg.source === 'model'
+                              ? 'text-sky-200'
+                              : 'text-slate-400'
+                        }`}
+                      >
+                        {sourceLabel}
+                      </p>
+                    )}
                     {msg.urgent && (
                       <button
                         type="button"

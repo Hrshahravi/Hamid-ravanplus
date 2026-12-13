@@ -61,6 +61,13 @@ export interface ChatMessage {
   timestamp: string;
   /** Set when the message points the user to emergency / professional help. */
   urgent?: boolean;
+  /**
+   * Where the words came from: the real model, the local engine, or an error.
+   *
+   * A local answer is labelled as local in the UI and never shown as an AI
+   * answer; an error is shown as an error, never as a reply.
+   */
+  source?: 'model' | 'local' | 'error';
   suggestedSchedule?: {
     title: string;
     timeSlot: string;

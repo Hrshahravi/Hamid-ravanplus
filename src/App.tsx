@@ -16,6 +16,7 @@ import {
   INITIAL_PEERS,
   INITIAL_SOCIAL_FEED,
 } from './data/platformsData';
+import { hasLiveChat, sendChatMessage } from './api/chatClient';
 import { useCheckIn } from './hooks/useCheckIn';
 import { localizePathway, UI_STRINGS } from './i18n/translations';
 import {
@@ -198,7 +199,7 @@ export default function App() {
     };
   }, [breathingActive]);
 
-  const handleSendCompanionMessage = (text: string, pathwayOverride?: ClinicalPathway) => {
+  const handleSendCompanionMessage = async (text: string, pathwayOverride?: ClinicalPathway) => {
     const nowLabel = new Date().toLocaleTimeString(lang === 'fa' ? 'fa-IR' : [], {
       hour: '2-digit',
       minute: '2-digit',
@@ -209,18 +210,61 @@ export default function App() {
       text,
       timestamp: nowLabel,
     };
+    const history = messages
+      .filter((message) => message.id !== 'msg-welcome')
+      .slice(-6)
+      .map((message) => ({
+        role: message.sender === 'user' ? ('user' as const) : ('assistant' as const),
+        content: message.text,
+      }));
+    setMessages((prev) => [...prev, userMsg]);
+
+    /*
+     * A real model answer when the chat API is configured, and a labelled local
+     * answer when it is not. The two are never mixed: a failed request becomes an
+     * error message, not a local reply wearing an AI badge.
+     */
+    if (hasLiveChat()) {
+      const outcome = await sendChatMessage({ message: text, lang, room: null, history });
+      if (outcome.kind === 'error') {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `msg-c-${Date.now()}`,
+            sender: 'companion',
+            text: outcome.problem,
+            timestamp: nowLabel,
+            source: 'error',
+          },
+        ]);
+        return;
+      }
+      if (outcome.kind !== 'local') {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `msg-c-${Date.now()}`,
+            sender: 'companion',
+            text: outcome.text,
+            timestamp: nowLabel,
+            source: 'model',
+            urgent: outcome.kind === 'crisis',
+          },
+        ]);
+        return;
+      }
+    }
+
     const replyPayload = generateCompanionReply(
       text,
       selectedMood,
       pathwayOverride ?? companionContextPathway,
       lang,
     );
-    const companionMsg: ChatMessage = {
-      id: `msg-c-${Date.now() + 1}`,
-      timestamp: nowLabel,
-      ...replyPayload,
-    };
-    setMessages((prev) => [...prev, userMsg, companionMsg]);
+    setMessages((prev) => [
+      ...prev,
+      { id: `msg-c-${Date.now()}`, timestamp: nowLabel, source: 'local', ...replyPayload },
+    ]);
   };
 
   const handleQuickReliefFromPathway = (pathway: ClinicalPathway) => {
