@@ -60,8 +60,10 @@ export interface BookingRequest {
   date: string;
   /** A preferred window the visitor asks for; this is not confirmed availability. */
   window: string;
-  fullName: string;
-  mobile: string;
+  /** The visitor's name. Held for this visit only, never written to storage. */
+  fullName?: string;
+  /** The visitor's mobile. Held for this visit only, never written to storage. */
+  mobile?: string;
   status: 'pending-confirmation' | 'cancelled';
   createdAt: string;
 }
@@ -304,7 +306,20 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
       status: 'pending-confirmation',
       createdAt: new Date().toISOString(),
     };
-    const next = [request, ...requests];
+    /*
+     * Privacy: the name and mobile number are kept for this visit only.
+     *
+     * They were being written into localStorage with every request, which left a
+     * real person's name and phone number on the device long after they had left
+     * the page. Nothing here can send them to the clinic anyway, so the saved
+     * record holds only what identifies the request — therapist, date, window,
+     * reference and status — and the contact details live in memory until the tab
+     * is closed.
+     */
+    const { fullName: contactName, mobile: contactMobile, ...rest } = request;
+    void contactName;
+    void contactMobile;
+    const next: BookingRequest[] = [rest, ...requests];
     setRequests(next);
     writeRequests(next);
     setProblem('');
