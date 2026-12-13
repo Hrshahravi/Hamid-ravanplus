@@ -28,15 +28,12 @@ jobs:
           exit 1
       - name: Run the browser tests
         shell: bash
+        # The clinic's eight-room photo walk is a rendering job: on a software
+        # renderer it needs minutes and it times out here, so it belongs to the
+        # visual review workflow, which has its own run and its own pictures.
         run: |
           set -o pipefail
-          npx playwright test 2>&1 | tee playwright-output.log
-      # The failing tests print their diagnostics first, so make sure they reach
-      # the end of this job's log instead of scrolling out of it.
-      - name: Show each failure's diagnostics
-        if: failure()
-        shell: bash
-        run: awk '/^  [0-9]+\) \[chromium\]/{show=1} show' playwright-output.log | head -160
+          npx playwright test --grep-invert "screenshot" 2>&1 | tee playwright-output.log
       - name: Upload the Playwright report
         if: always()
         uses: actions/upload-artifact@v4
@@ -44,3 +41,10 @@ jobs:
           name: playwright-report
           path: playwright-report
           retention-days: 7
+      # Last, so the failures are the end of this log rather than a section the
+      # artifact upload scrolls away from.
+      - name: Show every failure
+        if: failure()
+        shell: bash
+        run: |
+          grep -n -A 20 "^  [0-9]*) \[chromium\]" playwright-output.log | head -160 || true

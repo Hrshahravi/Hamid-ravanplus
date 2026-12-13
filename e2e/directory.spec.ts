@@ -11,6 +11,10 @@ import { expect, test, type Page } from '@playwright/test';
  */
 
 const DIRECTORY = '[data-testid="therapist-directory"]';
+const STORE = 'ravanplus.support.requests.v1';
+
+/* The cards themselves: a card holds its own specialities in a list. */
+const cards = (page: Page) => page.getByTestId('therapist-list').locator(':scope > li');
 
 async function openDirectory(page: Page): Promise<void> {
   await page.goto('/');
@@ -21,15 +25,19 @@ async function openDirectory(page: Page): Promise<void> {
   await expect(page.getByTestId('therapist-directory')).toBeVisible();
 }
 
+async function openFirstProfile(page: Page): Promise<void> {
+  await cards(page).first().getByRole('button', { name: /View profile/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+}
+
 test('the list leads with the clinic’s chosen colleague and offers only useful filters', async ({
   page,
 }) => {
   await openDirectory(page);
 
-  const list = page.getByTestId('therapist-list');
-  await expect(list.locator('li')).toHaveCount(44);
-  await expect(list.locator('li').first()).toContainText('منیره حاتمی');
-  await expect(list.locator('li').first()).toContainText('Featured');
+  await expect(cards(page)).toHaveCount(44);
+  await expect(cards(page).first()).toContainText('منیره حاتمی');
+  await expect(cards(page).first()).toContainText('Featured');
 
   // The source states online consultation for the centre, not per colleague, so
   // an Online chip would always answer with an empty list.
@@ -39,7 +47,7 @@ test('the list leads with the clinic’s chosen colleague and offers only useful
 
   // The method filter that is offered still narrows the list.
   await directory.getByRole('button', { name: 'In person', exact: true }).click();
-  await expect(list.locator('li')).toHaveCount(44);
+  await expect(cards(page)).toHaveCount(44);
 });
 
 test('the speciality row shows its first rows and then the rest on request', async ({ page }) => {
@@ -64,18 +72,14 @@ test('a search that matches nobody says so and can be cleared', async ({ page })
   await expect(page.getByTestId('therapist-list')).toHaveCount(0);
 
   await directory.getByRole('button', { name: 'Clear filters', exact: true }).click();
-  await expect(page.getByTestId('therapist-list').locator('li')).toHaveCount(44);
+  await expect(cards(page)).toHaveCount(44);
   await expect(directory.getByRole('searchbox')).toHaveValue('');
 });
 
 test('the profile closes on Escape and returns the focus to its card', async ({ page }) => {
   await openDirectory(page);
 
-  const card = page
-    .getByTestId('therapist-list')
-    .locator('li')
-    .first()
-    .getByRole('button', { name: /View profile/ });
+  const card = cards(page).first().getByRole('button', { name: /View profile/ });
   await card.click();
 
   const dialog = page.getByRole('dialog');
@@ -89,13 +93,7 @@ test('the profile closes on Escape and returns the focus to its card', async ({ 
 
 test('a request is recorded without the visitor’s name or phone number', async ({ page }) => {
   await openDirectory(page);
-
-  await page
-    .getByTestId('therapist-list')
-    .locator('li')
-    .first()
-    .getByRole('button', { name: /View profile/ })
-    .click();
+  await openFirstProfile(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Request an appointment' }).click();
 
@@ -115,9 +113,7 @@ test('a request is recorded without the visitor’s name or phone number', async
   await expect(dialog.getByText('Your request was recorded')).toBeVisible();
   await expect(dialog.getByText(/This is a request, not a confirmed appointment/)).toBeVisible();
 
-  const stored = await page.evaluate(() =>
-    window.localStorage.getItem('ravanplus.support.requests.v1'),
-  );
+  const stored = await page.evaluate((key) => window.localStorage.getItem(key), STORE);
   expect(stored).not.toBeNull();
   const requests = JSON.parse(stored ?? '[]') as Record<string, unknown>[];
   expect(requests).toHaveLength(1);
@@ -128,11 +124,52 @@ test('a request is recorded without the visitor’s name or phone number', async
   expect(stored).not.toContain('کاربر آزمایشی');
 });
 
+test('a hand-edited or older stored list cannot break the directory', async ({ page }) => {
+  await page.addInitScript((key) => {
+    window.localStorage.setItem(
+      key,
+      JSON.stringify([
+        null,
+        42,
+        { reference: 'legacy-without-fields', fullName: 'کاربر قدیمی', mobile: '09120000000' },
+        {
+          reference: 'RP-2026-1000',
+          therapistId: 'hatami',
+          therapistNameFa: 'منیره حاتمی',
+          mode: 'in-person',
+          date: '1405/09/22',
+          window: '۹ تا ۱۱',
+          fullName: 'کاربر قدیمی',
+          mobile: '09120000000',
+          status: 'pending-confirmation',
+          createdAt: '2026-12-13T00:00:00.000Z',
+        },
+      ]),
+    );
+  }, STORE);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+
+  await openDirectory(page);
+
+  // The list still renders, and only the record that is a request survives.
+  await expect(cards(page)).toHaveCount(44);
+  await expect(page.getByText('RP-2026-1000')).toBeVisible();
+  expect(errors).toEqual([]);
+
+  // The name and the phone number an older version saved are gone from the device.
+  const stored = await page.evaluate((key) => window.localStorage.getItem(key), STORE);
+  expect(stored).not.toBeNull();
+  expect(stored).not.toContain('09120000000');
+  expect(stored).not.toContain('کاربر قدیمی');
+  expect(JSON.parse(stored ?? '[]')).toHaveLength(1);
+});
+
 /** The same measurement as e2e/a11y.spec.ts, scoped to one part of the page. */
 async function touchTargets(page: Page, selector: string) {
   return page.evaluate((scoped) => {
     const root = document.querySelector(scoped) as HTMLElement | null;
-    if (!root) return { missing: scoped };
+    if (!root) return { missing: scoped, small: [], short: [] };
     const small: string[] = [];
     const short: string[] = [];
     for (const node of Array.from(root.querySelectorAll('*'))) {
@@ -157,49 +194,6 @@ async function touchTargets(page: Page, selector: string) {
   }, selector);
 }
 
-test('a hand-edited or older stored list cannot break the directory', async ({ page }) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem(
-      'ravanplus.support.requests.v1',
-      JSON.stringify([
-        null,
-        42,
-        { reference: 'legacy-without-fields', fullName: 'کاربر قدیمی', mobile: '09120000000' },
-        {
-          reference: 'RP-2026-1000',
-          therapistId: 'hatami',
-          therapistNameFa: 'منیره حاتمی',
-          mode: 'in-person',
-          date: '1405/09/22',
-          window: '۹ تا ۱۱',
-          fullName: 'کاربر قدیمی',
-          mobile: '09120000000',
-          status: 'pending-confirmation',
-          createdAt: '2026-12-13T00:00:00.000Z',
-        },
-      ]),
-    );
-  });
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-
-  await openDirectory(page);
-
-  // The list still renders, and only the record that is a request survives.
-  await expect(page.getByTestId('therapist-list').locator('li')).toHaveCount(44);
-  await expect(page.getByText('RP-2026-1000')).toBeVisible();
-  expect(errors).toEqual([]);
-
-  // The name and the phone number an older version saved are gone from the device.
-  const stored = await page.evaluate(() =>
-    window.localStorage.getItem('ravanplus.support.requests.v1'),
-  );
-  expect(stored).not.toBeNull();
-  expect(stored).not.toContain('09120000000');
-  expect(stored).not.toContain('کاربر قدیمی');
-  expect(JSON.parse(stored ?? '[]')).toHaveLength(1);
-});
-
 test('every control keeps a 44px target and no text drops below 12px', async ({ page }) => {
   await openDirectory(page);
 
@@ -208,12 +202,7 @@ test('every control keeps a 44px target and no text drops below 12px', async ({ 
   expect(list.short).toEqual([]);
 
   // The booking step holds the calendar, its month buttons and its day buttons.
-  await page
-    .getByTestId('therapist-list')
-    .locator('li')
-    .first()
-    .getByRole('button', { name: /View profile/ })
-    .click();
+  await openFirstProfile(page);
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Request an appointment' }).click();
 
@@ -233,23 +222,28 @@ test.describe('on a phone', () => {
       .click();
     await expect(page.getByTestId('therapist-directory')).toBeVisible();
 
-    await page
-      .getByTestId('therapist-list')
-      .locator('li')
-      .first()
-      .getByRole('button', { name: /View profile/ })
-      .click();
+    await openFirstProfile(page);
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Request an appointment' }).click();
 
+    const viewport = page.viewportSize();
+    expect(viewport).not.toBeNull();
     const calendar = dialog.getByRole('group', { name: 'Jalali calendar' });
     await expect(calendar).toBeVisible();
+
     const box = await calendar.boundingBox();
     expect(box).not.toBeNull();
-    expect(box!.y).toBeGreaterThanOrEqual(0);
-    expect(box!.y + box!.height).toBeLessThanOrEqual(852);
+    const measured = {
+      top: Math.round(box!.y),
+      bottom: Math.round(box!.y + box!.height),
+      height: Math.round(box!.height),
+      screen: viewport!.height,
+      dialogScroll: await dialog.evaluate((node) => node.scrollTop),
+    };
+    // The month, its days and its buttons are on screen as the step opens.
+    expect(measured.top, JSON.stringify(measured)).toBeGreaterThanOrEqual(0);
+    expect(measured.bottom, JSON.stringify(measured)).toBeLessThanOrEqual(measured.screen);
 
-    // The month buttons and every bookable day are on screen too.
     await expect(dialog.getByRole('button', { name: 'Previous month' })).toBeInViewport();
     await expect(dialog.getByRole('button', { name: 'Next month' })).toBeInViewport();
     const days = dialog.locator('[role="group"][aria-label="Jalali calendar"] > button');

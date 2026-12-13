@@ -42,6 +42,13 @@ jobs:
         env:
           VISUAL_REVIEW: '1'
         run: npx playwright test e2e/visual-review.spec.ts
+      # A picture of the corridor and of each of the eight rooms. It lives here
+      # rather than in the browser-test gate: a software renderer needs minutes
+      # for eight rooms, and a timeout there said nothing about the page.
+      - name: Photograph the corridor and the rooms
+        if: always()
+        timeout-minutes: 30
+        run: npx playwright test e2e/screenshots.spec.ts --timeout=300000
       # The Social Media module is photographed by its own suite: the clinic is
       # never evidence of social quality, and vice versa.
       - name: Render the social module
