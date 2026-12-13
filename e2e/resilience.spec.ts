@@ -20,7 +20,7 @@ test('a render error shows a readable page, not a blank one', async ({ page }) =
   const fallback = page.getByTestId('app-error');
   await expect(fallback).toBeVisible();
   await expect(fallback).toContainText('نمایش این صفحه متوقف شد');
-  await expect(fallback).toContainText('Something went wrong');
+  await expect(fallback).toContainText('Drawing this page stopped');
 
   // It must not be a dead end: a reload, and the crisis lines, always.
   await expect(fallback.getByRole('button', { name: /Reload|بارگذاری دوباره/ })).toBeVisible();
