@@ -303,7 +303,7 @@ test('a refusal, a server error, an empty answer and a timeout all fall back', a
       })) as typeof fetch,
   });
   assert.equal(slow.kind, 'unavailable');
-  if (slow.kind === 'unavailable') assert.match(slow.problem, /could not be reached/);
+  if (slow.kind === 'unavailable') assert.match(slow.problem, /too long|could not be reached/);
 
   const withoutModel = await requestCompanionReply('I feel low today', 'en', { config: null });
   assert.equal(withoutModel.kind, 'unavailable');

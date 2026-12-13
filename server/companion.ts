@@ -407,6 +407,16 @@ export async function requestCompanionReply(
 
   try {
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      // Once the timeout has fired, another attempt cannot settle: return now
+      // rather than waiting on a request that will never answer.
+      if (controller.signal.aborted) {
+        return {
+          kind: 'unavailable',
+          problem: 'The model took too long to answer.',
+          fallback: 'local-engine',
+        };
+      }
+
       let response: Response;
       try {
         response = await fetcher(`${config.baseUrl}/chat/completions`, {
