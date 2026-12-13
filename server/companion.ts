@@ -62,12 +62,12 @@ export const CLOUDFLARE_BASE_URL = 'https://api.cloudflare.com/client/v4';
 /**
  * The model used when `CLOUDFLARE_MODEL` is not set.
  *
- * It is a documented multilingual instruction model, but it is not *assumed* to be
- * reachable: `npm run models:cloudflare` reads the account's own catalogue, and
- * `chooseCloudflareModel` falls back within that list. The evaluation report
- * records the exact id it used.
+ * Read from this account's own catalogue on 2026-12-13: 53 models, 22 of them
+ * text-generation, and `@cf/google/gemma-3-12b-it` was **not** among them, so the
+ * preference order chose this one. It is still not assumed: `chooseCloudflareModel`
+ * keeps it only while the catalogue lists it.
  */
-export const DEFAULT_CLOUDFLARE_MODEL = '@cf/google/gemma-3-12b-it';
+export const DEFAULT_CLOUDFLARE_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 
 /** GroqCloud's hosted models, as its documentation lists them. */
 export const GROQ_MODELS = {

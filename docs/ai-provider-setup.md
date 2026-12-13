@@ -113,7 +113,7 @@ until a server host exists (see `server/README.md`) — that is a blocker, not a
 | --- | --- |
 | Secrets | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` — both server-only |
 | Model | read from the account's own catalogue; `CLOUDFLARE_MODEL` overrides it |
-| Default id | `@cf/google/gemma-3-12b-it` — a documented multilingual instruction model, **not** assumed reachable |
+| Default id | `@cf/google/gemma-4-26b-a4b-it` — read from this account's own catalogue on 2026-12-13, **not** assumed |
 | Endpoint | `POST https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/run/{MODEL}` |
 | Auth | `Authorization: Bearer $CLOUDFLARE_API_TOKEN`; the account id is in the path and is not a credential |
 | Response | `{ result: { response }, success }` — a refusal arrives as `200` with `success: false`, so the flag is read before the text |
