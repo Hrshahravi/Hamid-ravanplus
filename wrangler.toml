@@ -1,0 +1,20 @@
+# The RavanPlus chat API on Cloudflare Workers (free plan).
+#
+# Deployed by .github/workflows/worker-deploy.yml with the repository secrets
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. No API token lives in the
+# Worker: Workers AI is reached through the `AI` binding below.
+#
+# This file does not affect the GitHub Pages site: Pages publishes `dist/`, and
+# this only tells wrangler what to upload.
+
+name = "ravanplus-chat"
+main = "worker/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[vars]
+ALLOWED_ORIGIN = "https://hrshahravi.github.io"
+CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
