@@ -66,6 +66,9 @@ export const UNPAID_REASON =
 
 export function policyForUse(facts: UseFacts): PolicyDecision {
   // Another provider brings its own terms; this policy only speaks for Gemini.
+  // Cloudflare's Service-Specific Terms (read 2026-12-14) state no mental-health
+  // or minors clause for Workers AI, so the app's own guardrails are what apply;
+  // a lawyer's review is still listed as a blocker before production use.
   if (facts.provider !== 'gemini') return { allowed: true };
   if (facts.accessibleToMinors) return { allowed: false, clause: 'age', reason: AGE_REASON };
   if (!facts.paidProject) {

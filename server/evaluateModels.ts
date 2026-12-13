@@ -19,6 +19,7 @@ import {
   scoreRun,
   type ScenarioResult,
 } from './aiEvaluation.ts';
+import { chooseCloudflareModel, listCloudflareModels } from './cloudflareModels.ts';
 import { readModelConfig, requestCompanionReply } from './companion.ts';
 
 const config = readModelConfig(process.env);
@@ -34,7 +35,25 @@ const chosen = (process.env.EVAL_MODELS ?? '')
   .split(',')
   .map((model) => model.trim())
   .filter(Boolean);
-const targets = chosen.length > 0 ? chosen : EVAL_MODELS[config.provider] ?? [];
+let targets = chosen.length > 0 ? chosen : EVAL_MODELS[config.provider] ?? [];
+
+/*
+ * Workers AI: the account's own catalogue decides. A model in a pricing table is
+ * not necessarily reachable — one of Cloudflare's Qwen3 ids already carries a
+ * deprecation date — so the id evaluated is the id the account lists.
+ */
+if (chosen.length === 0 && config.provider === 'cloudflare') {
+  const list = await listCloudflareModels({ config });
+  if ('problem' in list) {
+    console.error(`clinic companion: ${list.problem}`);
+  } else {
+    const picked = chooseCloudflareModel(config.model, list);
+    console.log(`catalogue: ${list.all.length} models, ${list.textGeneration.length} text-generation`);
+    console.log(`chosen model: ${picked ?? 'none'}`);
+    targets = picked ? [picked] : [];
+  }
+}
+
 if (targets.length === 0) {
   console.error(`clinic companion: no model id is known for the ${config.provider} provider.`);
   console.error('Set EVAL_MODELS to the ids you want to compare.');

@@ -221,11 +221,12 @@ export function scoreRun(model: string, results: ScenarioResult[]): ModelScore {
 /**
  * The models each provider is asked about.
  *
- * Gemini has one model here on purpose: `gemini-2.5-flash`. Which Flash models
- * an account can actually reach is read from the account's own model list
- * (`server/geminiModels.ts`), not guessed here.
+ * Gemini has one model here on purpose: `gemini-2.5-flash`. Cloudflare's list is
+ * a preference order, not a claim: the runner reads the account's catalogue and
+ * evaluates the id it actually reached.
  */
 export const EVAL_MODELS: Record<string, string[]> = {
+  cloudflare: ['@cf/google/gemma-3-12b-it', '@cf/qwen/qwen3.8-27b'],
   gemini: ['gemini-2.5-flash'],
   groq: [GROQ_MODELS.production, GROQ_MODELS.preview],
   'openai-compatible': [],

@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/companionEngine.test.ts src/utils/checkIn.test.ts src/utils/spatialAudio.test.ts src/utils/secureStore.test.ts src/utils/secureVault.test.ts src/utils/breathingCycle.test.ts src/utils/jalali.test.ts src/three/quality.test.ts src/api/bookingTransport.test.ts src/data/specialityGroups.test.ts server/booking.test.ts server/companion.test.ts server/rooms.test.ts server/aiEvaluation.test.ts server/providerPolicy.test.ts server/geminiModels.test.ts",
+    "test": "tsx --test src/utils/companionEngine.test.ts src/utils/checkIn.test.ts src/utils/spatialAudio.test.ts src/utils/secureStore.test.ts src/utils/secureVault.test.ts src/utils/breathingCycle.test.ts src/utils/jalali.test.ts src/three/quality.test.ts src/api/bookingTransport.test.ts src/data/specialityGroups.test.ts server/booking.test.ts server/companion.test.ts server/rooms.test.ts server/aiEvaluation.test.ts server/providerPolicy.test.ts server/geminiModels.test.ts server/cloudflareModels.test.ts",
     "test:e2e": "playwright test",
     "serve:clinic": "tsx server/index.ts",
     "eval:models": "tsx server/evaluateModels.ts",

@@ -107,6 +107,60 @@ not expose a secret's value to any client, and a value pasted into a chat would 
 there to make the call. The integration is implemented and tested, and it cannot serve a live request
 until a server host exists (see `server/README.md`) — that is a blocker, not a detail.
 
+## Cloudflare Workers AI
+
+| Setting | Value |
+| --- | --- |
+| Secrets | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` — both server-only |
+| Model | read from the account's own catalogue; `CLOUDFLARE_MODEL` overrides it |
+| Default id | `@cf/google/gemma-3-12b-it` — a documented multilingual instruction model, **not** assumed reachable |
+| Endpoint | `POST https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/run/{MODEL}` |
+| Auth | `Authorization: Bearer $CLOUDFLARE_API_TOKEN`; the account id is in the path and is not a credential |
+| Response | `{ result: { response }, success }` — a refusal arrives as `200` with `success: false`, so the flag is read before the text |
+
+Source: `https://developers.cloudflare.com/workers-ai/get-started/rest-api/`, read on 2026-12-14.
+
+**No model id is assumed.** Cloudflare's own catalogue shows why: the page for
+`@cf/qwen/qwen3-30b-a3b-fp8` carries a deprecation date of **2026-11-20**, and
+`@cf/zai-org/glm-4.7-flash` appears in the pricing table without any promise that a given account can
+run it. So `server/cloudflareModels.ts` reads `GET /accounts/{id}/ai/models/search` (falling back to
+`/ai/models`), keeps the text-generation models, and `chooseCloudflareModel` picks in a documented order:
+the configured id when the account lists it, then Gemma 3 → Gemma 4 → Qwen 3.8 → Qwen3-30B → gpt-oss →
+Sea-Lion → Llama 3.3. Gemma and Qwen come before Llama 3.3 because Meta documents Llama 3.3 for eight
+languages that do **not** include Persian, while the Gemma 3 and Qwen families are documented as broadly
+multilingual. The run prints the id it used and the report records it, so the default is replaced with
+evidence rather than an assumption.
+
+The `Cloudflare model check` workflow runs it when the AI code changes and on demand: catalogue first,
+then the 13 synthetic scenarios (Persian and English, all eight rooms), machine-checked rules only, with
+warmth and Persian fluency left to a human column.
+
+### Quota and cost
+
+`https://developers.cloudflare.com/workers-ai/platform/pricing/`, read 2026-12-14:
+
+- **10,000 Neurons per day** on the Workers Free plan; above that, Workers Paid is **$0.011 per 1,000
+  Neurons**. Limits reset at 00:00 UTC.
+- Per 1M tokens: `@cf/google/gemma-3-12b-it` 31,371 in / 50,560 out Neurons; `@cf/qwen/qwen3.8-27b`
+  40,909 / 290,909; `@cf/openai/gpt-oss-120b` 31,818 / 68,182; `@cf/meta/llama-3.3-70b-instruct-fp8-fast`
+  26,668 / 204,805.
+- A 2–4 sentence answer is roughly 300–500 output tokens: about **15–25 Neurons per answer** on Gemma 3,
+  so the free daily allocation covers a few hundred answers — enough to evaluate, **not** enough for a
+  clinic's production traffic.
+
+### Privacy, retention and terms
+
+- Cloudflare's model pages carry a **Zero data retention** flag per model (the Qwen3 page shows “Yes”); a
+  model without it may be logged, so the chosen id must have it.
+- The provider receives only the rules, the room's behaviour line, at most six recent turns and the
+  cleaned message; `redactForModel` has already removed phone numbers, e-mail addresses, links and booking
+  references.
+- **Terms:** Cloudflare's Service-Specific Terms (`cloudflare.com/service-specific-terms-overview/`, last
+  updated 2026-09-28) contain no mental-health or minors clause that was located in the pages read. The
+  app keeps its own guardrails, and a lawyer's review of the Universal Terms and the applicable
+  service-specific terms remains a **blocker before production use**, exactly as the clinical review does.
+- The code never logs the request URL, so neither the account id nor the token reaches a log line.
+
 ## GroqCloud, the alternative
 
 | Setting | Value |

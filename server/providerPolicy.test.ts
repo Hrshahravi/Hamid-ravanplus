@@ -77,3 +77,14 @@ test('a missing variable is the safe answer, not a silent permission', () => {
   // Anything other than the exact word "false" keeps the safe reading.
   assert.equal(readUseFacts({ APP_ACCESSIBLE_TO_MINORS: 'no' }, 'gemini').accessibleToMinors, true);
 });
+
+
+test('Cloudflare is not held back by Gemini’s clauses', () => {
+  // Workers AI's service-specific terms state no mental-health or minors clause
+  // that was located; the app's own guardrails are what apply. A lawyer's review
+  // is still a blocker before production use.
+  assert.deepEqual(
+    policyForUse({ provider: 'cloudflare', paidProject: false, accessibleToMinors: true }),
+    { allowed: true },
+  );
+});

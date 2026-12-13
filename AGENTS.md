@@ -112,10 +112,12 @@ actually exist — a request must never be reported as delivered when it was not
   These rules must not become model-dependent.
 - Google Gemini is the preferred provider (`GEMINI_API_KEY`, `GEMINI_MODEL`, default
   `gemini-2.5-flash`, endpoint `https://generativelanguage.googleapis.com/v1beta/openai`); GroqCloud
-  (`openai/gpt-oss-120b`) stays available behind `MODEL_PROVIDER`. `server/rooms.ts` gives each of the
-  clinic's eight rooms its behaviour line, from the same room data the 3D clinic is built from.
-  `redactForModel` removes phone numbers, e-mail addresses, links and booking references before a request
-  leaves the process.
+  (`openai/gpt-oss-120b`) stays available behind `MODEL_PROVIDER`. Cloudflare Workers AI
+  (`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`, model read from the account's own catalogue) is
+  tried first when its secrets exist, because Gemini's terms hold that provider back for this app.
+  `server/rooms.ts` gives each of the clinic's eight rooms its behaviour line, from the same room data the
+  3D clinic is built from. `redactForModel` removes phone numbers, e-mail addresses, links and booking
+  references before a request leaves the process.
 - `server/providerPolicy.ts` enforces Gemini's own terms in code: its additional terms refuse an app
   likely to be reached by under-18s, and refuse sensitive or personal input on unpaid quota. Both
   variables default to the safe answer, so Gemini is held back and the local engine answers. Never

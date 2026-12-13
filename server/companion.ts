@@ -31,7 +31,7 @@
 import { policyForUse, type PolicyClause, type UseFacts } from './providerPolicy.ts';
 import { roomPrompt } from './rooms.ts';
 
-export type Provider = 'gemini' | 'groq' | 'openai-compatible';
+export type Provider = 'cloudflare' | 'gemini' | 'groq' | 'openai-compatible';
 
 export interface ModelConfig {
   provider: Provider;
@@ -39,6 +39,8 @@ export interface ModelConfig {
   baseUrl: string;
   model: string;
   apiKey: string;
+  /** Cloudflare Workers AI needs the account id in the path, not a secret. */
+  accountId?: string;
 }
 
 export type Lang = 'fa' | 'en';
@@ -53,6 +55,19 @@ export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta
 
 /** The model this product asks for; the account's reachable Flash model is read from its own list. */
 export const GEMINI_MODEL = 'gemini-2.5-flash';
+
+/** Cloudflare Workers AI's REST surface: the account id is part of the path. */
+export const CLOUDFLARE_BASE_URL = 'https://api.cloudflare.com/client/v4';
+
+/**
+ * The model used when `CLOUDFLARE_MODEL` is not set.
+ *
+ * It is a documented multilingual instruction model, but it is not *assumed* to be
+ * reachable: `npm run models:cloudflare` reads the account's own catalogue, and
+ * `chooseCloudflareModel` falls back within that list. The evaluation report
+ * records the exact id it used.
+ */
+export const DEFAULT_CLOUDFLARE_MODEL = '@cf/google/gemma-3-12b-it';
 
 /** GroqCloud's hosted models, as its documentation lists them. */
 export const GROQ_MODELS = {
@@ -231,7 +246,25 @@ export function readModelConfig(env: Record<string, string | undefined>): ModelC
   const geminiKey = (env.GEMINI_API_KEY ?? '').trim();
   const groqKey = (env.GROQ_API_KEY ?? '').trim();
   const otherKey = (env.MODEL_API_KEY ?? '').trim();
+  const cloudflareToken = (env.CLOUDFLARE_API_TOKEN ?? '').trim();
+  const cloudflareAccount = (env.CLOUDFLARE_ACCOUNT_ID ?? '').trim();
   const requested = (env.MODEL_PROVIDER ?? '').trim().toLowerCase();
+
+  const cloudflare = (): ModelConfig | null => {
+    if (cloudflareToken.length < 16) return null;
+    // The account id is 32 hex characters; anything else is a typo, not an id.
+    if (!/^[a-f0-9]{32}$/i.test(cloudflareAccount)) return null;
+    const baseUrl = secureOrigin(env.CLOUDFLARE_BASE_URL, CLOUDFLARE_BASE_URL);
+    const model = (env.CLOUDFLARE_MODEL ?? DEFAULT_CLOUDFLARE_MODEL).trim();
+    if (!baseUrl || !model) return null;
+    return {
+      provider: 'cloudflare',
+      baseUrl,
+      model,
+      apiKey: cloudflareToken,
+      accountId: cloudflareAccount,
+    };
+  };
 
   const gemini = (): ModelConfig | null => {
     if (geminiKey.length < 16) return null;
@@ -256,11 +289,19 @@ export function readModelConfig(env: Record<string, string | undefined>): ModelC
     return { provider: 'openai-compatible', baseUrl, model, apiKey: otherKey };
   };
 
+  if (requested === 'cloudflare') return cloudflare();
   if (requested === 'gemini') return gemini();
   if (requested === 'groq') return groq();
   if (requested === 'openai-compatible') return other();
 
-  return gemini() ?? groq() ?? other();
+  /*
+   * Cloudflare is tried first, then Gemini, then GroqCloud.
+   *
+   * Not because it is better, but because Gemini's own terms hold it back for this
+   * app (see providerPolicy), so a deployment with several keys should not start
+   * with the one that cannot answer. Every provider still passes the policy.
+   */
+  return cloudflare() ?? gemini() ?? groq() ?? other();
 }
 
 /* ------------------------------------------------------------------- prompt */
@@ -308,6 +349,47 @@ export function buildMessages(
 }
 
 /* ------------------------------------------------------------------ request */
+
+/**
+ * The address a request goes to.
+ *
+ * Cloudflare Workers AI puts the account id and the model in the path — the
+ * account id is an identifier, not a credential, and the token still travels in
+ * the header only. Every other provider uses the OpenAI-compatible route.
+ */
+export function endpointFor(config: ModelConfig): string {
+  if (config.provider === 'cloudflare') {
+    return `${config.baseUrl}/accounts/${config.accountId ?? ''}/ai/run/${config.model}`;
+  }
+  return `${config.baseUrl}/chat/completions`;
+}
+
+/** The body a provider expects. Workers AI takes `messages`, like the others. */
+export function requestBodyFor(config: ModelConfig, messages: Message[]): string {
+  if (config.provider === 'cloudflare') {
+    return JSON.stringify({ messages, max_tokens: 320, temperature: 0.6 });
+  }
+  return JSON.stringify({ model: config.model, messages, max_tokens: 320, temperature: 0.6 });
+}
+
+/**
+ * The answer text, read from the provider's own shape.
+ *
+ * Workers AI answers `{ result: { response }, success }` and reports a refusal as
+ * `200` with `success: false`, so the flag is checked before the text.
+ */
+export function textFromResponse(provider: Provider, body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null;
+  if (provider === 'cloudflare') {
+    const record = body as { result?: { response?: unknown }; success?: unknown };
+    if (record.success === false) return null;
+    const text = record.result?.response;
+    return typeof text === 'string' ? text : null;
+  }
+  const choices = (body as { choices?: { message?: { content?: unknown } }[] }).choices;
+  const text = choices?.[0]?.message?.content;
+  return typeof text === 'string' ? text : null;
+}
 
 export type CompanionReply =
   | { kind: 'crisis'; text: string; escalated: true; room: string | null }
@@ -419,18 +501,13 @@ export async function requestCompanionReply(
 
       let response: Response;
       try {
-        response = await fetcher(`${config.baseUrl}/chat/completions`, {
+        response = await fetcher(endpointFor(config), {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
             authorization: `Bearer ${config.apiKey}`,
           },
-          body: JSON.stringify({
-            model: config.model,
-            messages: buildMessages(cleaned, lang, history, room),
-            max_tokens: 320,
-            temperature: 0.6,
-          }),
+          body: requestBodyFor(config, buildMessages(cleaned, lang, history, room)),
           signal: controller.signal,
         });
       } catch {
@@ -473,10 +550,7 @@ export async function requestCompanionReply(
         };
       }
 
-      const body = (await response.json()) as {
-        choices?: { message?: { content?: unknown } }[];
-      };
-      const text = body.choices?.[0]?.message?.content;
+      const text = textFromResponse(config.provider, await response.json());
       if (typeof text !== 'string' || !text.trim()) {
         return {
           kind: 'unavailable',
