@@ -297,6 +297,12 @@ export default function App() {
 
     setFailedTurn(null);
     if (outcome.kind !== 'local') {
+      /*
+       * A crisis escalation, a governance screen and an injection refusal are
+       * the clinic's safety answers, not the model's words: they are labelled as
+       * safety so a visitor never reads a fixed escalation as a model answer.
+       */
+      const source = outcome.kind === 'answer' ? 'model' : 'safety';
       setMessages((prev) => [
         ...prev,
         {
@@ -304,7 +310,7 @@ export default function App() {
           sender: 'companion',
           text: outcome.text,
           timestamp: nowLabel,
-          source: 'model',
+          source,
           room,
           urgent: outcome.kind === 'crisis',
         },

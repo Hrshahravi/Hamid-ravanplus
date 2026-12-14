@@ -372,7 +372,9 @@ export function CalmHub({
                     ? lang === 'fa' ? 'پاسخ از مدل Gemma 4' : 'Gemma 4 model answer'
                     : msg.source === 'error'
                       ? lang === 'fa' ? 'خطا — پاسخ مدل دریافت نشد' : 'Error — no model answer'
-                      : lang === 'fa' ? 'موتور محلی — هوش مصنوعی متصل نیست' : 'Local engine — AI not connected';
+                      : msg.source === 'safety'
+                        ? lang === 'fa' ? 'پاسخ ایمنی کلینیک — ارجاع به انسان' : 'Clinic safety answer — a human referral'
+                        : lang === 'fa' ? 'موتور محلی — هوش مصنوعی متصل نیست' : 'Local engine — AI not connected';
               return (
                 <div
                   key={msg.id}
