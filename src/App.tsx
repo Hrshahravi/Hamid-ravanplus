@@ -150,6 +150,14 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
   /** The clinic room the companion answers inside, or null for the general one. */
   const [companionRoom, setCompanionRoom] = useState<string | null>(null);
+  /** True while a model answer is in flight: one message at a time. */
+  const [chatPending, setChatPending] = useState(false);
+  /** The last failed turn, so the visitor can retry it instead of retyping. */
+  const [failedTurn, setFailedTurn] = useState<{
+    text: string;
+    room: string | null;
+    errorId: string;
+  } | null>(null);
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>(INITIAL_SCHEDULE);
 
   // Social & Warmth state
@@ -235,56 +243,73 @@ export default function App() {
         role: message.sender === 'user' ? ('user' as const) : ('assistant' as const),
         content: message.text,
       }));
+    /*
+     * One answer at a time. A second send while the first is still in flight
+     * duplicated the message and raced two answers into the same conversation, so
+     * the button is disabled and a repeated send is ignored here as well.
+     */
+    if (chatPending) return;
+
     setMessages((prev) => [...prev, userMsg]);
 
     /*
-     * A real model answer when the chat API is configured, and a labelled local
-     * answer when it is not. The two are never mixed: a failed request becomes an
-     * error message, not a local reply wearing an AI badge.
+     * A labelled local answer when no chat API is configured. It is shown as the
+     * local engine and never as a model answer.
      */
-    if (hasLiveChat()) {
-      const outcome = await sendChatMessage({ message: text, lang, room, history });
-      if (outcome.kind === 'error') {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `msg-c-${Date.now()}`,
-            sender: 'companion',
-            text: outcome.problem,
-            timestamp: nowLabel,
-            source: 'error',
-            room,
-          },
-        ]);
-        return;
-      }
-      if (outcome.kind !== 'local') {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `msg-c-${Date.now()}`,
-            sender: 'companion',
-            text: outcome.text,
-            timestamp: nowLabel,
-            source: 'model',
-            room,
-            urgent: outcome.kind === 'crisis',
-          },
-        ]);
-        return;
-      }
+    if (!hasLiveChat()) {
+      const replyPayload = generateCompanionReply(
+        text,
+        selectedMood,
+        pathwayOverride ?? companionContextPathway,
+        lang,
+      );
+      setMessages((prev) => [
+        ...prev,
+        { id: `msg-c-${Date.now()}`, timestamp: nowLabel, source: 'local', room, ...replyPayload },
+      ]);
+      return;
     }
 
-    const replyPayload = generateCompanionReply(
-      text,
-      selectedMood,
-      pathwayOverride ?? companionContextPathway,
-      lang,
-    );
-    setMessages((prev) => [
-      ...prev,
-      { id: `msg-c-${Date.now()}`, timestamp: nowLabel, source: 'local', room, ...replyPayload },
-    ]);
+    setChatPending(true);
+    let outcome;
+    try {
+      outcome = await sendChatMessage({ message: text, lang, room, history });
+    } finally {
+      setChatPending(false);
+    }
+
+    if (outcome.kind === 'error') {
+      const errorId = `msg-c-${Date.now()}`;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: errorId,
+          sender: 'companion',
+          text: outcome.problem,
+          timestamp: nowLabel,
+          source: 'error',
+          room,
+        },
+      ]);
+      setFailedTurn({ text, room, errorId });
+      return;
+    }
+
+    setFailedTurn(null);
+    if (outcome.kind !== 'local') {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-c-${Date.now()}`,
+          sender: 'companion',
+          text: outcome.text,
+          timestamp: nowLabel,
+          source: 'model',
+          room,
+          urgent: outcome.kind === 'crisis',
+        },
+      ]);
+    }
   };
 
   /*
@@ -300,6 +325,33 @@ export default function App() {
     setActiveScreen('today');
     focusSection('hub-companion');
     if (starter) void handleSendCompanionMessage(starter, undefined, roomId);
+  };
+
+  /**
+   * Try the failed turn again.
+   *
+   * The error bubble and the duplicate user bubble are removed first, so a retry
+   * leaves one question and one answer rather than two of each.
+   */
+  const handleRetryChat = () => {
+    if (!failedTurn) return;
+    const { text, room, errorId } = failedTurn;
+    setFailedTurn(null);
+    setMessages((prev) => {
+      const withoutError = prev.filter((message) => message.id !== errorId);
+      const index = [...withoutError]
+        .reverse()
+        .findIndex(
+          (message) =>
+            message.sender === 'user' &&
+            message.text === text &&
+            (message.room ?? null) === room,
+        );
+      if (index === -1) return withoutError;
+      const at = withoutError.length - 1 - index;
+      return withoutError.filter((_, position) => position !== at);
+    });
+    void handleSendCompanionMessage(text, undefined, room);
   };
 
   const handleQuickReliefFromPathway = (pathway: ClinicalPathway) => {    setCompanionContextPathway(pathway);
@@ -491,6 +543,9 @@ export default function App() {
             onSendMessage={(text) => handleSendCompanionMessage(text)}
             room={companionRoom}
             onSelectRoom={setCompanionRoom}
+            chatPending={chatPending}
+            canRetry={failedTurn !== null}
+            onRetryChat={handleRetryChat}
             scheduleItems={scheduleItems}
             onAcceptSchedule={(id) =>
               setScheduleItems((prev) => applyScheduleAction(prev, { type: 'accept', id }))

@@ -86,6 +86,11 @@ interface CalmHubProps {
   /** The clinic room this conversation is in, or null for the general companion. */
   room: string | null;
   onSelectRoom: (room: string | null) => void;
+  /** True while a model answer is in flight: the input and the send are closed. */
+  chatPending: boolean;
+  /** True when the last turn failed and can be retried. */
+  canRetry: boolean;
+  onRetryChat: () => void;
   scheduleItems: ScheduleItem[];
   onAcceptSchedule: (id: string) => void;
   onSnoozeSchedule: (id: string) => void;
@@ -160,6 +165,9 @@ export function CalmHub({
   onSendMessage,
   room,
   onSelectRoom,
+  chatPending,
+  canRetry,
+  onRetryChat,
   scheduleItems,
   onAcceptSchedule,
   onSnoozeSchedule,
@@ -252,6 +260,7 @@ export function CalmHub({
   }, [isPlaying, spatialDirection, azimuthDeg, volume, muted]);
 
   const sendWithPulse = (text: string) => {
+    if (chatPending) return;
     setIsTyping(true);
     onSendMessage(text);
     window.setTimeout(() => setIsTyping(false), 380);
@@ -408,6 +417,16 @@ export function CalmHub({
                         <span>{x.openUrgentHelp}</span>
                       </button>
                     )}
+                    {msg.source === 'error' && canRetry && (
+                      <button
+                        type="button"
+                        onClick={onRetryChat}
+                        data-testid="companion-retry"
+                        className="mt-2 inline-flex min-h-[36px] items-center rounded-xl bg-rose-100 px-3 text-xs font-semibold text-slate-950 hover:bg-white"
+                      >
+                        {lang === 'fa' ? 'تلاش دوباره' : 'Try again'}
+                      </button>
+                    )}
                     {msg.suggestedSchedule && (
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
                         <span className="text-xs text-sky-200">
@@ -512,13 +531,20 @@ export function CalmHub({
               ))}
             </div>
 
-            <form onSubmit={handleSubmitDraft} className="flex gap-2">
+            {chatPending && (
+              <p data-testid="companion-pending" role="status" className="text-[11px] text-sky-200">
+                {lang === 'fa' ? 'همراه در حال نوشتن است…' : 'The companion is writing…'}
+              </p>
+            )}
+
+            <form onSubmit={handleSubmitDraft} aria-busy={chatPending} className="flex gap-2">
               <label htmlFor="hub-companion-input" className="sr-only">
                 {t.inputLabel}
               </label>
               <input
                 id="hub-companion-input"
                 type="text"
+                disabled={chatPending}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder={t.inputPlaceholder}
