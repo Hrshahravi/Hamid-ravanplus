@@ -12,6 +12,12 @@ import { expect, test, type Page } from '@playwright/test';
 
 const CHAT = 'https://chat.invalid.test/chat';
 
+/*
+ * The product opens in Persian when no choice is stored, and this suite tests
+ * that default, so the Persian labels in these tests are the ones on screen.
+ */
+test.use({ storageState: { cookies: [], origins: [] } });
+
 /** Point the built site at the stub before any of its code runs. */
 const useStubApi = async (page: Page) => {
   await page.addInitScript((url) => {
@@ -22,9 +28,10 @@ const useStubApi = async (page: Page) => {
 const answer = (text: string) =>
   JSON.stringify({ kind: 'answer', text, room: null, model: '@cf/google/gemma-4-26b-a4b-it' });
 
+/** Enter in the field submits its form, in either language. */
 async function sendFirstMessage(page: Page, text: string) {
   await page.locator('#hub-companion-input').fill(text);
-  await page.getByRole('button', { name: 'ارسال' }).click();
+  await page.locator('#hub-companion-input').press('Enter');
 }
 
 test('a failed request is an error with a retry, never an answer', async ({ page }) => {
