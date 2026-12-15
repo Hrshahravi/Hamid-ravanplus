@@ -15,6 +15,10 @@ import path from 'node:path';
  * now fully Persian and right to left: its arrival portal, floating spatial
  * navigation, four destinations, profile drawer, Connect, Clubs, Meditate,
  * Academy & Care, Wellness vault and the crisis sanctuary modal.
+ *
+ * Inside the module, every click runs in the page through the control's own
+ * handler: on the software renderer CI uses, the meditation world's frames
+ * starve Playwright's pointer checks, so a usual click can wait for minutes.
  */
 
 const OUT = 'visual-review/social';
@@ -40,36 +44,70 @@ async function openModule(page: import('@playwright/test').Page): Promise<void> 
   await expect(page.getByTestId('hamdeli-network')).toBeVisible();
 }
 
-/**
- * Clicks through the button's own handler: on the software renderer CI uses, the
- * meditation world's frames starve the pointer checks a normal click waits for.
- */
-function tap(locator: import('@playwright/test').Locator) {
-  return locator.evaluate((element) => (element as HTMLElement).click());
+/** Clicks a button by its raised label (aria-label), inside the page. */
+function clickLabelled(
+  page: import('@playwright/test').Page,
+  prefix: string,
+): Promise<boolean> {
+  return page.evaluate((wanted) => {
+    const button = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.hamdeli-embed button[aria-label]'),
+    ).find((b) => (b.getAttribute('aria-label') ?? '').startsWith(wanted));
+    button?.click();
+    return Boolean(button);
+  }, prefix);
+}
+
+/** Clicks the first button in the module whose text contains (or is) the words. */
+function clickWords(
+  page: import('@playwright/test').Page,
+  words: string,
+  exact = false,
+): Promise<boolean> {
+  return page.evaluate(
+    ({ wanted, exactMatch }) => {
+      const button = Array.from(
+        document.querySelectorAll<HTMLButtonElement>('.hamdeli-embed button'),
+      ).find((b) => {
+        const label = (b.textContent ?? '').replace(/\s+/g, ' ').trim();
+        return exactMatch ? label === wanted : label.includes(wanted);
+      });
+      button?.click();
+      return Boolean(button);
+    },
+    { wanted: words, exactMatch: exact },
+  );
 }
 
 /** Moves inside the module through its own dock (phones) or primary nav. */
-async function goTo(
+function goTo(
   page: import('@playwright/test').Page,
   label: string,
   exact: boolean,
-): Promise<void> {
-  const dock = page.locator('nav.hamdeli-mobile-dock');
-  if (await dock.isVisible()) {
-    await tap(dock.getByRole('button', { name: label, exact }));
-    return;
-  }
-  await tap(
-    page
-      .locator('nav[aria-label="اصلی"]')
-      .getByRole('button', { name: label, exact })
-      .first(),
+): Promise<boolean> {
+  return page.evaluate(
+    ({ wanted, exactMatch }) => {
+      const dock = document.querySelector<HTMLElement>('nav.hamdeli-mobile-dock');
+      const dockVisible = Boolean(dock && getComputedStyle(dock).display !== 'none');
+      const scope = dockVisible
+        ? dock
+        : document.querySelector<HTMLElement>('nav[aria-label="اصلی"]');
+      const button = Array.from(scope?.querySelectorAll<HTMLButtonElement>('button') ?? []).find(
+        (b) => {
+          const text = (b.textContent ?? '').replace(/\s+/g, ' ').trim();
+          return exactMatch ? text === wanted : text.includes(wanted);
+        },
+      );
+      button?.click();
+      return Boolean(button);
+    },
+    { wanted: label, exactMatch: exact },
   );
 }
 
 test('the Hamdeli Network, as it renders in Persian', async ({ page }) => {
   test.skip(!process.env.VISUAL_REVIEW, 'the visual-review workflow renders these pictures');
-  test.setTimeout(600_000);
+  test.setTimeout(1_800_000);
   fs.mkdirSync(OUT, { recursive: true });
   const notes: string[] = [];
   page.on('pageerror', (error) => notes.push(`pageerror: ${error.message}`));
@@ -89,12 +127,12 @@ test('the Hamdeli Network, as it renders in Persian', async ({ page }) => {
       // The arrival portal only shows on the first visit; the arrival is saved.
       const portal = page.getByTestId('arrival-portal');
       if ((await portal.count()) > 0) {
-        await page.waitForTimeout(900);
+        await page.waitForTimeout(700);
         await page.screenshot({ path: path.join(OUT, `arrival-${viewport.name}.png`) });
-        await page.getByRole('button', { name: 'ورود به MINDVERSE' }).click();
+        await clickWords(page, 'ورود به MINDVERSE');
       }
       await expect(page.getByTestId('mindverse-shell')).toBeVisible();
-      await page.waitForTimeout(900);
+      await page.waitForTimeout(700);
 
       // The floating header and the Persian universe it opens on.
       await page
@@ -107,9 +145,9 @@ test('the Hamdeli Network, as it renders in Persian', async ({ page }) => {
         await goTo(page, destination.label, destination.exact);
         if (destination.file === 'meditate') {
           await expect(page.getByTestId('meditate-fullscreen-stage')).toBeVisible();
-          await page.waitForTimeout(1800);
+          await page.waitForTimeout(1500);
         } else {
-          await page.waitForTimeout(900);
+          await page.waitForTimeout(700);
         }
         await page.screenshot({
           path: path.join(OUT, `${destination.file}-${viewport.name}.png`),
@@ -117,36 +155,35 @@ test('the Hamdeli Network, as it renders in Persian', async ({ page }) => {
       }
 
       // The Persian soundscape & cadence drawer over the 3D world.
-      await tap(
-        page.getByRole('button', { name: 'باز کردن کشوی صدای مراقبه و تنظیمات' }),
-      );
+      await clickLabelled(page, 'باز کردن کشوی صدای مراقبه و تنظیمات');
       const drawer = page.getByRole('dialog', { name: 'صدا و آهنگ تنفس پناهگاه' });
-      await expect(drawer).toBeVisible({ timeout: 20_000 });
-      await page.waitForTimeout(900);
+      await expect(drawer).toBeVisible({ timeout: 30_000 });
+      await page.waitForTimeout(700);
       await page.screenshot({ path: path.join(OUT, `drawer-${viewport.name}.png`) });
       await page.keyboard.press('Escape');
 
       // Back to the universe, then the profile drawer, Academy and Wellness.
       await goTo(page, 'جهان', true);
       await page.waitForTimeout(600);
-      await tap(page.getByRole('button', { name: /پروفایل و تنظیمات/ }));
+      await clickLabelled(page, 'پروفایل و تنظیمات');
       await expect(page.getByRole('dialog', { name: 'پناهگاه شخصی' })).toBeVisible({
-        timeout: 15_000,
+        timeout: 20_000,
       });
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(600);
       await page.screenshot({ path: path.join(OUT, `profile-${viewport.name}.png`) });
 
-      await tap(page.getByRole('button', { name: /آکادمی روان‌شناسی و مراقبت/ }));
+      await clickWords(page, 'آکادمی روان‌شناسی و مراقبت');
       await expect(
         page.getByRole('heading', { name: 'آموزش و راهنمایی مبتنی بر شواهد' }),
       ).toBeVisible();
-      await page.waitForTimeout(800);
+      await page.waitForTimeout(600);
       await page.screenshot({ path: path.join(OUT, `academy-${viewport.name}.png`) });
 
-      await tap(page.getByRole('button', { name: /پروفایل و تنظیمات/ }));
-      await tap(page.getByRole('button', { name: /خزانهٔ سلامت خصوصی/ }));
+      await clickLabelled(page, 'پروفایل و تنظیمات');
+      await page.waitForTimeout(500);
+      await clickWords(page, 'خزانهٔ سلامت خصوصی');
       await expect(page.getByRole('heading', { name: 'خزانهٔ سلامت شخصی' })).toBeVisible();
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(600);
       await page.screenshot({ path: path.join(OUT, `wellness-${viewport.name}.png`) });
 
       // Back to the universe, so every viewport ends where it began.

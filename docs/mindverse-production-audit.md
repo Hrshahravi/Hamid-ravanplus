@@ -196,6 +196,7 @@ iPhone is the Safari engine, not a separate Android or iOS device test.
 | Persian crisis sentence did not trigger detection | Persian patterns missed «پایان بدهم», «نمی‌خواهم زنده(ام)» and similar | added Persian crisis patterns | `b18a3f9` |
 | Academy heading assertion conflicted | the article title is both on the list card and in the detail | take the first heading | `b18a3f9` |
 | Chat header hidden after sending a message (found live) | `scrollIntoView()` scrolled the window, not only the list | scroll the list's own `scrollTop`; e2e asserts `scrollY = 0` and the header position | `59e40e1` |
+| Visual social run timed out at the meditation drawer (CI) | a locator click under the software 3D frames waited for the page; the run's budget was 600s | clicks inside the module now run through `page.evaluate` on the controls' own handlers, waits shortened, budget 1800s | `e2e/social-visual.spec.ts` fix after `89a97fc` |
 | Chat composer and meditation controls ~40px below the fold (found live) | viewport-sized views did not subtract RavanPlus's 4rem header | `mindverse.css` subtracts 4rem for the chat view and the stage; phone picker controls lift above the dock | `1b9b727` |
 | Companion mode label mismatch | `faCompanionMode` used «روان‌شناسی» without the half-space | restored the ZWNJ («روان‌شناسی»، «فرزندپروری»، «کشف هم‌مسیر»، «جست‌وجوی دانش») | `1b9b727` |
 | e2e Persian RTL test failed at `test.use` inside a test | Playwright only allows it at describe/file level | moved into `test.describe` | `bafc40e` |
@@ -219,7 +220,7 @@ Read from GitHub Actions on `Hrshahravi/Hamid-ravanplus` (`personal/main`):
 | `303f48a` | FAIL — 1 unit test: a Persian crisis phrase missed (`false !== true`), fixed in `b18a3f9` | skipped | FAIL — 73 passed, 1 failed (duplicate heading), 2 skipped; fixed in `b18a3f9` | cancelled (superseded by the next push) |
 | `de92a31` | PASS (28s) | PASS (13s) | (same code as `b18a3f9` + docs; see final row) | in progress (runs the clinic render, corridor, then the Persian social shots) |
 | `59e40e1` | PASS (30s) | PASS (10s) | FAIL — 72 passed, 2 failed (Connect scroll assertion, Academy mode label ZWNJ), 2 skipped; both fixed in `1b9b727` | pending behind the queue |
-| `1b9b727` | PASS (28s) | PASS (10s) | **PASS** — 74 passed, 2 skipped (the visual-only specs), 4.1m; all 11 Persian Hamdeli tests passed (arrival + persistence, RTL + fits, 390px dock, Connect send + scroll, Clubs 1–3, Meditate HUD + vault, Academy companion + crisis, Wellness export/clear, Settings/Admin, crisis modal, RavanPlus screens) and RavanPlus's own specs (a11y, app, breathing, chat, directory, language, performance, resilience, rooms, vault) stayed green | in progress at the time of writing (clinic render, corridor/rooms, Persian social shots at 390/430/768/1440, chat + hologram; it publishes `visual-review/social/` when it finishes) |
+| `1b9b727` | PASS (28s) | PASS (10s) | **PASS** — 74 passed, 2 skipped (the visual-only specs), 4.1m; all 11 Persian Hamdeli tests passed (arrival + persistence, RTL + fits, 390px dock, Connect send + scroll, Clubs 1–3, Meditate HUD + vault, Academy companion + crisis, Wellness export/clear, Settings/Admin, crisis modal, RavanPlus screens) and RavanPlus's own specs (a11y, app, breathing, chat, directory, language, performance, resilience, rooms, vault) stayed green | FAIL — clinic render PASS (11m07s), corridor + rooms PASS (4m32s), chat + hologram PASS (19s); "Render the social module" timed out at 10m10s: the 390px Persian pictures were written and published, but the next click waited on a locator under the software 3D frames. Fixed next |
 
 `npm test` runs 198 node tests at `1b9b727`, all passing, including
 `src/hamdeli/domain/rules.test.ts` (age gates, RBAC, Persian + English crisis
@@ -246,13 +247,14 @@ club filtering, unread counts and the Persian numeral helpers).
   `live-ravanplus-calm-hub-in-persian-after-leaving-2.jpg`,
   `live-ravanplus-companion-chat-page-with-the-doctor-hologram-.jpg`.
 - `visual-review/social/` on the `visual-review` branch (published by the
-  workflow on a successful run of `e2e/social-visual.spec.ts`): arrival, header,
-  universe, connect, clubs, meditate, drawer, profile, academy and wellness at
-  `iphone-390`, `iphone-430`, `tablet-768`, `desktop-1440`, plus `notes.txt`
-  (page/console errors, failed requests, overflow, direction, language, font and
-  broken images per viewport). That job's latest run was still queued/in progress
-  at the time of writing; its earlier English run (before localization) had
-  published the 390px set.
+  workflow): arrival, header, universe, connect, clubs, meditate, drawer, profile,
+  academy and wellness at `iphone-390`, `iphone-430`, `tablet-768`,
+  `desktop-1440`, plus `notes.txt` (page/console errors, failed requests,
+  overflow, direction, language, font and broken images per viewport). On
+  `1b9b727` the run wrote the Persian 390px set (`arrival`, `header`,
+  `universe`, `connect`, `clubs`, `meditate`) and the workflow published it,
+  then the test timed out on the drawer click; the click method is fixed in the
+  commit after `89a97fc`.
 
 ## 11. Final verdict
 

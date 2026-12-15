@@ -80,7 +80,8 @@ deliberately kept:
   inside the viewport rather than ~40px below its bottom edge; on phones (≤767px) the
   meditation picker controls lift above the module dock while the picker shows. Measured on
   the live site: 393×852 has no horizontal overflow, header top 65, dock bottom 792 with
-  RavanPlus's mobile bar at 807, and the desktop 1280×800 chat shows the composer at
+  RavanPlus's mobile bar at 807, the meditate picker controls at 605–705 (clear of the
+  dock at 729), and the desktop 1280×800 chat shows the composer at
   730–772 with `window.scrollY = 0` after sending (the chat header stays at 173–196).
 - **Chat scrolling:** sending a message scrolls the message list itself (`scrollTop`), never
   the window, so the chat header is not hidden under RavanPlus's sticky header.
