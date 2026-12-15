@@ -119,7 +119,7 @@ test('the Hamdeli Network, as it renders', async ({ page }) => {
 
       const measurement = await page.evaluate(() => ({
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        brokenImages: Array.from(document.querySelectorAll('.hamdeli-embed img'))
+        brokenImages: Array.from(document.querySelectorAll<HTMLImageElement>('.hamdeli-embed img'))
           .filter((img) => img.complete && img.naturalWidth === 0)
           .map((img) => img.getAttribute('src') ?? ''),
       }));
