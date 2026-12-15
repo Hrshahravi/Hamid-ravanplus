@@ -15,6 +15,14 @@ import path from 'node:path';
 const OUT = 'visual-review';
 const RENDER_SHOTS = Boolean(process.env.VISUAL_REVIEW);
 
+/*
+ * The product opens in Persian when no choice is stored; the English labels
+ * the other suites store would have turned this page's Persian answer label
+ * into an English one. The state is cleared so the pictures show the Persian
+ * page a visitor sees first.
+ */
+test.use({ storageState: { cookies: [], origins: [] } });
+
 test('screenshot the chat page and the doctor hologram', async ({ page }) => {
   test.skip(!RENDER_SHOTS, 'the visual-review workflow renders these pictures');
   test.setTimeout(300_000);
