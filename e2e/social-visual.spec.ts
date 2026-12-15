@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /*
- * شبکه همدلی — the Hamdeli Network, as it actually renders.
+ * شبکه همدلی — the Hamdeli Network, as it actually renders in Persian (fa-IR, RTL).
  *
  * It is photographed on its own: the clinic is never used as evidence of social
  * media quality, and nothing here touches the rooms. The pictures are published
@@ -11,11 +11,10 @@ import path from 'node:path';
  * at rather than assumed.
  *
  * The module is the MINDVERSE UI/UX transferred from
- * pedrammokarrami/Hamid-ravanplus-social (commit 41d488984edde1d29b903c53d5cafe5f427f9f4c):
- * its arrival portal, floating spatial navigation, four destinations, profile
- * drawer, Connect (people, conversations, full-screen chat), Clubs (levels 1–3),
- * Meditate (3D world, HUD, audio drawer), Academy & Care, Wellness vault,
- * Settings and the crisis sanctuary modal.
+ * pedrammokarrami/Hamid-ravanplus-social (commit 41d488984edde1d29b903c53d5cafe5f427f9f4c),
+ * now fully Persian and right to left: its arrival portal, floating spatial
+ * navigation, four destinations, profile drawer, Connect, Clubs, Meditate,
+ * Academy & Care, Wellness vault and the crisis sanctuary modal.
  */
 
 const OUT = 'visual-review/social';
@@ -27,8 +26,13 @@ const VIEWPORTS = [
   { name: 'desktop-1440', width: 1440, height: 900 },
 ];
 
-const DESTINATIONS = ['Connect', 'Clubs', 'Meditate', 'Universe'] as const;
-type Destination = (typeof DESTINATIONS)[number];
+// Each destination: the module's Persian label and the file name it is saved as.
+const DESTINATIONS = [
+  { label: 'گفت‌وگو', file: 'connect', exact: false },
+  { label: 'انجمن‌ها', file: 'clubs', exact: true },
+  { label: 'مراقبه', file: 'meditate', exact: false },
+  { label: 'جهان', file: 'universe', exact: true },
+] as const;
 
 async function openModule(page: import('@playwright/test').Page): Promise<void> {
   await page.goto('/');
@@ -47,22 +51,23 @@ function tap(locator: import('@playwright/test').Locator) {
 /** Moves inside the module through its own dock (phones) or primary nav. */
 async function goTo(
   page: import('@playwright/test').Page,
-  destination: Destination,
+  label: string,
+  exact: boolean,
 ): Promise<void> {
   const dock = page.locator('nav.hamdeli-mobile-dock');
   if (await dock.isVisible()) {
-    await tap(dock.getByRole('button', { name: destination, exact: true }));
+    await tap(dock.getByRole('button', { name: label, exact }));
     return;
   }
   await tap(
     page
-      .locator('nav[aria-label="Primary"]')
-      .getByRole('button', { name: destination })
+      .locator('nav[aria-label="اصلی"]')
+      .getByRole('button', { name: label, exact })
       .first(),
   );
 }
 
-test('the Hamdeli Network, as it renders', async ({ page }) => {
+test('the Hamdeli Network, as it renders in Persian', async ({ page }) => {
   test.skip(!process.env.VISUAL_REVIEW, 'the visual-review workflow renders these pictures');
   test.setTimeout(600_000);
   fs.mkdirSync(OUT, { recursive: true });
@@ -86,12 +91,12 @@ test('the Hamdeli Network, as it renders', async ({ page }) => {
       if ((await portal.count()) > 0) {
         await page.waitForTimeout(900);
         await page.screenshot({ path: path.join(OUT, `arrival-${viewport.name}.png`) });
-        await page.getByRole('button', { name: 'Enter MINDVERSE' }).click();
+        await page.getByRole('button', { name: 'ورود به MINDVERSE' }).click();
       }
       await expect(page.getByTestId('mindverse-shell')).toBeVisible();
       await page.waitForTimeout(900);
 
-      // The floating header and the universe it opens on.
+      // The floating header and the Persian universe it opens on.
       await page
         .locator('header.hamdeli-top-nav')
         .screenshot({ path: path.join(OUT, `header-${viewport.name}.png`) });
@@ -99,40 +104,71 @@ test('the Hamdeli Network, as it renders', async ({ page }) => {
 
       // Every destination of the module, photographed as it renders.
       for (const destination of DESTINATIONS) {
-        await goTo(page, destination);
-        if (destination === 'Meditate') {
+        await goTo(page, destination.label, destination.exact);
+        if (destination.file === 'meditate') {
           await expect(page.getByTestId('meditate-fullscreen-stage')).toBeVisible();
           await page.waitForTimeout(1800);
         } else {
           await page.waitForTimeout(900);
         }
         await page.screenshot({
-          path: path.join(OUT, `${destination.toLowerCase()}-${viewport.name}.png`),
+          path: path.join(OUT, `${destination.file}-${viewport.name}.png`),
         });
       }
 
-      // The meditation soundscape and cadence drawer over the 3D world.
+      // The Persian soundscape & cadence drawer over the 3D world.
       await tap(
-        page.getByRole('button', { name: 'Open meditation soundscape and settings drawer' }),
+        page.getByRole('button', { name: 'باز کردن کشوی صدای مراقبه و تنظیمات' }),
       );
-      const drawer = page.getByRole('dialog', { name: 'Sanctuary Audio & Cadence' });
+      const drawer = page.getByRole('dialog', { name: 'صدا و آهنگ تنفس پناهگاه' });
       await expect(drawer).toBeVisible({ timeout: 20_000 });
       await page.waitForTimeout(900);
       await page.screenshot({ path: path.join(OUT, `drawer-${viewport.name}.png`) });
       await page.keyboard.press('Escape');
 
+      // Back to the universe, then the profile drawer, Academy and Wellness.
+      await goTo(page, 'جهان', true);
+      await page.waitForTimeout(600);
+      await tap(page.getByRole('button', { name: /پروفایل و تنظیمات/ }));
+      await expect(page.getByRole('dialog', { name: 'پناهگاه شخصی' })).toBeVisible({
+        timeout: 15_000,
+      });
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: path.join(OUT, `profile-${viewport.name}.png`) });
+
+      await tap(page.getByRole('button', { name: /آکادمی روان‌شناسی و مراقبت/ }));
+      await expect(
+        page.getByRole('heading', { name: 'آموزش و راهنمایی مبتنی بر شواهد' }),
+      ).toBeVisible();
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: path.join(OUT, `academy-${viewport.name}.png`) });
+
+      await tap(page.getByRole('button', { name: /پروفایل و تنظیمات/ }));
+      await tap(page.getByRole('button', { name: /خزانهٔ سلامت خصوصی/ }));
+      await expect(page.getByRole('heading', { name: 'خزانهٔ سلامت شخصی' })).toBeVisible();
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: path.join(OUT, `wellness-${viewport.name}.png`) });
+
       // Back to the universe, so every viewport ends where it began.
-      await goTo(page, 'Universe');
+      await goTo(page, 'جهان', true);
       await page.waitForTimeout(500);
 
-      const measurement = await page.evaluate(() => ({
-        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-        brokenImages: Array.from(document.querySelectorAll<HTMLImageElement>('.hamdeli-embed img'))
-          .filter((img) => img.complete && img.naturalWidth === 0)
-          .map((img) => img.getAttribute('src') ?? ''),
-      }));
+      const measurement = await page.evaluate(() => {
+        const embed = document.querySelector('.hamdeli-embed');
+        return {
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          direction: embed ? getComputedStyle(embed).direction : null,
+          lang: embed?.getAttribute('lang'),
+          font: embed ? getComputedStyle(embed).fontFamily : null,
+          brokenImages: Array.from(
+            document.querySelectorAll<HTMLImageElement>('.hamdeli-embed img'),
+          )
+            .filter((img) => img.complete && img.naturalWidth === 0)
+            .map((img) => img.getAttribute('src') ?? ''),
+        };
+      });
       notes.push(
-        `${viewport.name}: overflow=${measurement.overflow} broken=${JSON.stringify(measurement.brokenImages)}`,
+        `${viewport.name}: overflow=${measurement.overflow} dir=${measurement.direction} lang=${measurement.lang} font=${measurement.font} broken=${JSON.stringify(measurement.brokenImages)}`,
       );
     }
   } finally {

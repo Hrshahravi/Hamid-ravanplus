@@ -5,18 +5,17 @@ import MindverseApp from './MindverseApp';
  * شبکه همدلی — the MINDVERSE module from pedrammokarrami/Hamid-ravanplus-social
  * (commit 41d488984edde1d29b903c53d5cafe5f427f9f4c), mounted inside RavanPlus.
  *
- * The reference UI is English and was laid out left-to-right, so the module
- * carries `dir="ltr"` and `lang="en"` on its own root: its layout, typography
- * and navigation render exactly as in the reference even while RavanPlus is in
- * Persian RTL around it. RavanPlus's header, page chrome and other screens
- * stay RTL and unchanged.
+ * MINDVERSE is Persian-first now: its root carries `dir="rtl"` and
+ * `lang="fa-IR"` and uses Vazirmatn, so the whole module — portal, navigation,
+ * Connect, Clubs, Meditate, Academy and Wellness — renders right to left inside
+ * RavanPlus, whether RavanPlus itself is in Persian or English.
  */
 export function HamdeliNetwork() {
   return (
     <div
       className="hamdeli-embed min-h-screen"
-      dir="ltr"
-      lang="en"
+      dir="rtl"
+      lang="fa-IR"
       data-testid="hamdeli-network"
     >
       <MindverseApp />

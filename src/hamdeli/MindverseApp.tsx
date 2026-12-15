@@ -8,6 +8,7 @@ import { MotionConfig } from 'motion/react';
 import { ArrivalPortal } from './components/ArrivalPortal';
 import { CrisisSanctuaryModal } from './components/ds/GlassPrimitives';
 import { FloatingSpatialNav } from './components/navigation/FloatingSpatialNav';
+import { faAgeTier } from './fa';
 import { loadMindverseState, saveMindverseState } from './domain/storage';
 import type { AppRoute, MeditationWorldId, MindverseAppState } from './domain/types';
 import { AcademyCareView } from './features/academy/AcademyCareView';
@@ -126,7 +127,7 @@ export default function App() {
               worldName,
               durationMinutes,
               pattern,
-              completedAt: 'Just now',
+              completedAt: 'همین حالا',
             },
             ...prev.wellness.meditationLogs,
           ],
@@ -147,8 +148,8 @@ export default function App() {
               id: `j-${Date.now()}`,
               type: 'mood',
               moodScore: score,
-              text: `Quick Universe check-in: feeling ${label.toLowerCase()}.`,
-              createdAt: 'Just now',
+              text: `ثبت سریع در جهان: این لحظه حس ${label} را دارم.`,
+              createdAt: 'همین حالا',
             },
             ...prev.wellness.journals,
           ],
@@ -201,7 +202,7 @@ export default function App() {
             role="status"
             className="mx-4 sm:mx-6 mt-1 rounded-2xl bg-amber-500/15 px-4 py-2 text-center text-xs text-amber-800 dark:text-amber-200"
           >
-            Offline Sanctuary Mode — private journals, saved guides, and breathing sessions remain available.
+            حالت پناهگاه بدون اینترنت — یادداشت‌های خصوصی، راهنماهای ذخیره‌شده و تمرین‌های تنفس در دسترس‌اند.
           </div>
         )}
 
@@ -296,7 +297,7 @@ export default function App() {
                 <span className="font-medium text-[var(--mv-ink-primary)]">MINDVERSE</span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {currentUser.displayName} ({currentUser.ageTier.replace(/_/g, ' ')})
+                  {currentUser.displayName} ({faAgeTier(currentUser.ageTier)})
                 </span>
               </div>
 
@@ -306,28 +307,28 @@ export default function App() {
                   onClick={() => handleNavigate('learn')}
                   className="hover:text-[var(--mv-ink-primary)] cursor-pointer"
                 >
-                  Academy &amp; Experts
+                  آکادمی و متخصصان
                 </button>
                 <button
                   type="button"
                   onClick={() => handleNavigate('wellness')}
                   className="hover:text-[var(--mv-ink-primary)] cursor-pointer"
                 >
-                  Private Wellness
+                  خزانهٔ سلامت
                 </button>
                 <button
                   type="button"
                   onClick={() => handleNavigate('settings')}
                   className="hover:text-[var(--mv-ink-primary)] cursor-pointer"
                 >
-                  Settings
+                  تنظیمات
                 </button>
                 <button
                   type="button"
                   onClick={() => setCrisisOpen(true)}
                   className="text-rose-600 dark:text-rose-300 hover:underline cursor-pointer"
                 >
-                  Crisis Support (988)
+                  حمایت بحران (988)
                 </button>
               </div>
             </div>

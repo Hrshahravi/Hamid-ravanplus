@@ -1,6 +1,12 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowLeft, Sparkles } from 'lucide-react';
+import { faPct } from '../fa';
 import { EASE_OPTICAL, SPRING_SPATIAL } from '../motion/motionEngine';
 import { HolographicShaderStage } from './ds/HolographicShaderStage';
 
@@ -51,11 +57,11 @@ export const ArrivalPortal: React.FC<{
           <p className="font-mono-tabular text-xs tracking-[0.32em] text-[#7cc6ee]">
             MINDVERSE
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-semibold tracking-tight leading-[1.12] text-[#f4f7fb]">
-            A New Universe for Human Connection &amp; Mental Wellness
+          <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-semibold tracking-tight leading-[1.35] text-[#f4f7fb]">
+            جهانی تازه برای ارتباط انسانی و سلامت روان
           </h1>
           <p className="text-sm sm:text-base text-[#9aa6b8] leading-relaxed max-w-md mx-auto">
-            Pause for one slow breath before stepping inside. Free-first, privacy-segregated, and crafted for calm presence.
+            پیش از ورود، یک نفس آرام بکشید. رایگان و در اولویت، با حریم خصوصی تفکیک‌شده و ساخته‌شده برای حضور آرام.
           </p>
         </div>
 
@@ -106,7 +112,7 @@ export const ArrivalPortal: React.FC<{
           </svg>
           <div className="absolute flex flex-col items-center">
             <Sparkles className="w-5 h-5 text-[#d6f1ff] mb-1" aria-hidden="true" />
-            <span className="font-mono-tabular text-xs text-[#d6f1ff]">{progress}%</span>
+            <span className="font-mono-tabular text-xs text-[#d6f1ff]">{faPct(progress)}</span>
           </div>
         </motion.div>
 
@@ -125,8 +131,8 @@ export const ArrivalPortal: React.FC<{
             onClick={onEnter}
             className="w-full inline-flex items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-semibold bg-[#d6f1ff] text-[#030407] hover:bg-white shadow-[0_14px_38px_rgba(124,198,238,0.28)] transition cursor-pointer"
           >
-            Enter MINDVERSE
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            ورود به MINDVERSE
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           </motion.button>
         </div>
       </motion.div>

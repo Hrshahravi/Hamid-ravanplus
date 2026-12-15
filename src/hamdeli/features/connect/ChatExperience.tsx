@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { mvAsset } from '../../media';
 import {
-  ArrowLeft,
+  ArrowRight,
   Check,
   Edit3,
   Forward,
@@ -26,6 +26,7 @@ import {
   Wind,
   X,
 } from 'lucide-react';
+import { faCount, faNum } from '../../fa';
 import { canInitiateDirectMessage, isMinorTier } from '../../domain/rules';
 import { MEDITATION_WORLDS } from '../../domain/seedData';
 import type {
@@ -159,7 +160,7 @@ export const ChatExperience: React.FC<{
       state.friendIds.includes(target.id)
     );
     if (!check.allowed) {
-      setSafetyAlert(check.reason ?? 'Direct message blocked by age-safety safeguards.');
+      setSafetyAlert(check.reason ?? 'پیام مستقیم به‌دلیل پادمان‌های ایمنی سنی محدود است.');
       return;
     }
     setSafetyAlert(null);
@@ -222,7 +223,7 @@ export const ChatExperience: React.FC<{
     const body =
       customBody ??
       (kind === 'voice'
-        ? `Voice note (${Math.max(2, recordSec)}s)`
+        ? `یادداشت صوتی (${faNum(Math.max(2, recordSec))} ثانیه)`
         : msgInput.trim());
 
     if (!body && !attachment) return;
@@ -231,14 +232,14 @@ export const ChatExperience: React.FC<{
       id: `msg-${Date.now()}`,
       senderId: currentUser.id,
       senderName: currentUser.displayName,
-      body: body || attachment?.label || 'Shared attachment',
+      body: body || attachment?.label || 'پیوست همرسانی‌شده',
       kind,
       durationSec: kind === 'voice' ? Math.max(2, recordSec) : undefined,
       replyToText: replyingTo ? `${replyingTo.senderName}: ${replyingTo.body.slice(0, 64)}` : undefined,
       reactions: [],
       status: 'sent',
       attachment,
-      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      createdAt: new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }),
     };
 
     onUpdateState((prev) => ({
@@ -339,7 +340,7 @@ export const ChatExperience: React.FC<{
               ...c,
               messages: c.messages.map((m) =>
                 m.id === msgId
-                  ? { ...m, deleted: true, body: 'This message was removed', pinned: false, reactions: [] }
+                  ? { ...m, deleted: true, body: 'این پیام حذف شد', pinned: false, reactions: [] }
                   : m
               ),
             }
@@ -361,7 +362,7 @@ export const ChatExperience: React.FC<{
       attachment: forwardingMsg.attachment,
       reactions: [],
       status: 'sent',
-      createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      createdAt: new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }),
     };
     onUpdateState((prev) => ({
       ...prev,
@@ -397,10 +398,10 @@ export const ChatExperience: React.FC<{
                   setOpenMenuMsgId(null);
                   setSearchInChatOpen(false);
                 }}
-                aria-label="Back to conversations inbox"
+                aria-label="بازگشت به صندوق گفت‌وگوها"
                 className="min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer shrink-0"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4" />
               </button>
 
               <div className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-semibold text-[#030407] shrink-0 bg-gradient-to-br from-[#d6f1ff] to-[#7cc6ee]">
@@ -417,15 +418,15 @@ export const ChatExperience: React.FC<{
                     {activeConv.title}
                   </h2>
                   {activeConv.isE2EEEligible && (
-                    <Lock className="w-3.5 h-3.5 text-[#6cc4a1] shrink-0" aria-label="End-to-end encrypted ready" />
+                    <Lock className="w-3.5 h-3.5 text-[#6cc4a1] shrink-0" aria-label="آمادهٔ رمزنگاری سرتاسری" />
                   )}
                 </div>
                 <p className="text-[11px] text-[var(--mv-ink-secondary)] truncate">
                   {peerTyping
-                    ? 'Typing calmly...'
+                    ? 'در حال نوشتن آرام...'
                     : activeConv.isE2EEEligible
-                    ? `Encrypted · ${activeConv.keyFingerprint}`
-                    : 'Moderated Group Circle'}
+                    ? `رمزنگاری‌شده · ${activeConv.keyFingerprint ?? ''}`
+                    : 'حلقهٔ گروهی با نظارت'}
                 </p>
               </div>
             </div>
@@ -434,7 +435,7 @@ export const ChatExperience: React.FC<{
               <button
                 type="button"
                 onClick={() => setSearchInChatOpen((v) => !v)}
-                aria-label="Search in conversation"
+                aria-label="جستجو در گفت‌وگو"
                 className="min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
               >
                 <Search className="w-4 h-4" />
@@ -442,7 +443,7 @@ export const ChatExperience: React.FC<{
               <button
                 type="button"
                 onClick={() => setCallState({ mode: 'Voice', peer: activeConv.title })}
-                aria-label="Start voice call"
+                aria-label="شروع تماس صوتی"
                 className="min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
               >
                 <Phone className="w-4 h-4" />
@@ -450,7 +451,7 @@ export const ChatExperience: React.FC<{
               <button
                 type="button"
                 onClick={() => setCallState({ mode: 'Video', peer: activeConv.title })}
-                aria-label="Start video call"
+                aria-label="شروع تماس تصویری"
                 className="min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
               >
                 <Video className="w-4 h-4" />
@@ -466,8 +467,8 @@ export const ChatExperience: React.FC<{
                 type="text"
                 value={chatSearchQuery}
                 onChange={(e) => setChatSearchQuery(e.target.value)}
-                placeholder="Search messages in this thread..."
-                aria-label="Filter messages in thread"
+                placeholder="جستجوی پیام‌ها در این گفت‌وگو..."
+                aria-label="فیلتر پیام‌های این گفت‌وگو"
                 className="flex-1 bg-transparent text-xs focus:outline-none"
               />
               {chatSearchQuery && (
@@ -476,7 +477,7 @@ export const ChatExperience: React.FC<{
                   onClick={() => setChatSearchQuery('')}
                   className="text-xs text-[var(--mv-ink-secondary)] hover:underline cursor-pointer"
                 >
-                  Clear
+                  پاک کردن
                 </button>
               )}
             </div>
@@ -488,7 +489,7 @@ export const ChatExperience: React.FC<{
               <div className="flex items-center gap-2 min-w-0">
                 <Pin className="w-3.5 h-3.5 text-[#e9b86b] shrink-0" aria-hidden="true" />
                 <span className="truncate">
-                  <strong>Pinned:</strong> {pinnedMessages[0].body}
+                  <strong>سنجاق‌شده:</strong> {pinnedMessages[0].body}
                 </span>
               </div>
               <button
@@ -496,7 +497,7 @@ export const ChatExperience: React.FC<{
                 onClick={() => handleTogglePin(pinnedMessages[0].id)}
                 className="text-[11px] text-[var(--mv-ink-secondary)] hover:underline shrink-0 cursor-pointer"
               >
-                Unpin
+                برداشتن سنجاق
               </button>
             </div>
           )}
@@ -506,14 +507,15 @@ export const ChatExperience: React.FC<{
             <div className="mx-4 sm:mx-6 mt-3 p-4 rounded-2xl bg-[#7cc6ee]/15 flex items-center justify-between gap-4">
               <div className="text-xs space-y-0.5">
                 <div className="font-semibold">
-                  {callState.mode} Sanctuary Call · {callState.peer}
+                  تماس {callState.mode === 'Voice' ? 'صوتی' : 'تصویری'} پناهگاه · {callState.peer}
                 </div>
                 <div className="text-[var(--mv-ink-secondary)]">
-                  Preview room active (encrypted media signaling ready)
+                  اتاق پیش‌نمایش فعال است (نشانه‌دهی رسانهٔ رمزنگاری‌شده آماده) — این تماس شبیه‌سازی‌شده است
+                  و میکروفون یا دوربینی روشن نمی‌شود.
                 </div>
               </div>
               <GlassButton size="sm" variant="danger" onClick={() => setCallState(null)}>
-                End Call
+                پایان تماس
               </GlassButton>
             </div>
           )}
@@ -524,11 +526,11 @@ export const ChatExperience: React.FC<{
               <div className="h-full flex flex-col items-center justify-center text-center py-12 space-y-2">
                 <p className="text-sm font-medium">
                   {chatSearchQuery
-                    ? 'No matching messages found'
-                    : `Begin a thoughtful conversation with ${activeConv.title}`}
+                    ? 'پیامی با این جستجو پیدا نشد'
+                    : `گفت‌وگوی آرام را با ${activeConv.title} آغاز کنید`}
                 </p>
                 <p className="text-xs text-[var(--mv-ink-secondary)]">
-                  Click any message or its menu icon to react, reply, forward, edit, or pin.
+                  روی هر پیام یا نماد منوی آن بزنید تا واکنش، پاسخ، بازفرستادن، ویرایش یا سنجاق کنید.
                 </p>
               </div>
             ) : (
@@ -556,7 +558,7 @@ export const ChatExperience: React.FC<{
                         {m.forwardedFrom && !m.deleted && (
                           <div className="text-[11px] text-[var(--mv-ink-secondary)] flex items-center gap-1">
                             <Forward className="w-3 h-3" aria-hidden="true" />
-                            <span>Forwarded from {m.forwardedFrom}</span>
+                            <span>بازفرستاده‌شده از {m.forwardedFrom}</span>
                           </div>
                         )}
 
@@ -594,7 +596,7 @@ export const ChatExperience: React.FC<{
                                     onClick={() => onOpenWorld(m.attachment!.worldId!)}
                                     className="text-xs font-medium text-[#2b7cb8] dark:text-[#7cc6ee] hover:underline cursor-pointer"
                                   >
-                                    Open
+                                    باز کردن
                                   </button>
                                 )}
                               </div>
@@ -607,7 +609,7 @@ export const ChatExperience: React.FC<{
                           <div className="flex items-center gap-3 py-1">
                             <button
                               type="button"
-                              aria-label={playingVoiceId === m.id ? 'Pause voice note' : 'Play voice note'}
+                              aria-label={playingVoiceId === m.id ? 'توقف یادداشت صوتی' : 'پخش یادداشت صوتی'}
                               onClick={() =>
                                 setPlayingVoiceId((cur) => (cur === m.id ? null : m.id))
                               }
@@ -616,7 +618,7 @@ export const ChatExperience: React.FC<{
                               {playingVoiceId === m.id ? (
                                 <Pause className="w-3.5 h-3.5" />
                               ) : (
-                                <Play className="w-3.5 h-3.5 ml-0.5" />
+                                <Play className="w-3.5 h-3.5 ms-0.5 rtl:-scale-x-100" />
                               )}
                             </button>
                             <div className="flex items-center gap-1 h-5">
@@ -633,7 +635,7 @@ export const ChatExperience: React.FC<{
                               ))}
                             </div>
                             <span className="font-mono-tabular text-[11px] text-[var(--mv-ink-secondary)]">
-                              0:{String(m.durationSec ?? 12).padStart(2, '0')}
+                              {faNum(`0:${String(m.durationSec ?? 12).padStart(2, '0')}`)}
                             </span>
                           </div>
                         ) : (
@@ -642,11 +644,11 @@ export const ChatExperience: React.FC<{
 
                         <div className="flex items-center justify-end gap-2 text-[10px] text-[var(--mv-ink-secondary)] pt-0.5">
                           {m.pinned && <Pin className="w-2.5 h-2.5 text-[#e9b86b]" />}
-                          {m.edited && !m.deleted && <span>(edited)</span>}
+                          {m.edited && !m.deleted && <span>(ویرایش‌شده)</span>}
                           <span>{m.createdAt}</span>
                           {isSelf && !m.deleted && (
                             <span className="text-[#1a5b92] dark:text-[#7cc6ee]">
-                              {m.status === 'read' ? 'Read' : 'Sent'}
+                              {m.status === 'read' ? 'خوانده شد' : 'فرستاده شد'}
                             </span>
                           )}
                         </div>
@@ -660,6 +662,7 @@ export const ChatExperience: React.FC<{
                               key={r}
                               type="button"
                               onClick={() => handleToggleReaction(m.id, r)}
+                              aria-pressed={true}
                               className="px-2 py-0.5 rounded-full text-xs mv-glass-thin cursor-pointer"
                             >
                               {r}
@@ -672,7 +675,7 @@ export const ChatExperience: React.FC<{
                       {!m.deleted && (
                         <div
                           className={`absolute top-1.5 ${
-                            isSelf ? '-left-9' : '-right-9'
+                            isSelf ? '-start-9' : '-end-9'
                           } ${menuOpen ? 'opacity-100' : 'opacity-65 sm:opacity-35 sm:group-hover:opacity-100 focus-within:opacity-100'} transition-opacity`}
                         >
                           <button
@@ -680,7 +683,7 @@ export const ChatExperience: React.FC<{
                             onClick={() =>
                               setOpenMenuMsgId((cur) => (cur === m.id ? null : m.id))
                             }
-                            aria-label={`Message actions for ${m.senderName}`}
+                            aria-label={`کنش‌های پیام ${m.senderName}`}
                             className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 text-[var(--mv-ink-secondary)] cursor-pointer"
                           >
                             <MoreHorizontal className="w-4 h-4" />
@@ -713,10 +716,10 @@ export const ChatExperience: React.FC<{
                                   setOpenMenuMsgId(null);
                                   inputRef.current?.focus();
                                 }}
-                                className="w-full px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2 text-left cursor-pointer"
+                                className="w-full px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2 text-start cursor-pointer"
                               >
-                                <Reply className="w-3.5 h-3.5" />
-                                Reply
+                                <Reply className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                                پاسخ
                               </button>
 
                               <button
@@ -725,19 +728,19 @@ export const ChatExperience: React.FC<{
                                   setForwardingMsg(m);
                                   setOpenMenuMsgId(null);
                                 }}
-                                className="w-full px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2 text-left cursor-pointer"
+                                className="w-full px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2 text-start cursor-pointer"
                               >
-                                <Forward className="w-3.5 h-3.5" />
-                                Forward
+                                <Forward className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                                بازفرستادن
                               </button>
 
                               <button
                                 type="button"
                                 onClick={() => handleTogglePin(m.id)}
-                                className="w-full px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2 text-left cursor-pointer"
+                                className="w-full px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2 text-start cursor-pointer"
                               >
                                 <Pin className="w-3.5 h-3.5" />
-                                {m.pinned ? 'Unpin' : 'Pin'}
+                                {m.pinned ? 'برداشتن سنجاق' : 'سنجاق کردن'}
                               </button>
 
                               {isSelf && m.kind === 'text' && (
@@ -750,10 +753,10 @@ export const ChatExperience: React.FC<{
                                     setOpenMenuMsgId(null);
                                     inputRef.current?.focus();
                                   }}
-                                  className="w-full px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2 text-left cursor-pointer"
+                                  className="w-full px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-2 text-start cursor-pointer"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
-                                  Edit
+                                  ویرایش
                                 </button>
                               )}
 
@@ -761,10 +764,10 @@ export const ChatExperience: React.FC<{
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteMessage(m.id)}
-                                  className="w-full px-3 py-2 rounded-xl hover:bg-rose-500/15 text-rose-600 dark:text-rose-300 flex items-center gap-2 text-left cursor-pointer"
+                                  className="w-full px-3 py-2 rounded-xl hover:bg-rose-500/15 text-rose-600 dark:text-rose-300 flex items-center gap-2 text-start cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
-                                  Delete
+                                  حذف
                                 </button>
                               )}
                             </div>
@@ -780,7 +783,7 @@ export const ChatExperience: React.FC<{
             {peerTyping && (
               <div className="flex items-start">
                 <div className="rounded-3xl px-4 py-2.5 bg-white/75 dark:bg-white/[0.07] text-xs text-[var(--mv-ink-secondary)]">
-                  {activeConv.title.split(' ')[0]} is typing…
+                  {activeConv.title.split(' ')[0]} در حال نوشتن…
                 </div>
               </div>
             )}
@@ -794,8 +797,8 @@ export const ChatExperience: React.FC<{
               <div className="flex items-center justify-between px-3 py-1.5 rounded-2xl bg-[#7cc6ee]/12 text-xs">
                 <span className="truncate">
                   {editingMsg
-                    ? `Editing: "${editingMsg.body}"`
-                    : `Replying to ${replyingTo?.senderName}: "${replyingTo?.body}"`}
+                    ? `در حال ویرایش: «${editingMsg.body}»`
+                    : `پاسخ به ${replyingTo?.senderName}: «${replyingTo?.body}»`}
                 </span>
                 <button
                   type="button"
@@ -804,7 +807,7 @@ export const ChatExperience: React.FC<{
                     setEditingMsg(null);
                     if (editingMsg) setMsgInput('');
                   }}
-                  aria-label="Cancel reply or edit"
+                  aria-label="لغو پاسخ یا ویرایش"
                   className="p-1 hover:opacity-75 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -821,16 +824,16 @@ export const ChatExperience: React.FC<{
                       'text',
                       {
                         kind: 'image',
-                        label: 'Evening Sanctuary Reflection',
+                        label: 'بازتاب پناهگاه عصرگاهی',
                         imageUrl: mvAsset('/src/assets/images/community_sanctuary_circle_1796747813696.jpg'),
                       },
-                      'Sharing a quiet reflection snapshot'
+                      'هم‌رسانی یک تصویر آرام'
                     )
                   }
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <ImageIcon className="w-3.5 h-3.5 text-[#7cc6ee]" />
-                  Share Photo
+                  هم‌رسانی عکس
                 </button>
                 <button
                   type="button"
@@ -839,16 +842,16 @@ export const ChatExperience: React.FC<{
                       'text',
                       {
                         kind: 'meditation',
-                        label: `${MEDITATION_WORLDS[0].name} · 5 min`,
+                        label: `${MEDITATION_WORLDS[0].name} · ۵ دقیقه`,
                         worldId: 'aurora',
                       },
-                      'Let’s breathe together in Nordic Aurora'
+                      `بیا با هم در ${MEDITATION_WORLDS[0].name} نفس بکشیم`
                     )
                   }
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <Wind className="w-3.5 h-3.5 text-[#6cc4a1]" />
-                  Invite to Aurora 3D
+                  دعوت به مراقبهٔ سه‌بعدی
                 </button>
               </GlassSurface>
             )}
@@ -857,7 +860,7 @@ export const ChatExperience: React.FC<{
               <button
                 type="button"
                 onClick={() => setAttachMenuOpen((v) => !v)}
-                aria-label="Open attachments menu"
+                aria-label="باز کردن منوی پیوست‌ها"
                 className="min-h-[42px] min-w-[42px] rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 text-[var(--mv-ink-secondary)] transition cursor-pointer shrink-0"
               >
                 <Paperclip className="w-4 h-4" />
@@ -866,7 +869,7 @@ export const ChatExperience: React.FC<{
               {recordingVoice ? (
                 <div className="flex-1 flex items-center justify-between px-4 py-2 rounded-full bg-rose-500/15 text-xs">
                   <span className="font-mono-tabular text-rose-500 dark:text-rose-300 font-medium">
-                    Recording voice note · 0:{String(recordSec).padStart(2, '0')}
+                    ضبط یادداشت صوتی · {faNum(`0:${String(recordSec).padStart(2, '0')}`)}
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -874,7 +877,7 @@ export const ChatExperience: React.FC<{
                       onClick={() => setRecordingVoice(false)}
                       className="text-[var(--mv-ink-secondary)] hover:underline cursor-pointer"
                     >
-                      Cancel
+                      لغو
                     </button>
                     <button
                       type="button"
@@ -882,7 +885,7 @@ export const ChatExperience: React.FC<{
                       className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#1a5b92] dark:bg-[#d6f1ff] text-white dark:text-[#030407] font-medium cursor-pointer"
                     >
                       <Square className="w-3 h-3" />
-                      Send Note
+                      ارسال یادداشت
                     </button>
                   </div>
                 </div>
@@ -895,8 +898,8 @@ export const ChatExperience: React.FC<{
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleSendMessage('text');
                   }}
-                  placeholder="Write a calm message..."
-                  aria-label="Message composer"
+                  placeholder="پیام آرامی بنویسید..."
+                  aria-label="نویسندهٔ پیام"
                   className="flex-1 rounded-full px-4 py-2.5 text-sm bg-black/[0.04] dark:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-[#7cc6ee]/50"
                 />
               )}
@@ -908,16 +911,16 @@ export const ChatExperience: React.FC<{
                     transition={SPRING_SPATIAL}
                     type="button"
                     onClick={() => handleSendMessage('text')}
-                    aria-label={editingMsg ? 'Save message edit' : 'Send message'}
+                    aria-label={editingMsg ? 'ذخیرهٔ ویرایش پیام' : 'ارسال پیام'}
                     className="min-h-[42px] min-w-[42px] rounded-full bg-[#1a5b92] dark:bg-[#d6f1ff] text-white dark:text-[#030407] flex items-center justify-center cursor-pointer shrink-0"
                   >
-                    {editingMsg ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+                    {editingMsg ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4 rtl:-scale-x-100" />}
                   </motion.button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setRecordingVoice(true)}
-                    aria-label="Record voice note"
+                    aria-label="ضبط یادداشت صوتی"
                     className="min-h-[42px] min-w-[42px] rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-[var(--mv-ink-secondary)] flex items-center justify-center cursor-pointer shrink-0"
                   >
                     <Mic className="w-4 h-4" />
@@ -932,7 +935,7 @@ export const ChatExperience: React.FC<{
         <GlassModal
           open={Boolean(forwardingMsg)}
           onClose={() => setForwardingMsg(null)}
-          title="Forward Message"
+          title="بازفرستادن پیام"
           maxWidthClass="max-w-md"
         >
           <div className="space-y-2">
@@ -941,10 +944,10 @@ export const ChatExperience: React.FC<{
                 key={c.id}
                 type="button"
                 onClick={() => handleForwardToThread(c.id)}
-                className="w-full text-left p-3 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-between text-sm cursor-pointer"
+                className="w-full text-start p-3 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-between gap-3 text-sm cursor-pointer"
               >
                 <span className="font-medium">{c.title}</span>
-                <span className="text-xs text-[#2b7cb8] dark:text-[#7cc6ee]">Send</span>
+                <span className="text-xs text-[#2b7cb8] dark:text-[#7cc6ee]">ارسال</span>
               </button>
             ))}
           </div>
@@ -964,16 +967,16 @@ export const ChatExperience: React.FC<{
           value={inboxFilter}
           onChange={setInboxFilter}
           items={[
-            { id: 'all', label: 'All' },
+            { id: 'all', label: 'همه' },
             {
               id: 'unread',
-              label: 'Unread',
+              label: 'خوانده‌نشده',
               count: state.conversations.filter((c) => c.unreadCount > 0 && !c.isRequest).length,
             },
-            { id: 'groups', label: 'Groups' },
+            { id: 'groups', label: 'گروه‌ها' },
             {
               id: 'requests',
-              label: 'Requests',
+              label: 'درخواست‌ها',
               count: state.conversations.filter((c) => c.isRequest).length,
             },
           ]}
@@ -981,28 +984,28 @@ export const ChatExperience: React.FC<{
 
         <GlassButton size="sm" variant="primary" onClick={() => setNewChatOpen(true)}>
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-          New Message
+          پیام تازه
         </GlassButton>
       </div>
 
       <div className="relative">
         <Search
-          className="w-4 h-4 text-[var(--mv-ink-secondary)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+          className="w-4 h-4 text-[var(--mv-ink-secondary)] absolute start-4 top-1/2 -translate-y-1/2 pointer-events-none"
           aria-hidden="true"
         />
         <GlassInput
           value={inboxQuery}
           onChange={(e) => setInboxQuery(e.target.value)}
-          placeholder="Search conversations..."
-          aria-label="Search conversations"
-          className="pl-11"
+          placeholder="جستجوی گفت‌وگوها..."
+          aria-label="جستجوی گفت‌وگوها"
+          className="ps-11"
         />
       </div>
 
       <GlassCard className="p-2 sm:p-3 space-y-1">
         {filteredConversations.length === 0 ? (
           <div className="py-12 text-center text-sm text-[var(--mv-ink-secondary)]">
-            No conversations in this view.
+            گفت‌وگویی در این نما نیست.
           </div>
         ) : (
           filteredConversations.map((conv) => {
@@ -1012,7 +1015,7 @@ export const ChatExperience: React.FC<{
                 key={conv.id}
                 type="button"
                 onClick={() => handleOpenConversation(conv)}
-                className="w-full text-left p-3.5 rounded-2xl hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition flex items-center justify-between gap-4 cursor-pointer min-h-[72px]"
+                className="w-full text-start p-3.5 rounded-2xl hover:bg-black/[0.04] dark:hover:bg-white/[0.06] transition flex items-center justify-between gap-4 cursor-pointer min-h-[72px]"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-11 h-11 rounded-full flex items-center justify-center text-xs font-semibold text-[#030407] shrink-0 bg-gradient-to-br from-[#d6f1ff] to-[#7cc6ee]">
@@ -1034,7 +1037,7 @@ export const ChatExperience: React.FC<{
                       )}
                     </div>
                     <p className="text-xs text-[var(--mv-ink-secondary)] truncate mt-0.5">
-                      {lastMsg ? lastMsg.body : 'Start a calm conversation'}
+                      {lastMsg ? lastMsg.body : 'شروع یک گفت‌وگوی آرام'}
                     </p>
                   </div>
                 </div>
@@ -1045,7 +1048,7 @@ export const ChatExperience: React.FC<{
                   </span>
                   {conv.unreadCount > 0 && (
                     <span className="font-mono-tabular px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#1a5b92] text-white dark:bg-[#d6f1ff] dark:text-[#030407]">
-                      {conv.unreadCount}
+                      {faCount(conv.unreadCount)}
                     </span>
                   )}
                 </div>
@@ -1061,7 +1064,7 @@ export const ChatExperience: React.FC<{
           setNewChatOpen(false);
           setSafetyAlert(null);
         }}
-        title="Start a Conversation"
+        title="شروع گفت‌وگو"
         maxWidthClass="max-w-md"
       >
         <div className="space-y-3">
@@ -1077,16 +1080,16 @@ export const ChatExperience: React.FC<{
                 key={u.id}
                 type="button"
                 onClick={() => handleStartDirectChat(u)}
-                className="w-full text-left p-3 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-between gap-3 cursor-pointer"
+                className="w-full text-start p-3 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-between gap-3 cursor-pointer"
               >
                 <div>
                   <div className="text-sm font-medium">{u.displayName}</div>
                   <div className="text-xs text-[var(--mv-ink-secondary)]">
-                    @{u.handle} · {u.languages.join(', ')}
+                    <span dir="ltr">@{u.handle}</span> · {u.languages.join('، ')}
                   </div>
                 </div>
                 <span className="text-xs font-medium text-[#1a5b92] dark:text-[#7cc6ee]">
-                  Open
+                  باز کردن
                 </span>
               </button>
             ))}

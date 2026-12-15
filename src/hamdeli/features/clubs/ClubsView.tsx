@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { mvAsset } from '../../media';
 import {
-  ArrowLeft,
   ArrowRight,
   Calendar,
   Hash,
@@ -17,6 +16,7 @@ import {
   VideoOff,
   Wind,
 } from 'lucide-react';
+import { faClubRole, faCount, faEventCategory, faNum } from '../../fa';
 import { CLUB_CATEGORIES, canJoinClub, filterClubsByCategory, hasClubPermission } from '../../domain/rules';
 import type { Club, MindverseAppState, SocialPost, UserPersona } from '../../domain/types';
 import { runClubSpaceReveal } from '../../motion/motionEngine';
@@ -38,7 +38,7 @@ export const ClubsView: React.FC<{
   onEnterMeditation: () => void;
 }> = ({ state, currentUser, onUpdateState, onEnterMeditation }) => {
   // 3-Level Club Navigation State: Level 1 (discovery) -> Level 2 (home) -> Level 3 (space)
-  const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [selectedCategory, setSelectedCategory] = useState<string>('همه');
   const [activeClubId, setActiveClubId] = useState<string | null>(null);
   const [clubLevel, setClubLevel] = useState<'discovery' | 'home' | 'space'>('discovery');
   const [spaceTab, setSpaceTab] = useState<'feed' | 'rooms' | 'events'>('feed');
@@ -54,7 +54,7 @@ export const ClubsView: React.FC<{
   // Create Club Modal
   const [createOpen, setCreateOpen] = useState(false);
   const [newClubName, setNewClubName] = useState('');
-  const [newClubCategory, setNewClubCategory] = useState('Mindfulness');
+  const [newClubCategory, setNewClubCategory] = useState('ذهن‌آگاهی');
   const [newClubDesc, setNewClubDesc] = useState('');
 
   const levelContainerRef = useRef<HTMLDivElement | null>(null);
@@ -118,10 +118,10 @@ export const ClubsView: React.FC<{
       postType: 'text',
       visibility: 'public',
       body: feedInput.trim(),
-      tags: [activeClub.category ?? 'Community'],
+      tags: [activeClub.category ?? 'انجمن'],
       reactions: { heart: 1, empathy: 0, insightful: 0 },
       comments: [],
-      createdAt: 'Just now',
+      createdAt: 'همین حالا',
     };
     onUpdateState((prev) => ({
       ...prev,
@@ -152,7 +152,7 @@ export const ClubsView: React.FC<{
                           authorName: currentUser.displayName,
                           authorRole: c.myRole,
                           body: channelInput.trim(),
-                          createdAt: 'Just now',
+                          createdAt: 'همین حالا',
                         },
                       ],
                     }
@@ -171,32 +171,32 @@ export const ClubsView: React.FC<{
     const chId = `ch-${Date.now()}`;
     const created: Club = {
       id: clubId,
-      slug: newClubName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      slug: `club-${Date.now()}`,
       name: newClubName.trim(),
       category: newClubCategory,
       coverImageUrl: mvAsset('/src/assets/images/club_evening_sanctuary_1796748960373.jpg'),
       accentColor: '#7cc6ee',
-      description: newClubDesc.trim() || 'Thoughtful community space for gentle reflection.',
+      description: newClubDesc.trim() || 'فضای آرام جامعه برای بازتاب مهربانانه.',
       visibility: 'public',
       minAgeTier: currentUser.ageTier,
       memberCount: 1,
       joined: true,
       myRole: 'owner',
-      topics: [newClubCategory, 'Wellness'],
+      topics: [newClubCategory, 'سلامت'],
       feedPosts: [],
       channels: [
         {
           id: chId,
-          name: 'welcome-circle',
+          name: 'حلقهٔ خوش‌آمد',
           kind: 'text',
-          description: 'Opening reflections and shared intentions.',
+          description: 'بازتاب‌های آغازین و نیت‌های مشترک.',
           messages: [],
         },
         {
           id: `${chId}-audio`,
-          name: 'Quiet Voice Lounge',
+          name: 'اتاق صوتی آرام',
           kind: 'audio',
-          description: 'Gentle ambient audio circle.',
+          description: 'حلقهٔ صوتی آرام محیطی.',
           activeParticipants: 1,
           messages: [],
         },
@@ -205,9 +205,9 @@ export const ClubsView: React.FC<{
         {
           id: `al-${Date.now()}`,
           actor: currentUser.displayName,
-          action: 'Created Club',
-          detail: `Initialized ${newClubName.trim()}`,
-          createdAt: 'Just now',
+          action: 'ساخت انجمن',
+          detail: `${newClubName.trim()} ساخته شد`,
+          createdAt: 'همین حالا',
         },
       ],
     };
@@ -257,8 +257,8 @@ export const ClubsView: React.FC<{
               }}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium text-[#f4f7fb] bg-black/45 hover:bg-black/65 transition cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              {clubLevel === 'space' ? 'Club Home' : 'All Clubs'}
+              <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
+              {clubLevel === 'space' ? 'خانهٔ انجمن' : 'همهٔ انجمن‌ها'}
             </button>
 
             <div className="flex items-center gap-2">
@@ -268,7 +268,7 @@ export const ClubsView: React.FC<{
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium text-[#f4f7fb] bg-black/45 hover:bg-black/65 transition cursor-pointer"
               >
                 <Shield className="w-3.5 h-3.5 text-[#e9b86b]" />
-                Stewardship
+                سرپرستی
               </button>
 
               <button
@@ -282,7 +282,7 @@ export const ClubsView: React.FC<{
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
-                {!eligible ? '18+ Restricted' : activeClub.joined ? 'Joined' : 'Join Club'}
+                {!eligible ? 'محدود به ۱۸+' : activeClub.joined ? 'عضو هستید' : 'عضویت در انجمن'}
               </button>
             </div>
           </div>
@@ -290,7 +290,7 @@ export const ClubsView: React.FC<{
           <div className="relative z-10 p-5 sm:p-7 text-[#f4f7fb] flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-2 max-w-2xl">
               <div className="text-xs text-[#7cc6ee]">
-                {activeClub.category ?? 'Community'} · {activeClub.memberCount} members · Role: {activeClub.myRole}
+                {activeClub.category ?? 'انجمن'} · {faCount(activeClub.memberCount)} عضو · نقش: {faClubRole(activeClub.myRole)}
               </div>
               <h1 className="font-display text-2xl sm:text-4xl font-semibold tracking-tight">
                 {activeClub.name}
@@ -307,8 +307,8 @@ export const ClubsView: React.FC<{
                 onClick={() => setClubLevel('space')}
                 className="shrink-0"
               >
-                Enter Club Space
-                <ArrowRight className="w-4 h-4" />
+                ورود به فضای انجمن
+                <ArrowRight className="w-4 h-4 rtl:-scale-x-100" />
               </GlassButton>
             )}
           </div>
@@ -318,7 +318,7 @@ export const ClubsView: React.FC<{
         {clubLevel === 'home' && (
           <div className="grid lg:grid-cols-12 gap-6 items-start">
             <GlassCard className="mv-club-reveal lg:col-span-7 p-6 space-y-4">
-              <div className="text-xs text-[var(--mv-ink-secondary)]">Featured Reflection</div>
+              <div className="text-xs text-[var(--mv-ink-secondary)]">بازتاب ویژه</div>
               {(activeClub.feedPosts ?? []).length > 0 ? (
                 <div className="space-y-3">
                   <div className="text-sm font-semibold">
@@ -333,24 +333,24 @@ export const ClubsView: React.FC<{
                 </div>
               ) : (
                 <p className="text-sm text-[var(--mv-ink-secondary)]">
-                  Enter the Club Space to start the conversation or join an audio lounge.
+                  برای شروع گفت‌وگو یا پیوستن به اتاق صوتی، وارد فضای انجمن شوید.
                 </p>
               )}
               <GlassButton size="sm" variant="secondary" onClick={() => setClubLevel('space')}>
-                Open Feed &amp; Live Rooms
+                باز کردن فید و اتاق‌های زنده
               </GlassButton>
             </GlassCard>
 
             <GlassCard className="mv-club-reveal lg:col-span-5 p-6 space-y-4">
               <div className="flex items-center gap-2 text-xs text-[#6cc4a1]">
                 <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Next Gathering · {upcomingEvent?.startsAt}</span>
+                <span>گردهمایی بعدی · {upcomingEvent?.startsAt}</span>
               </div>
               <h2 className="font-display text-lg font-semibold">
-                {upcomingEvent?.title ?? 'Weekly Calm Practice Circle'}
+                {upcomingEvent?.title ?? 'حلقهٔ هفتگی تمرین آرام'}
               </h2>
               <p className="text-xs sm:text-sm text-[var(--mv-ink-secondary)] leading-relaxed">
-                {upcomingEvent?.description ?? 'Open breathing and shared check-in.'}
+                {upcomingEvent?.description ?? 'تنفس آزاد و ثبت حال مشترک.'}
               </p>
               <GlassButton
                 size="sm"
@@ -360,7 +360,7 @@ export const ClubsView: React.FC<{
                   setClubLevel('space');
                 }}
               >
-                View Club Events
+                دیدن رویدادهای انجمن
               </GlassButton>
             </GlassCard>
           </div>
@@ -375,15 +375,15 @@ export const ClubsView: React.FC<{
                 value={spaceTab}
                 onChange={setSpaceTab}
                 items={[
-                  { id: 'feed', label: 'Feed' },
-                  { id: 'rooms', label: 'Rooms', count: activeClub.channels.length },
-                  { id: 'events', label: 'Events' },
+                  { id: 'feed', label: 'فید' },
+                  { id: 'rooms', label: 'اتاق‌ها', count: activeClub.channels.length },
+                  { id: 'events', label: 'رویدادها' },
                 ]}
               />
 
               <GlassButton size="sm" variant="secondary" onClick={onEnterMeditation}>
                 <Wind className="w-3.5 h-3.5 text-[#6cc4a1]" />
-                Group 3D Breath
+                مراقبهٔ گروهی سه‌بعدی
               </GlassButton>
             </div>
 
@@ -398,10 +398,10 @@ export const ClubsView: React.FC<{
                     onChange={(e) => setFeedInput(e.target.value)}
                     placeholder={
                       hasClubPermission(activeClub.myRole, 'post')
-                        ? `Share a reflection with ${activeClub.name}...`
-                        : 'Join this club to contribute reflections'
+                        ? `بازتابی با اعضای ${activeClub.name} به اشتراک بگذارید...`
+                        : 'برای نوشتن بازتاب، عضو این انجمن شوید'
                     }
-                    aria-label="Share reflection in club feed"
+                    aria-label="اشتراک بازتاب در فید انجمن"
                     className="w-full rounded-2xl p-3 text-sm bg-black/[0.04] dark:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-[#7cc6ee]/50 disabled:opacity-50"
                   />
                   <div className="flex justify-end">
@@ -411,15 +411,15 @@ export const ClubsView: React.FC<{
                       disabled={!hasClubPermission(activeClub.myRole, 'post') || !feedInput.trim()}
                       onClick={handlePublishClubPost}
                     >
-                      <Send className="w-3.5 h-3.5" />
-                      Post Reflection
+                      <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                      ثبت بازتاب
                     </GlassButton>
                   </div>
                 </GlassCard>
 
                 {(activeClub.feedPosts ?? []).length === 0 ? (
                   <GlassCard className="p-8 text-center text-sm text-[var(--mv-ink-secondary)]">
-                    No reflections posted yet. Be the first to share gently.
+                    هنوز بازتابی ثبت نشده. اولین نفر باشید که مهربانانه به اشتراک می‌گذارد.
                   </GlassCard>
                 ) : (
                   (activeClub.feedPosts ?? []).map((p) => (
@@ -431,6 +431,7 @@ export const ClubsView: React.FC<{
                       <p className="text-sm leading-relaxed">{p.body}</p>
                       <button
                         type="button"
+                        aria-label={`گرمای دل برای بازتاب ${p.authorName}`}
                         onClick={() =>
                           onUpdateState((prev) => ({
                             ...prev,
@@ -454,8 +455,8 @@ export const ClubsView: React.FC<{
                         className="inline-flex items-center gap-1.5 text-xs text-[var(--mv-ink-secondary)] hover:text-[#7cc6ee] cursor-pointer"
                       >
                         <Heart className="w-3.5 h-3.5" />
-                        <span className="font-mono-tabular">{p.reactions.heart}</span>
-                        <span>Warmth</span>
+                        <span className="font-mono-tabular">{faCount(p.reactions.heart)}</span>
+                        <span>گرمای دل</span>
                       </button>
                     </GlassCard>
                   ))
@@ -468,7 +469,7 @@ export const ClubsView: React.FC<{
               <div className="mv-club-reveal grid lg:grid-cols-12 gap-5 items-stretch">
                 <GlassCard className="lg:col-span-4 p-4 space-y-2">
                   <div className="text-xs font-semibold text-[var(--mv-ink-secondary)] px-2 pb-1">
-                    Active Spaces
+                    فضاهای فعال
                   </div>
                   {activeClub.channels.map((ch) => {
                     const selected = activeChannel?.id === ch.id;
@@ -477,7 +478,8 @@ export const ClubsView: React.FC<{
                         key={ch.id}
                         type="button"
                         onClick={() => setSelectedChannelId(ch.id)}
-                        className={`w-full text-left p-3 rounded-2xl transition flex items-center justify-between gap-2 cursor-pointer ${
+                        aria-pressed={selected}
+                        className={`w-full text-start p-3 rounded-2xl transition flex items-center justify-between gap-2 cursor-pointer ${
                           selected
                             ? 'bg-[#7cc6ee]/20 text-[var(--mv-ink-primary)]'
                             : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-[var(--mv-ink-secondary)]'
@@ -495,7 +497,7 @@ export const ClubsView: React.FC<{
                         </span>
                         {ch.activeParticipants && (
                           <span className="font-mono-tabular text-[11px] text-[#6cc4a1] shrink-0">
-                            {ch.activeParticipants} live
+                            {faCount(ch.activeParticipants)} نفر زنده
                           </span>
                         )}
                       </button>
@@ -518,10 +520,11 @@ export const ClubsView: React.FC<{
                           <GlassButton
                             size="sm"
                             variant={audioMuted ? 'secondary' : 'primary'}
+                            aria-pressed={!audioMuted}
                             onClick={() => setAudioMuted((v) => !v)}
                           >
                             {audioMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                            {audioMuted ? 'Mic Muted' : 'Speaking Gently'}
+                            {audioMuted ? 'میکروفون خاموش' : 'میکروفون روشن (نمایشی)'}
                           </GlassButton>
                         )}
 
@@ -529,17 +532,18 @@ export const ClubsView: React.FC<{
                           <GlassButton
                             size="sm"
                             variant={videoCameraOn ? 'primary' : 'secondary'}
+                            aria-pressed={videoCameraOn}
                             onClick={() => setVideoCameraOn((v) => !v)}
                           >
                             {videoCameraOn ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
-                            {videoCameraOn ? 'Camera Active' : 'Camera Off'}
+                            {videoCameraOn ? 'دوربین فعال (نمایشی)' : 'دوربین خاموش'}
                           </GlassButton>
                         )}
                       </div>
 
                       {activeChannel.kind === 'video' && (
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 py-2">
-                          {['Dr. Mina Rahimi', 'Daniel Okafor', currentUser.displayName].map((person, i) => (
+                          {['دکتر مینا رحیمی', 'دنیل اوکافور', currentUser.displayName].map((person, i) => (
                             <div
                               key={person}
                               className="rounded-2xl p-4 bg-black/15 dark:bg-white/[0.05] flex flex-col items-center justify-center gap-2 min-h-[110px] text-xs"
@@ -549,7 +553,7 @@ export const ClubsView: React.FC<{
                               </div>
                               <span className="font-medium truncate max-w-full">{person}</span>
                               <span className="text-[11px] text-[var(--mv-ink-secondary)]">
-                                {i === 2 && videoCameraOn ? 'Camera preview on' : 'Listening softly'}
+                                {i === 2 && videoCameraOn ? 'پیش‌نمایش دوربین روشن' : 'در حال شنیدن آرام'}
                               </span>
                             </div>
                           ))}
@@ -559,7 +563,7 @@ export const ClubsView: React.FC<{
                       <div className="flex-1 space-y-2.5 overflow-y-auto max-h-[250px] mv-scroll-clean">
                         {activeChannel.messages.length === 0 ? (
                           <p className="text-xs text-[var(--mv-ink-secondary)] py-6 text-center">
-                            Room open. Share a quiet note below.
+                            اتاق باز است. یادداشتی آرام پایین به اشتراک بگذارید.
                           </p>
                         ) : (
                           activeChannel.messages.map((m) => (
@@ -569,7 +573,7 @@ export const ClubsView: React.FC<{
                             >
                               <div className="text-xs text-[var(--mv-ink-secondary)]">
                                 <strong className="text-[var(--mv-ink-primary)]">{m.authorName}</strong> ·{' '}
-                                {m.authorRole} · {m.createdAt}
+                                {faClubRole(m.authorRole)} · {m.createdAt}
                               </div>
                               <p className="text-sm">{m.body}</p>
                             </div>
@@ -587,18 +591,19 @@ export const ClubsView: React.FC<{
                           }}
                           placeholder={
                             hasClubPermission(activeClub.myRole, 'post')
-                              ? `Message ${activeChannel.name}...`
-                              : 'Join club to send messages'
+                              ? `پیام در ${activeChannel.name}...`
+                              : 'برای ارسال پیام عضو انجمن شوید'
                           }
-                          aria-label="Room message input"
+                          aria-label="ورودی پیام اتاق"
                         />
                         <GlassButton
                           size="sm"
                           variant="primary"
+                          aria-label="ارسال پیام اتاق"
                           disabled={!hasClubPermission(activeClub.myRole, 'post')}
                           onClick={handleSendRoomMessage}
                         >
-                          <Send className="w-3.5 h-3.5" />
+                          <Send className="w-3.5 h-3.5 rtl:-scale-x-100" />
                         </GlassButton>
                       </div>
                     </>
@@ -614,7 +619,7 @@ export const ClubsView: React.FC<{
                   <GlassCard key={ev.id} className="p-6 flex flex-col justify-between space-y-4">
                     <div className="space-y-2">
                       <div className="text-xs text-[#2b7cb8] dark:text-[#7cc6ee]">
-                        {ev.category} · {ev.startsAt}
+                        {faEventCategory(ev.category)} · {ev.startsAt}
                       </div>
                       <h3 className="font-semibold text-base">{ev.title}</h3>
                       <p className="text-xs text-[var(--mv-ink-secondary)] leading-relaxed">
@@ -639,7 +644,9 @@ export const ClubsView: React.FC<{
                         }))
                       }
                     >
-                      {ev.isRsvped ? `Going (${ev.rsvpCount})` : `RSVP · ${ev.rsvpCount} going`}
+                      {ev.isRsvped
+                        ? `همراه شده‌اید (${faCount(ev.rsvpCount)})`
+                        : `ثبت‌نام · ${faCount(ev.rsvpCount)} نفر`}
                     </GlassButton>
                   </GlassCard>
                 ))}
@@ -652,23 +659,23 @@ export const ClubsView: React.FC<{
         <GlassDrawer
           open={stewardshipOpen}
           onClose={() => setStewardshipOpen(false)}
-          title={`${activeClub.name} · Stewardship`}
+          title={`${activeClub.name} · سرپرستی`}
         >
           <div className="space-y-5 text-xs">
             <div className="p-4 rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] space-y-1.5">
               <div>
-                <strong>Your Role:</strong> {activeClub.myRole}
+                <strong>نقش شما:</strong> {faClubRole(activeClub.myRole)}
               </div>
               <div className="text-[var(--mv-ink-secondary)]">
-                Post access: {hasClubPermission(activeClub.myRole, 'post') ? 'Allowed' : 'Join required'} ·
-                Moderation: {hasClubPermission(activeClub.myRole, 'moderate') ? 'Enabled' : 'Moderator/Owner'}
+                امکان نوشتن: {hasClubPermission(activeClub.myRole, 'post') ? 'مجاز' : 'نیاز به عضویت'} ·
+                نظارت: {hasClubPermission(activeClub.myRole, 'moderate') ? 'فعال' : 'ناظر یا بلندپایه'}
               </div>
             </div>
 
             <div className="space-y-2">
-              <div className="font-semibold text-sm">Recent Audit Trail</div>
+              <div className="font-semibold text-sm">تاریخچهٔ تازهٔ سرپرستی</div>
               {activeClub.auditLogs.length === 0 ? (
-                <p className="text-[var(--mv-ink-secondary)]">No recent stewardship events.</p>
+                <p className="text-[var(--mv-ink-secondary)]">رویداد سرپرستی تازه‌ای نیست.</p>
               ) : (
                 activeClub.auditLogs.map((log) => (
                   <div
@@ -698,14 +705,14 @@ export const ClubsView: React.FC<{
     <div className="space-y-8" data-testid="club-level-discovery">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <p className="text-xs text-[var(--mv-ink-secondary)]">Clubs &amp; Communities</p>
+          <p className="text-xs text-[var(--mv-ink-secondary)]">انجمن‌ها و جوامع</p>
           <h1 className="font-display text-3xl font-semibold tracking-tight">
-            Find your calm circle
+            حلقهٔ آرام خود را پیدا کنید
           </h1>
         </div>
         <GlassButton size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
           <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-          Create Club
+          ساخت انجمن
         </GlassButton>
       </div>
 
@@ -717,6 +724,7 @@ export const ClubsView: React.FC<{
             <button
               key={cat}
               type="button"
+              aria-pressed={active}
               onClick={() => setSelectedCategory(cat)}
               className={`px-3.5 py-2 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition cursor-pointer ${
                 active
@@ -755,12 +763,12 @@ export const ClubsView: React.FC<{
                 <div className="relative z-10 p-6 sm:p-7 text-[#f4f7fb] space-y-3">
                   <div className="flex items-center justify-between gap-2 text-xs text-[#d6f1ff]/80">
                     <span>
-                      {club.category ?? 'Community'} · {club.memberCount} members
+                      {club.category ?? 'انجمن'} · {faCount(club.memberCount)} عضو
                     </span>
                     {!eligible && (
                       <span className="inline-flex items-center gap-1 text-amber-300">
                         <Lock className="w-3 h-3" />
-                        18+
+                        ۱۸+
                       </span>
                     )}
                   </div>
@@ -779,12 +787,12 @@ export const ClubsView: React.FC<{
                       onClick={() => handleOpenClubHome(club)}
                       className="inline-flex items-center gap-2 text-xs font-semibold text-[#d6f1ff] hover:underline cursor-pointer"
                     >
-                      Explore Club
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      دیدن انجمن
+                      <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
                     </button>
 
                     <span className="text-xs text-slate-300">
-                      {club.joined ? 'Joined' : club.topics.slice(0, 2).join(' · ')}
+                      {club.joined ? 'عضو هستید' : club.topics.slice(0, 2).join(' · ')}
                     </span>
                   </div>
                 </div>
@@ -798,25 +806,25 @@ export const ClubsView: React.FC<{
       <GlassModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Create a Community Club"
+        title="ساخت انجمن جامعه"
         maxWidthClass="max-w-lg"
       >
         <div className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="new-club-name" className="text-xs font-medium">
-              Club Name
+              نام انجمن
             </label>
             <GlassInput
               id="new-club-name"
               value={newClubName}
               onChange={(e) => setNewClubName(e.target.value)}
-              placeholder="e.g. Gentle Morning Walkers"
+              placeholder="مثلاً پیاده‌روان آرام صبحگاهی"
             />
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="new-club-cat" className="text-xs font-medium">
-              Category
+              دسته‌بندی
             </label>
             <select
               id="new-club-cat"
@@ -824,7 +832,7 @@ export const ClubsView: React.FC<{
               onChange={(e) => setNewClubCategory(e.target.value)}
               className="w-full rounded-2xl px-4 py-2.5 text-sm bg-black/[0.04] dark:bg-[#0c1424]"
             >
-              {CLUB_CATEGORIES.filter((c) => c !== 'All').map((c) => (
+              {CLUB_CATEGORIES.filter((c) => c !== 'همه').map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
@@ -834,22 +842,22 @@ export const ClubsView: React.FC<{
 
           <div className="space-y-1.5">
             <label htmlFor="new-club-desc" className="text-xs font-medium">
-              Purpose
+              هدف
             </label>
             <GlassInput
               id="new-club-desc"
               value={newClubDesc}
               onChange={(e) => setNewClubDesc(e.target.value)}
-              placeholder="Short description of this calm space"
+              placeholder="توضیح کوتاه این فضای آرام"
             />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <GlassButton size="sm" variant="ghost" onClick={() => setCreateOpen(false)}>
-              Cancel
+              لغو
             </GlassButton>
             <GlassButton size="sm" variant="primary" onClick={handleCreateClub}>
-              Create Club
+              ساخت انجمن
             </GlassButton>
           </div>
         </div>

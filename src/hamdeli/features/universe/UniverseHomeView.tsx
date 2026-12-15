@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight,
+  ArrowLeft,
   BookOpen,
   Calendar,
   Heart,
@@ -12,6 +12,7 @@ import {
   Users,
   Wind,
 } from 'lucide-react';
+import { faCount } from '../../fa';
 import { HolographicShaderStage } from '../../components/ds/HolographicShaderStage';
 import { SafeMediaImage } from '../../components/ds/GlassPrimitives';
 import { GlassButton, GlassCard, HolographicPanel } from '../../components/ds/LiquidGlass';
@@ -22,9 +23,9 @@ import { RevealSection } from '../../motion/MotionPrimitives';
 
 function getGreeting(): string {
   const hr = new Date().getHours();
-  if (hr < 12) return 'Good morning';
-  if (hr < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (hr < 12) return 'صبح بخیر';
+  if (hr < 18) return 'عصر بخیر';
+  return 'شب بخیر';
 }
 
 export const UniverseHomeView: React.FC<{
@@ -46,11 +47,11 @@ export const UniverseHomeView: React.FC<{
   }, [state.calmMode]);
 
   const moods = [
-    { score: 5, label: 'Grounded' },
-    { score: 4, label: 'Steady' },
-    { score: 3, label: 'Quiet' },
-    { score: 2, label: 'Heavy' },
-    { score: 1, label: 'Overwhelmed' },
+    { score: 5, label: 'سرجایم' },
+    { score: 4, label: 'آرام' },
+    { score: 3, label: 'ساکت' },
+    { score: 2, label: 'سنگین' },
+    { score: 1, label: 'غرق‌شده' },
   ];
 
   return (
@@ -68,17 +69,18 @@ export const UniverseHomeView: React.FC<{
           <div className="lg:col-span-7 flex flex-col justify-between space-y-8">
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--mv-ink-secondary)]">
-                <span>{getGreeting()}, {currentUser.displayName}</span>
+                <span>{getGreeting()}، {currentUser.displayName}</span>
                 <span aria-hidden="true">·</span>
-                <span>Privacy-first universe</span>
+                <span>جهانی با حریم خصوصی در اولویت</span>
               </div>
 
-              <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold tracking-tight leading-[1.1]">
-                A quieter spatial universe for human connection and inner steadiness
+              <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold tracking-tight leading-[1.45]">
+                جهانی آرام‌تر برای ارتباط انسانی و ماندن در تعادل درونی
               </h1>
 
               <p className="text-sm sm:text-base text-[var(--mv-ink-secondary)] max-w-xl leading-relaxed">
-                Move effortlessly between empathetic conversations, circle clubs, 18 psychology education domains, and immersive 3D meditation worlds—without noise or algorithmic vanity metrics.
+                به‌آسانی میان گفت‌وگوهای همدلانه، انجمن‌های حلقه‌ها، ۱۸ حوزهٔ آموزش روان‌شناسی و جهان‌های
+                مراقبهٔ سه‌بعدی جابه‌جا شوید؛ بدون شلوغی و بدون سنجه‌های نمایشی الگوریتمی.
               </p>
             </div>
 
@@ -89,15 +91,15 @@ export const UniverseHomeView: React.FC<{
                 onClick={() => onOpenWorld(featuredWorld.id)}
               >
                 <Wind className="w-4 h-4" aria-hidden="true" />
-                Enter 3D Sanctuary
+                ورود به پناهگاه سه‌بعدی
               </GlassButton>
               <GlassButton
                 variant="secondary"
                 size="lg"
                 onClick={() => onNavigate('connect')}
               >
-                Open Connect
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                باز کردن گفت‌وگو
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               </GlassButton>
               <GlassButton
                 variant="ghost"
@@ -105,7 +107,7 @@ export const UniverseHomeView: React.FC<{
                 onClick={onOpenCrisis}
                 className="text-rose-600 dark:text-rose-300"
               >
-                Crisis Support
+                حمایت بحران
               </GlassButton>
             </div>
           </div>
@@ -127,7 +129,7 @@ export const UniverseHomeView: React.FC<{
               <div className="absolute inset-0 bg-gradient-to-t from-[#030407]/95 via-[#030407]/45 to-transparent" />
               <div className="relative z-10 p-6 text-[#f4f7fb] space-y-2.5">
                 <div className="text-xs text-[#7cc6ee]">
-                  Featured Sanctuary · {featuredWorld.practiceDefault}
+                  پناهگاه ویژه · {featuredWorld.practiceDefault}
                 </div>
                 <h2 className="font-display text-2xl font-semibold tracking-tight">
                   {featuredWorld.name}
@@ -141,8 +143,8 @@ export const UniverseHomeView: React.FC<{
                     onClick={() => onOpenWorld(featuredWorld.id)}
                     className="inline-flex items-center gap-2 text-xs font-medium text-[#d6f1ff] hover:underline cursor-pointer"
                   >
-                    Begin 5-minute coherent breath
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    شروع ۵ دقیقه تنفس هماهنگ
+                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -157,15 +159,15 @@ export const UniverseHomeView: React.FC<{
           <div className="space-y-1.5 max-w-xl">
             <div className="flex items-center gap-2 text-xs text-[#248763] dark:text-[#6cc4a1]">
               <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Private to your device · Never shared to social feeds</span>
+              <span>خصوصی روی دستگاه شما · هرگز در فیدهای اجتماعی به اشتراک گذاشته نمی‌شود</span>
             </div>
             <h2 className="font-display text-xl font-semibold">
-              How is your nervous system arriving right now?
+              سیستم عصبی شما همین حالا چطور آمده است؟
             </h2>
             <p className="text-xs sm:text-sm text-[var(--mv-ink-secondary)]">
               {selectedMood !== null
-                ? 'Saved quietly to your Private Wellness Vault.'
-                : 'Select one word to log a quick private check-in or open your full journal.'}
+                ? 'بی‌سروصدا در خزانهٔ سلامت خصوصی ذخیره شد.'
+                : 'یک کلمه را انتخاب کنید تا ثبت سریع خصوصی انجام شود یا دفترچهٔ کاملتان را باز کنید.'}
             </p>
           </div>
 
@@ -187,7 +189,7 @@ export const UniverseHomeView: React.FC<{
               );
             })}
             <GlassButton size="sm" variant="ghost" onClick={() => onNavigate('wellness')}>
-              Open Vault
+              باز کردن خزانه
             </GlassButton>
           </div>
         </HolographicPanel>
@@ -197,9 +199,9 @@ export const UniverseHomeView: React.FC<{
       <RevealSection calmMode={state.calmMode} className="mv-story-beat space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-xs text-[var(--mv-ink-secondary)]">Human Resonance</p>
+            <p className="text-xs text-[var(--mv-ink-secondary)]">همدلی انسانی</p>
             <h2 className="font-display text-2xl font-semibold tracking-tight">
-              Thoughtful voices in your circle
+              صداهای مهربان در حلقهٔ شما
             </h2>
           </div>
           <button
@@ -207,8 +209,8 @@ export const UniverseHomeView: React.FC<{
             onClick={() => onNavigate('connect')}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1a5b92] dark:text-[#7cc6ee] hover:underline cursor-pointer"
           >
-            Continue in Connect
-            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            ادامه در گفت‌وگو
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
 
@@ -235,7 +237,7 @@ export const UniverseHomeView: React.FC<{
                   <div className="rounded-2xl overflow-hidden h-48">
                     <SafeMediaImage
                       src={post.imageUrl}
-                      alt={`Visual reflection by ${post.authorName}`}
+                      alt={`بازتاب تصویری ${post.authorName}`}
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -245,14 +247,14 @@ export const UniverseHomeView: React.FC<{
               <div className="flex items-center justify-between pt-2 text-xs text-[var(--mv-ink-secondary)]">
                 <span className="inline-flex items-center gap-1.5">
                   <Heart className="w-3.5 h-3.5 text-[#7cc6ee]" aria-hidden="true" />
-                  <span>{post.reactions.heart + post.reactions.empathy} empathetic resonance</span>
+                  <span>{faCount(post.reactions.heart + post.reactions.empathy)} همدلی</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => onNavigate('connect')}
                   className="font-medium text-[#1a5b92] dark:text-[#7cc6ee] hover:underline cursor-pointer"
                 >
-                  Open conversation
+                  باز کردن گفت‌وگو
                 </button>
               </div>
             </GlassCard>
@@ -263,9 +265,9 @@ export const UniverseHomeView: React.FC<{
       {/* STEP 5: Progressive Discovery Portals (Academy, Companion, Experts, Events, Clubs) */}
       <RevealSection calmMode={state.calmMode} className="mv-story-beat space-y-5">
         <div>
-          <p className="text-xs text-[var(--mv-ink-secondary)]">Explore MINDVERSE</p>
+          <p className="text-xs text-[var(--mv-ink-secondary)]">کاوش در MINDVERSE</p>
           <h2 className="font-display text-2xl font-semibold tracking-tight">
-            Structured communities, evidence-based psychology &amp; calm tools
+            جوامع ساختارمند، روان‌شناسی مبتنی بر شواهد و ابزارهای آرام
           </h2>
         </div>
 
@@ -273,26 +275,28 @@ export const UniverseHomeView: React.FC<{
           <GlassCard tilt={!state.calmMode} calmMode={state.calmMode} className="p-6 flex flex-col justify-between space-y-5">
             <div className="space-y-2.5">
               <BookOpen className="w-5 h-5 text-[#7cc6ee]" aria-hidden="true" />
-              <h3 className="font-display text-lg font-semibold">Psychology Academy</h3>
+              <h3 className="font-display text-lg font-semibold">آکادمی روان‌شناسی</h3>
               <p className="text-sm text-[var(--mv-ink-secondary)] leading-relaxed">
-                18 peer-reviewed domains covering Sleep, Child &amp; Adolescent Psychology, Stress, and an educational AI Companion with strict safety boundaries.
+                ۱۸ حوزهٔ داوری همتا دربارهٔ خواب، روان‌شناسی کودک و نوجوان، استرس و یک همراه آموزشی
+                هوشمند با مرزهای ایمنی سخت‌گیرانه.
               </p>
             </div>
             <GlassButton size="sm" variant="secondary" onClick={() => onNavigate('learn')} className="self-start">
-              Open Academy &amp; Companion
+              باز کردن آکادمی و همراه
             </GlassButton>
           </GlassCard>
 
           <GlassCard tilt={!state.calmMode} calmMode={state.calmMode} className="p-6 flex flex-col justify-between space-y-5">
             <div className="space-y-2.5">
               <Users className="w-5 h-5 text-[#6cc4a1]" aria-hidden="true" />
-              <h3 className="font-display text-lg font-semibold">Topic Clubs &amp; Circles</h3>
+              <h3 className="font-display text-lg font-semibold">انجمن‌ها و حلقه‌های موضوعی</h3>
               <p className="text-sm text-[var(--mv-ink-secondary)] leading-relaxed">
-                Step inside curated communities with category discovery, calm social feeds, live voice lounges, and age-protected youth spaces.
+                به جوامع گردآوری‌شده با دسته‌بندی روشن، فیدهای آرام، اتاق‌های صوتی زنده و فضاهای
+                امن ردهٔ سنی برای نوجوانان وارد شوید.
               </p>
             </div>
             <GlassButton size="sm" variant="secondary" onClick={() => onNavigate('clubs')} className="self-start">
-              Browse {state.clubs.length} Clubs
+              مرور {faCount(state.clubs.length)} انجمن
             </GlassButton>
           </GlassCard>
 
@@ -302,15 +306,15 @@ export const UniverseHomeView: React.FC<{
                 <UserCheck className="w-5 h-5 text-[#e9b86b]" aria-hidden="true" />
                 {nextEvent && <Calendar className="w-4 h-4 text-[#7cc6ee]" aria-hidden="true" />}
               </div>
-              <h3 className="font-display text-lg font-semibold">Experts &amp; Live Gatherings</h3>
+              <h3 className="font-display text-lg font-semibold">متخصصان و گردهمایی‌های زنده</h3>
               <p className="text-sm text-[var(--mv-ink-secondary)] leading-relaxed">
                 {nextEvent
-                  ? `Next gathering: ${nextEvent.title} (${nextEvent.startsAt}), plus licensed specialists available for sanctuary bookings.`
-                  : 'Connect with verified psychologists, psychiatrists, and live guided community circles.'}
+                  ? `گردهمایی بعدی: ${nextEvent.title} (${nextEvent.startsAt})، همراه با متخصصان دارای مجوز برای رزرو پناهگاه.`
+                  : 'با روان‌شناسان و روان‌پزشکان تأییدشده و حلقه‌های زندهٔ جامعه در ارتباط باشید.'}
               </p>
             </div>
             <GlassButton size="sm" variant="secondary" onClick={() => onNavigate('learn')} className="self-start">
-              Explore Care &amp; Events
+              کاوش مراقبت و رویدادها
             </GlassButton>
           </GlassCard>
         </div>
@@ -319,12 +323,12 @@ export const UniverseHomeView: React.FC<{
           <span className="inline-flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#6cc4a1]" aria-hidden="true" />
             <span>
-              Age-tier safeguards active · Private wellness separated from social layers
+              پادمان‌های ردهٔ سنی فعال · سلامت خصوصی جدا از لایه‌های اجتماعی
             </span>
           </span>
           <span className="inline-flex items-center gap-2">
             <MessageCircle className="w-3.5 h-3.5 text-[#7cc6ee]" aria-hidden="true" />
-            <span>{state.conversations.length} active dialogue threads in Connect</span>
+            <span>{faCount(state.conversations.length)} گفت‌وگوی فعال در گفت‌وگو</span>
           </span>
         </div>
       </RevealSection>

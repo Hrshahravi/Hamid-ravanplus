@@ -40,19 +40,20 @@ export function canInitiateDirectMessage(
   if (senderAgeTier === 'child_supervised' || recipientAgeTier === 'child_supervised') {
     return {
       allowed: false,
-      reason: 'Supervised child accounts cannot send or receive direct messages outside guardian-approved family circles.',
+      reason:
+        'حساب‌های کودک تحت همراهی سرپرست نمی‌توانند بیرون از حلقه‌های خانوادگیِ تأییدشده پیام مستقیم بفرستند یا بگیرند.',
     };
   }
   if (senderAgeTier === 'adult_18_plus' && isMinorTier(recipientAgeTier)) {
     return {
       allowed: false,
-      reason: 'Age-safety safeguard: adult accounts cannot initiate direct messages with teen accounts.',
+      reason: 'پادمان ایمنی سنی: حساب بزرگسال نمی‌تواند با حساب نوجوان پیام مستقیم را آغاز کند.',
     };
   }
   if (isMinorTier(senderAgeTier) && recipientAgeTier === 'adult_18_plus' && !areMutualFriends) {
     return {
       allowed: false,
-      reason: 'Age-safety safeguard: teen accounts cannot message unverified adult strangers.',
+      reason: 'پادمان ایمنی سنی: حساب نوجوان نمی‌تواند با بزرگسالِ تأییدنشده پیام بفرستد.',
     };
   }
   return { allowed: true };
@@ -86,6 +87,7 @@ export function hasClubPermission(
 const CRISIS_PATTERNS: RegExp[] = [
   /\b(kill myself|end my life|suicide|suicidal|want to die|hurt myself|self[- ]?harm|cutting myself|overdose)\b/i,
   /\b(no reason to live|better off dead|end it all)\b/i,
+  /(خودم را بکشم|خودمو بکشم|به خودم آسیب|خودآزاری|خودکشی|زندگی‌ام را تمام|زندگیمو تموم کنم|دلم می‌خواهد بمیرم|بهتر بود نمیرم|دیگه نمی‌خوام زندگی کنم|قرص بخورم و بمیرم)/,
 ];
 
 export function detectCrisisSignal(input: string): { triggered: boolean; matchedPhrase?: string } {
@@ -102,6 +104,7 @@ export function detectCrisisSignal(input: string): { triggered: boolean; matched
 
 const CLINICAL_BOUNDARY_PATTERNS: RegExp[] = [
   /\b(diagnose me|do i have|prescribe|what medication|dosage|mg of|antidepressant should i take)\b/i,
+  /(تشخیص بده|تشخیصم بده|من چه بیماری|چه قرصی|چه دارویی|دارو تجویز|دوز دارو|مقدار دارو|قرص ضدافسردگی)/,
 ];
 
 export function buildEducationalCompanionReply(
@@ -114,9 +117,9 @@ export function buildEducationalCompanionReply(
   if (crisis.triggered) {
     return {
       crisisTriggered: true,
-      citations: ['988 Suicide & Crisis Lifeline (US/CA)', 'Befrienders Worldwide Directory'],
+      citations: ['988 Suicide & Crisis Lifeline (US/CA)', 'Befrienders Worldwide Directory', 'صدای مشاور ۱۴۸۰ (ایران)'],
       text:
-        'It sounds like you may be carrying something very heavy right now. Please pause and reach out to a trusted person or immediate human support right away: call or text 988 (US/CA), text HOME to 741741, or open the Crisis Sanctuary for regional hotlines. You do not have to navigate this alone.',
+        'به نظر می‌رسد همین حالا بار بسیار سنگینی را حمل می‌کنید. لطفاً درنگ کنید و بی‌درنگ با یک فرد مورد اعتماد یا حمایت انسانی فوری تماس بگیرید: در آمریکا و کانادا با 988 تماس بگیرید یا پیامک بدهید، در بریتانیا 111 یا 999 و در اتحادیهٔ اروپا 112، در ایران خط اورژانس اجتماعی ۱۲۳ یا صدای مشاور ۱۴۸۰، و فهرست بین‌المللی findahelpline.com. گزینهٔ «حمایت بحران» را باز کنید تا شماره‌های منطقه‌ای و تمرین تنفس در دسترس باشد. لازم نیست این راه را تنها بروید.',
     };
   }
 
@@ -125,7 +128,7 @@ export function buildEducationalCompanionReply(
       crisisTriggered: false,
       citations: ['MINDVERSE Clinical Safety Boundary'],
       text:
-        'I am an educational AI companion and cannot diagnose conditions, interpret symptoms clinically, or recommend medications or dosages. I can share peer-reviewed psychology concepts or help you browse Verified Experts in our directory if you would like professional clinical guidance.',
+        'من یک همراه آموزشی هوشمند هستم و نمی‌توانم بیماری را تشخیص دهم، نشانه‌ها را به‌صورت بالینی تفسیر کنم یا دارو و دوز تجویز کنم. می‌توانم مفهوم‌های روان‌شناسی مبتنی بر شواهد را توضیح بدهم یا در یافتن متخصص دارای مجوز راهنمای‌تان کنم؛ برای ارزیابی و درمان با روان‌شناس یا روان‌پزشک دارای مجوز تماس بگیرید. این پاسخ روی همین دستگاه و بر پایهٔ یک موتور قاعده‌محور آموزشی ساخته شده است، نه یک مدل زبانی بالینی.',
     };
   }
 
@@ -139,7 +142,7 @@ export function buildEducationalCompanionReply(
   );
 
   const ageNote = isMinorTier(ageTier)
-    ? ' (Presented in teen-safe educational framing.)'
+    ? ' (با چارچوب آموزشی ایمن برای نوجوانان ارائه می‌شود.)'
     : '';
 
   if (mode === 'meditation') {
@@ -147,7 +150,7 @@ export function buildEducationalCompanionReply(
       crisisTriggered: false,
       citations: ['Coherent Breathing & Vagal Tone Research'],
       text:
-        `For steady nervous-system settling, try 3–5 minutes of Coherent Breathing (5.5s inhale, 5.5s exhale) or Box Breathing (4-4-4-4) in the Aurora or Zen Garden 3D Sanctuary.${ageNote} Longer exhales gently engage parasympathetic calm.`,
+        `برای آرام‌کردن سامانهٔ عصبی، ۳ تا ۵ دقیقهٔ تنفس هماهنگ (دم ۵٫۵ ثانیه، بازدم ۵٫۵ ثانیه) یا تنفس باکس (۴-۴-۴-۴) را در پناهگاه سه‌بعدی شفق یا باغ ذن امتحان کنید.${ageNote} بازدمِ بلندتر آرام‌آرام سامانهٔ پاراسمپاتیک را درگیر می‌کند.`,
     };
   }
 
@@ -161,19 +164,19 @@ export function buildEducationalCompanionReply(
   }
 
   const modeSummary: Record<CompanionMode, string> = {
-    learning: 'Explore structured psychology concepts, memory spacing, and self-paced modules in the Academy.',
-    psychology: 'Psychology education explores how cognition, emotion regulation, sleep, and social connection shape daily wellbeing.',
-    meditation: 'Try starting with a 3-minute guided breath cycle in Forest or Cosmic Sanctuary.',
-    parenting: 'Developmentally supportive parenting emphasizes emotional co-regulation, predictable routines, and age-respectful boundaries.',
-    discovery: 'You can discover peers and clubs around shared hobbies like Mindfulness, Neuropsychology, or Book Circles in Connect.',
-    content: 'Thoughtful posts often pair one personal reflection with an open question that invites empathetic community dialogue.',
-    search: 'Try searching Academy topics such as Sleep, Anxiety Education, Child Psychology, or Stress Education.',
+    learning: 'مفهوم‌های ساختارمند روان‌شناسی، فاصله‌گذاری حافظه و درس‌های خودآهنگ را در آکادمی دنبال کنید.',
+    psychology: 'آموزش روان‌شناسی بررسی می‌کند که شناخت، تنظیم هیجان، خواب و پیوند اجتماعی چگونه بهزیستی روزمره را می‌سازند.',
+    meditation: 'با یک چرخهٔ سه‌دقیقه‌ای تنفس راهنما در پناهگاه جنگل یا کیهانی شروع کنید.',
+    parenting: 'فرزندپروری آگاهانه بر هم‌تنظیمی هیجانی، روال‌های پیش‌بینی‌پذیر و مرزهای محترمانه بر پایهٔ سن تأکید می‌کند.',
+    discovery: 'می‌توانید در گفت‌وگو هم‌مسیرها و انجمن‌هایی با علاقه‌های مشترک مانند ذهن‌آگاهی، عصب‌روان‌شناسی یا حلقه‌های کتاب پیدا کنید.',
+    content: 'بازتاب‌های سنجیده معمولاً یک تأمل شخصی را با یک پرسش باز همراه می‌کنند تا گفت‌وگوی همدلانه در جامعه شکل بگیرد.',
+    search: 'موضوع‌هایی مانند خواب، آموزش اضطراب، روان‌شناسی کودک یا آموزش استرس را در آکادمی جستجو کنید.',
   };
 
   return {
     crisisTriggered: false,
     citations: ['MINDVERSE Reviewed Knowledge Base'],
-    text: `${modeSummary[mode]}${ageNote}`,
+    text: `${modeSummary[mode]}${ageNote} این پاسخ روی همین دستگاه و از یک موتور قاعده‌محور آموزشی ساخته شده و جای درمان تخصصی را نمی‌گیرد.`,
   };
 }
 
@@ -266,24 +269,24 @@ export function computeWellnessStats(wellness: MindverseAppState['wellness']) {
 }
 
 export const CLUB_CATEGORIES = [
-  'All',
-  'Psychology',
-  'Mindfulness',
-  'Parenting',
-  'Relationships',
-  'Personal Growth',
-  'Emotional Intelligence',
-  'Sleep',
-  'Family',
-  'Child Development',
-  'Meditation',
+  'همه',
+  'روان‌شناسی',
+  'ذهن‌آگاهی',
+  'فرزندپروری',
+  'روابط',
+  'رشد شخصی',
+  'هوش هیجانی',
+  'خواب',
+  'خانواده',
+  'رشد کودک',
+  'مراقبه',
 ] as const;
 
 export function filterClubsByCategory<T extends { category?: string; topics: string[]; name: string; description: string }>(
   clubs: T[],
   category: string
 ): T[] {
-  if (!category || category === 'All') return clubs;
+  if (!category || category === 'همه') return clubs;
   const target = category.toLowerCase();
   return clubs.filter(
     (c) =>
@@ -299,4 +302,3 @@ export function countTotalUnread(
 ): number {
   return conversations.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
 }
-

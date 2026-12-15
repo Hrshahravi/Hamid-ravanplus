@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
 import { EASE_OPTICAL, SPRING_SNAPPY, SPRING_SPATIAL } from '../../motion/motionEngine';
+import { faCount } from '../../fa';
 import { PerspectiveTilt, SpringAnimatedLens } from '../../motion/MotionPrimitives';
 
 export type GlassTier = 'thin' | 'regular' | 'thick';
@@ -216,7 +217,7 @@ export function GlassTab<T extends string>({
                     active ? 'opacity-80' : 'text-[#2b7cb8] dark:text-[#7cc6ee]'
                   }`}
                 >
-                  {item.count}
+                  {faCount(item.count)}
                 </span>
               )}
             </span>
@@ -265,7 +266,7 @@ export const GlassModal: React.FC<{
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-md"
           role="dialog"
           aria-modal="true"
-          aria-label={title ?? 'Dialog'}
+          aria-label={title ?? 'پنجره'}
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
@@ -282,7 +283,7 @@ export const GlassModal: React.FC<{
                   <button
                     type="button"
                     onClick={onClose}
-                    aria-label={`Close ${title}`}
+                    aria-label={`بستن ${title}`}
                     className="min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
                   >
                     <X className="w-4 h-4" />
@@ -332,9 +333,9 @@ export const GlassDrawer: React.FC<{
           aria-label={title}
         >
           <motion.div
-            initial={side === 'bottom' ? { y: '100%' } : { x: '100%' }}
+            initial={side === 'bottom' ? { y: '100%' } : { x: '-100%' }}
             animate={side === 'bottom' ? { y: 0 } : { x: 0 }}
-            exit={side === 'bottom' ? { y: '100%' } : { x: '100%' }}
+            exit={side === 'bottom' ? { y: '100%' } : { x: '-100%' }}
             transition={SPRING_SPATIAL}
             onClick={(e) => e.stopPropagation()}
             className={
@@ -346,7 +347,9 @@ export const GlassDrawer: React.FC<{
             <GlassSurface
               tier="thick"
               className={`h-full flex flex-col ${
-                side === 'bottom' ? 'rounded-t-3xl rounded-b-none' : 'rounded-l-3xl rounded-r-none'
+                side === 'bottom'
+                  ? 'rounded-t-3xl rounded-b-none'
+                  : 'rounded-s-3xl rounded-e-none'
               }`}
             >
               <div className="flex items-center justify-between px-6 py-4">
@@ -354,7 +357,7 @@ export const GlassDrawer: React.FC<{
                 <button
                   type="button"
                   onClick={onClose}
-                  aria-label={`Close ${title}`}
+                  aria-label={`بستن ${title}`}
                   className="min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -405,7 +408,7 @@ export const GlassMenu: React.FC<{
           exit={{ opacity: 0, scale: 0.94, y: -4 }}
           transition={{ duration: 0.16, ease: EASE_OPTICAL }}
           className={`absolute z-40 mt-1.5 min-w-[210px] ${
-            align === 'right' ? 'right-0' : 'left-0'
+            align === 'right' ? 'end-0' : 'start-0'
           }`}
         >
           <GlassSurface tier="thick" className="p-2 rounded-2xl shadow-2xl">

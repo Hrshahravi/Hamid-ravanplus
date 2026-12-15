@@ -10,6 +10,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { faCount } from '../../fa';
 import {
   canAppearInLocalDiscovery,
   canInitiateDirectMessage,
@@ -64,8 +65,10 @@ export const ConnectView: React.FC<{
       const matchesQ =
         !q ||
         u.displayName.toLowerCase().includes(q) ||
+        u.handle.toLowerCase().includes(q) ||
         u.interests.some((i) => i.toLowerCase().includes(q));
-      const matchesLang = languageFilter === 'All' || u.languages.includes(languageFilter);
+      const matchesLang =
+        languageFilter === 'All' || u.languages.includes(languageFilter);
       return matchesQ && matchesLang;
     });
   }, [state.users, state.blockedUserIds, currentUser, peopleQuery, languageFilter]);
@@ -77,7 +80,7 @@ export const ConnectView: React.FC<{
       state.friendIds.includes(target.id)
     );
     if (!check.allowed) {
-      setDmNotice(check.reason ?? 'Direct message restricted by age-safety safeguards.');
+      setDmNotice(check.reason ?? 'پیام مستقیم به‌دلیل پادمان‌های ایمنی سنی محدود است.');
       return;
     }
     setDmNotice(null);
@@ -127,9 +130,9 @@ export const ConnectView: React.FC<{
     <div className="space-y-8">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-1">
-          <p className="text-xs text-[var(--mv-ink-secondary)]">Human Connection</p>
+          <p className="text-xs text-[var(--mv-ink-secondary)]">ارتباط انسانی</p>
           <h1 className="font-display text-3xl font-semibold tracking-tight">
-            Connect cleanly, at your own pace
+            بی‌سروصدا گفت‌وگو کنید، با آهنگ خودتان
           </h1>
         </div>
 
@@ -141,13 +144,13 @@ export const ConnectView: React.FC<{
             if (next !== 'conversations') onSelectConvId(null);
           }}
           items={[
-            { id: 'people', label: 'People' },
+            { id: 'people', label: 'افراد' },
             {
               id: 'conversations',
-              label: 'Conversations',
+              label: 'گفت‌وگوها',
               count: state.conversations.filter((c) => !c.isRequest && c.unreadCount > 0).length,
             },
-            { id: 'requests', label: 'Requests', count: totalRequests },
+            { id: 'requests', label: 'درخواست‌ها', count: totalRequests },
           ]}
         />
       </div>
@@ -163,7 +166,7 @@ export const ConnectView: React.FC<{
             onClick={() => setDmNotice(null)}
             className="text-xs font-medium underline cursor-pointer"
           >
-            Dismiss
+            بستن
           </button>
         </GlassCard>
       )}
@@ -174,28 +177,28 @@ export const ConnectView: React.FC<{
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[240px]">
               <Search
-                className="w-4 h-4 text-[var(--mv-ink-secondary)] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="w-4 h-4 text-[var(--mv-ink-secondary)] absolute start-4 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <GlassInput
                 value={peopleQuery}
                 onChange={(e) => setPeopleQuery(e.target.value)}
-                placeholder="Find people by shared interests (e.g. Mindfulness, Sleep)..."
-                aria-label="Search people by interests"
-                className="pl-11"
+                placeholder="پیدا کردن افراد با علاقه‌های مشترک (مثلاً ذهن‌آگاهی، خواب)..."
+                aria-label="جستجوی افراد بر اساس علاقه‌ها"
+                className="ps-11"
               />
             </div>
 
             <select
               value={languageFilter}
               onChange={(e) => setLanguageFilter(e.target.value)}
-              aria-label="Filter by language"
+              aria-label="فیلتر زبان"
               className="rounded-2xl px-4 py-2.5 text-sm bg-black/[0.04] dark:bg-white/[0.06] text-[var(--mv-ink-primary)] focus:outline-none"
             >
-              <option value="All">All Languages</option>
-              <option value="English">English</option>
-              <option value="Persian">Persian</option>
-              <option value="French">French</option>
+              <option value="All">همهٔ زبان‌ها</option>
+              <option value="فارسی">فارسی</option>
+              <option value="انگلیسی">انگلیسی</option>
+              <option value="فرانسوی">فرانسوی</option>
             </select>
           </div>
 
@@ -203,7 +206,7 @@ export const ConnectView: React.FC<{
             <GlassCard tier="thin" className="p-4 flex items-center gap-2.5 text-xs text-[var(--mv-ink-secondary)]">
               <ShieldCheck className="w-4 h-4 text-[#6cc4a1] shrink-0" aria-hidden="true" />
               <span>
-                Youth protection active: approximate location discovery is off and unverified adults are hidden.
+                محافظت از نوجوان فعال است: کشف موقعیت تقریبی خاموش است و بزرگسالان تأییدنشده پنهان‌اند.
               </span>
             </GlassCard>
           )}
@@ -246,7 +249,7 @@ export const ConnectView: React.FC<{
                           )}
                         </div>
                         <p className="text-xs text-[var(--mv-ink-secondary)] truncate">
-                          {isFriend ? 'Mutual connection' : `@${person.handle}`}
+                          {isFriend ? 'ارتباط دوسویه' : <span dir="ltr">@{person.handle}</span>}
                           {regionVisible && person.approxRegion ? ` · ${person.approxRegion}` : ''}
                         </p>
                       </div>
@@ -258,7 +261,7 @@ export const ConnectView: React.FC<{
 
                     <div className="text-xs text-[#1a5b92] dark:text-[#7cc6ee]">
                       {sharedInterests.length > 0
-                        ? `Shared: ${sharedInterests.join(' · ')}`
+                        ? `مشترک: ${sharedInterests.join(' · ')}`
                         : person.interests.join(' · ')}
                     </div>
                   </div>
@@ -278,7 +281,7 @@ export const ConnectView: React.FC<{
                       }
                     >
                       {isFriend ? <Check className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
-                      {isFriend ? 'Connected' : 'Add Friend'}
+                      {isFriend ? 'متصل هستید' : 'افزودن دوست'}
                     </GlassButton>
                     <GlassButton
                       size="sm"
@@ -286,7 +289,7 @@ export const ConnectView: React.FC<{
                       onClick={() => handleOpenMessageWithPerson(person)}
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      Message
+                      پیام
                     </GlassButton>
                   </div>
                 </GlassCard>
@@ -315,10 +318,10 @@ export const ConnectView: React.FC<{
           <GlassCard className="p-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <UserCheck className="w-4 h-4 text-[#7cc6ee]" aria-hidden="true" />
-              <span>Friend Requests ({friendRequestUsers.length})</span>
+              <span>درخواست‌های دوستی ({faCount(friendRequestUsers.length)})</span>
             </div>
             {friendRequestUsers.length === 0 ? (
-              <p className="text-xs text-[var(--mv-ink-secondary)]">No pending friend requests.</p>
+              <p className="text-xs text-[var(--mv-ink-secondary)]">درخواست دوستی در انتظار نیست.</p>
             ) : (
               friendRequestUsers.map((u) => (
                 <div key={u.id} className="p-3.5 rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] space-y-3">
@@ -346,11 +349,12 @@ export const ConnectView: React.FC<{
                       }
                     >
                       <Check className="w-3.5 h-3.5" />
-                      Accept
+                      پذیرفتن
                     </GlassButton>
                     <GlassButton
                       size="sm"
                       variant="ghost"
+                      aria-label={`رد درخواست ${u.displayName}`}
                       onClick={() =>
                         onUpdateState((prev) => ({
                           ...prev,
@@ -372,10 +376,10 @@ export const ConnectView: React.FC<{
           <GlassCard className="p-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <MessageCircle className="w-4 h-4 text-[#6cc4a1]" aria-hidden="true" />
-              <span>Message Requests ({messageRequests.length})</span>
+              <span>درخواست‌های پیام ({faCount(messageRequests.length)})</span>
             </div>
             {messageRequests.length === 0 ? (
-              <p className="text-xs text-[var(--mv-ink-secondary)]">No pending message requests.</p>
+              <p className="text-xs text-[var(--mv-ink-secondary)]">درخواست پیام در انتظار نیست.</p>
             ) : (
               messageRequests.map((req) => (
                 <div key={req.id} className="p-3.5 rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] space-y-3">
@@ -401,7 +405,7 @@ export const ConnectView: React.FC<{
                         setSegment('conversations');
                       }}
                     >
-                      Open Chat
+                      باز کردن گفت‌وگو
                     </GlassButton>
                     <GlassButton
                       size="sm"
@@ -413,7 +417,7 @@ export const ConnectView: React.FC<{
                         }))
                       }
                     >
-                      Decline
+                      رد
                     </GlassButton>
                   </div>
                 </div>
@@ -425,17 +429,17 @@ export const ConnectView: React.FC<{
           <GlassCard className="p-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Users className="w-4 h-4 text-[#e9b86b]" aria-hidden="true" />
-              <span>Club Invitations ({clubInvites.length})</span>
+              <span>دعوت‌های انجمن ({faCount(clubInvites.length)})</span>
             </div>
             {clubInvites.length === 0 ? (
-              <p className="text-xs text-[var(--mv-ink-secondary)]">No pending club invitations.</p>
+              <p className="text-xs text-[var(--mv-ink-secondary)]">دعوت انجمنی در انتظار نیست.</p>
             ) : (
               clubInvites.map((inv) => (
                 <div key={inv.id} className="p-3.5 rounded-2xl bg-black/[0.04] dark:bg-white/[0.05] space-y-3">
                   <div>
                     <div className="text-sm font-semibold">{inv.clubName}</div>
                     <div className="text-xs text-[var(--mv-ink-secondary)] mt-0.5">
-                      Invited by {inv.invitedBy} · {inv.createdAt}
+                      دعوت از سوی {inv.invitedBy} · {inv.createdAt}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -456,7 +460,7 @@ export const ConnectView: React.FC<{
                         onNavigateClubs();
                       }}
                     >
-                      Join Club
+                      عضویت در انجمن
                     </GlassButton>
                     <GlassButton
                       size="sm"
@@ -468,7 +472,7 @@ export const ConnectView: React.FC<{
                         }))
                       }
                     >
-                      Decline
+                      رد
                     </GlassButton>
                   </div>
                 </div>

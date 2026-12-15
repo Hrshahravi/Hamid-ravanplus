@@ -2,8 +2,20 @@ import React from 'react';
 import { Moon, RotateCcw, Shield, Sun, UserCheck } from 'lucide-react';
 import { PWAInstallControl } from '../../components/ds/GlassPrimitives';
 import { GlassButton, GlassCard } from '../../components/ds/LiquidGlass';
+import { faAgeTier, faPlatformRole } from '../../fa';
 import { resetMindverseState } from '../../domain/storage';
-import type { MindverseAppState, UserPersona } from '../../domain/types';
+import type { SafetyReport, MindverseAppState, UserPersona } from '../../domain/types';
+
+function faReportStatus(status: SafetyReport['status']): string {
+  switch (status) {
+    case 'open':
+      return 'باز';
+    case 'resolved':
+      return 'رسیدگی‌شده';
+    default:
+      return 'ردشده';
+  }
+}
 
 export const SettingsAdminView: React.FC<{
   mode: 'settings' | 'admin';
@@ -16,10 +28,10 @@ export const SettingsAdminView: React.FC<{
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
           <p className="text-xs text-[var(--mv-ink-secondary)]">
-            {mode === 'admin' ? 'Governance & Moderation' : 'Personalization & Age Safety'}
+            {mode === 'admin' ? 'اداره و نظارت' : 'شخصی‌سازی و ایمنی سنی'}
           </p>
           <h1 className="font-display text-3xl font-semibold tracking-tight">
-            {mode === 'admin' ? 'Administration & Safety Console' : 'Privacy, Age Safety & Appearance'}
+            {mode === 'admin' ? 'کنسول اداره و ایمنی' : 'حریم خصوصی، ایمنی سنی و ظاهر'}
           </h1>
         </div>
         <PWAInstallControl />
@@ -28,13 +40,13 @@ export const SettingsAdminView: React.FC<{
       {mode === 'settings' ? (
         <div className="grid lg:grid-cols-2 gap-6">
           <GlassCard className="p-6 space-y-5">
-            <h2 className="text-base font-semibold">Appearance &amp; Sensory Comfort</h2>
+            <h2 className="text-base font-semibold">ظاهر و آسایش حسی</h2>
 
             <div className="flex items-center justify-between gap-4">
               <div>
-                <div className="text-sm font-medium">Theme</div>
+                <div className="text-sm font-medium">پوسته</div>
                 <div className="text-xs text-[var(--mv-ink-secondary)]">
-                  Cosmic Sanctuary (Dark) or Daylight Mist (Light)
+                  شب کیهانی (تیره) یا مه روزانه (روشن)
                 </div>
               </div>
               <GlassButton
@@ -48,15 +60,15 @@ export const SettingsAdminView: React.FC<{
                 }
               >
                 {state.theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-                {state.theme === 'dark' ? 'Switch to Light' : 'Switch to Dark'}
+                {state.theme === 'dark' ? 'رفتن به روشن' : 'رفتن به تیره'}
               </GlassButton>
             </div>
 
             <div className="flex items-center justify-between gap-4 pt-2">
               <div>
-                <div className="text-sm font-medium">Sensory Calm Mode (Reduced Motion)</div>
+                <div className="text-sm font-medium">حالت آرام حسی (کاهش حرکت)</div>
                 <div className="text-xs text-[var(--mv-ink-secondary)]">
-                  Reduces animations and defaults Meditation Universe to calm 2D mode
+                  انیمیشن‌ها را کم می‌کند و جهان مراقبه را به حالت دوبعدی آرام می‌برد
                 </div>
               </div>
               <GlassButton
@@ -66,19 +78,19 @@ export const SettingsAdminView: React.FC<{
                   onUpdateState((prev) => ({ ...prev, calmMode: !prev.calmMode }))
                 }
               >
-                {state.calmMode ? 'Calm Mode On' : 'Enable Calm Mode'}
+                {state.calmMode ? 'آرام: روشن' : 'روشن کردن حالت آرام'}
               </GlassButton>
             </div>
 
             <div className="flex items-center justify-between gap-4 pt-2">
               <div>
-                <div className="text-sm font-medium">Profile Visibility</div>
+                <div className="text-sm font-medium">نمایش پروفایل</div>
                 <div className="text-xs text-[var(--mv-ink-secondary)]">
-                  Control who can view your public social profile
+                  کنترل کنید چه کسی پروفایل عمومی شما را ببیند
                 </div>
               </div>
               <select
-                aria-label="Profile visibility"
+                aria-label="نمایش پروفایل"
                 value={currentUser.profileVisibility}
                 onChange={(e) =>
                   onUpdateState((prev) => ({
@@ -92,25 +104,31 @@ export const SettingsAdminView: React.FC<{
                 }
                 className="rounded-2xl px-3.5 py-2 text-xs bg-black/[0.04] dark:bg-[#0d1422]"
               >
-                <option value="public">Public</option>
-                <option value="friends">Friends Only</option>
-                <option value="private">Private</option>
+                <option value="public">عمومی</option>
+                <option value="friends">فقط دوستان</option>
+                <option value="private">خصوصی</option>
               </select>
             </div>
           </GlassCard>
 
           <GlassCard className="p-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold">Active Persona &amp; Age-Tier Preview</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-semibold">شخصیت فعال و پیش‌نمایش ردهٔ سنی</h2>
               <button
                 type="button"
                 onClick={() => onUpdateState(() => resetMindverseState())}
                 className="inline-flex items-center gap-1.5 text-xs text-[var(--mv-ink-secondary)] hover:text-[#7cc6ee] cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                Reset Demo State
+                پاک کردن دادهٔ این دستگاه
               </button>
             </div>
+
+            <p className="text-xs text-[var(--mv-ink-secondary)] leading-relaxed">
+              پروفایل‌ها، پیام‌ها، انجمن‌ها و یادداشت‌های این ماژول فقط در حافظهٔ همین مرورگر
+              می‌مانند؛ حساب یا سرور بیرونی‌ای پشت آن‌ها نیست و این داده‌ها با RavanPlus به اشتراک
+              گذاشته نمی‌شوند.
+            </p>
 
             <div className="space-y-2">
               {state.users.map((u) => (
@@ -120,7 +138,7 @@ export const SettingsAdminView: React.FC<{
                   onClick={() =>
                     onUpdateState((prev) => ({ ...prev, currentUserId: u.id }))
                   }
-                  className={`w-full text-left p-3.5 rounded-2xl transition flex items-center justify-between cursor-pointer ${
+                  className={`w-full text-start p-3.5 rounded-2xl transition flex items-center justify-between cursor-pointer ${
                     u.id === currentUser.id
                       ? 'bg-[#7cc6ee]/18'
                       : 'bg-black/[0.03] dark:bg-white/[0.04] hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
@@ -129,11 +147,11 @@ export const SettingsAdminView: React.FC<{
                   <div>
                     <div className="text-sm font-medium">{u.displayName}</div>
                     <div className="text-xs text-[var(--mv-ink-secondary)]">
-                      Tier: {u.ageTier} · Role: {u.role}
+                      ردهٔ سنی: {faAgeTier(u.ageTier)} · نقش: {faPlatformRole(u.role)}
                     </div>
                   </div>
                   {u.id === currentUser.id && (
-                    <span className="text-xs font-medium text-[#1a5b92] dark:text-[#7cc6ee]">Active</span>
+                    <span className="text-xs font-medium text-[#1a5b92] dark:text-[#7cc6ee]">فعال</span>
                   )}
                 </button>
               ))}
@@ -145,7 +163,7 @@ export const SettingsAdminView: React.FC<{
           <GlassCard className="lg:col-span-7 p-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Shield className="w-4 h-4 text-[#e9b86b]" aria-hidden="true" />
-              <span>Report &amp; Moderation Queue</span>
+              <span>صف گزارش‌ها و نظارت</span>
             </div>
             {state.reports.map((rep) => (
               <div
@@ -155,7 +173,7 @@ export const SettingsAdminView: React.FC<{
                 <div className="space-y-1">
                   <div className="text-sm font-medium">{rep.targetLabel}</div>
                   <div className="text-xs text-[var(--mv-ink-secondary)]">
-                    {rep.reason} · Status: <strong>{rep.status}</strong> · {rep.createdAt}
+                    {rep.reason} · وضعیت: <strong>{faReportStatus(rep.status)}</strong> · {rep.createdAt}
                   </div>
                 </div>
                 {rep.status === 'open' && (
@@ -172,7 +190,7 @@ export const SettingsAdminView: React.FC<{
                         }))
                       }
                     >
-                      Resolve
+                      رسیدگی
                     </GlassButton>
                     <GlassButton
                       size="sm"
@@ -186,7 +204,7 @@ export const SettingsAdminView: React.FC<{
                         }))
                       }
                     >
-                      Dismiss
+                      رد
                     </GlassButton>
                   </div>
                 )}
@@ -197,14 +215,14 @@ export const SettingsAdminView: React.FC<{
           <GlassCard className="lg:col-span-5 p-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <UserCheck className="w-4 h-4 text-[#7cc6ee]" aria-hidden="true" />
-              <span>Platform Feature Flags</span>
+              <span>پرچم‌های قابلیت‌های سکو</span>
             </div>
             {(
               [
-                ['threeDWorldsEnabled', '3D Meditation Worlds'],
-                ['e2eeBadgeEnabled', 'E2EE Verification Indicators'],
-                ['localDiscoveryEnabled', '18+ Approximate Local Events'],
-                ['aiCompanionEnabled', 'Educational AI Companion'],
+                ['threeDWorldsEnabled', 'جهان‌های مراقبهٔ سه‌بعدی'],
+                ['e2eeBadgeEnabled', 'نشانگرهای تأیید رمزنگاری سرتاسری'],
+                ['localDiscoveryEnabled', 'رویدادهای محلی تقریبی ۱۸+'],
+                ['aiCompanionEnabled', 'همراه آموزشی هوشمند'],
               ] as const
             ).map(([key, label]) => (
               <div key={key} className="flex items-center justify-between py-2">
@@ -222,7 +240,7 @@ export const SettingsAdminView: React.FC<{
                     }))
                   }
                 >
-                  {state.featureFlags[key] ? 'Enabled' : 'Disabled'}
+                  {state.featureFlags[key] ? 'فعال' : 'غیرفعال'}
                 </GlassButton>
               </div>
             ))}

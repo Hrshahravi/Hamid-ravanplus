@@ -16,6 +16,7 @@ import {
   Users,
   Wind,
 } from 'lucide-react';
+import { faAgeTier, faCount, faVisibility } from '../../fa';
 import { countTotalUnread } from '../../domain/rules';
 import { MEDITATION_WORLDS, SEED_ARTICLES } from '../../domain/seedData';
 import type { AppRoute, MeditationWorldId, MindverseAppState, UserPersona } from '../../domain/types';
@@ -37,10 +38,10 @@ const CORE_DESTINATIONS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'universe', label: 'Universe', icon: Compass },
-  { id: 'connect', label: 'Connect', icon: MessageCircle },
-  { id: 'clubs', label: 'Clubs', icon: Users },
-  { id: 'meditate', label: 'Meditate', icon: Wind },
+  { id: 'universe', label: 'جهان', icon: Compass },
+  { id: 'connect', label: 'گفت‌وگو', icon: MessageCircle },
+  { id: 'clubs', label: 'انجمن‌ها', icon: Users },
+  { id: 'meditate', label: 'مراقبه', icon: Wind },
 ];
 
 function getInitials(name: string): string {
@@ -144,7 +145,7 @@ export const FloatingSpatialNav: React.FC<{
               <button
                 type="button"
                 onClick={() => onNavigate('universe')}
-                className="inline-flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2.5 text-start whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <svg
                   viewBox="0 0 32 32"
@@ -173,7 +174,7 @@ export const FloatingSpatialNav: React.FC<{
 
           {/* Zone 2: Strictly 4 Primary Destinations */}
           <nav
-            aria-label="Primary"
+            aria-label="اصلی"
             className="hidden md:flex pointer-events-auto"
           >
             <GlassNavigation className="flex items-center gap-1 p-1">
@@ -213,7 +214,7 @@ export const FloatingSpatialNav: React.FC<{
                               : 'text-[#1a5b92] dark:text-[#7cc6ee]'
                           }`}
                         >
-                          {count}
+                          {faCount(count)}
                         </span>
                       )}
                     </span>
@@ -226,39 +227,39 @@ export const FloatingSpatialNav: React.FC<{
           {/* Zone 3: Contextual Controls (Search · Notifications · Avatar Profile Hub) */}
           <div className="pointer-events-auto shrink-0">
             <GlassNavigation className="flex items-center gap-1 p-1">
-              <GlassTooltip label="Search (⌘K)">
+              <GlassTooltip label="جستجو (⌘K)">
                 <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
-                  aria-label="Global search"
+                  aria-label="جستجوی سراسری"
                   className="min-h-[38px] min-w-[38px] rounded-full flex items-center justify-center text-[var(--mv-ink-secondary)] hover:text-[var(--mv-ink-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
                 >
                   <Search className="w-4 h-4" aria-hidden="true" />
                 </button>
               </GlassTooltip>
 
-              <GlassTooltip label="Notifications">
+              <GlassTooltip label="اعلان‌ها">
                 <button
                   type="button"
                   onClick={() => setNotificationsOpen(true)}
-                  aria-label={`Notifications${unreadNotifs > 0 ? ` (${unreadNotifs} unread)` : ''}`}
+                  aria-label={`اعلان‌ها${unreadNotifs > 0 ? ` (${faCount(unreadNotifs)} خوانده‌نشده)` : ''}`}
                   className="relative min-h-[38px] min-w-[38px] rounded-full flex items-center justify-center text-[var(--mv-ink-secondary)] hover:text-[var(--mv-ink-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
                 >
                   <Bell className="w-4 h-4" aria-hidden="true" />
                   {unreadNotifs > 0 && (
-                    <span className="font-mono-tabular absolute top-1 right-1 text-[10px] font-semibold leading-none text-[#1a5b92] dark:text-[#7cc6ee]">
-                      {unreadNotifs}
+                    <span className="font-mono-tabular absolute top-1 end-1 text-[10px] font-semibold leading-none text-[#1a5b92] dark:text-[#7cc6ee]">
+                      {faCount(unreadNotifs)}
                     </span>
                   )}
                 </button>
               </GlassTooltip>
 
-              <GlassTooltip label="Personal Sanctuary & Profile">
+              <GlassTooltip label="پناهگاه شخصی و پروفایل">
                 <button
                   type="button"
                   onClick={() => setProfileOpen(true)}
-                  aria-label={`Open profile and settings for ${currentUser.displayName}`}
-                  className="min-h-[38px] pl-1 pr-2.5 rounded-full flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
+                  aria-label={`پروفایل و تنظیمات ${currentUser.displayName}`}
+                  className="min-h-[38px] ps-1 pe-2.5 rounded-full flex items-center gap-2 hover:bg-black/5 dark:hover:bg-white/10 transition cursor-pointer"
                 >
                   <span
                     className="w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold text-[#030407] shrink-0"
@@ -281,7 +282,7 @@ export const FloatingSpatialNav: React.FC<{
       {/* Mobile Safe-Area Translucent Bottom Dock (retreats cleanly in Full-Screen Chat / Active Meditate) */}
       {!hideMobileDock && (
         <nav
-          aria-label="Mobile Navigation"
+          aria-label="ناوبری موبایل"
           className="hamdeli-mobile-dock md:hidden fixed bottom-2 inset-x-3 z-40 pb-safe"
         >
           <GlassSurface
@@ -325,29 +326,29 @@ export const FloatingSpatialNav: React.FC<{
       <GlassModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        title="Search MINDVERSE"
+        title="جستجوی MINDVERSE"
         maxWidthClass="max-w-2xl"
       >
         <div className="space-y-5">
           <div className="relative">
             <Search
-              className="w-4 h-4 text-[var(--mv-ink-secondary)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[var(--mv-ink-secondary)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <GlassInput
               autoFocus
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search clubs, psychology articles, 3D worlds, or events..."
-              aria-label="Spotlight search input"
-              className="pl-10"
+              placeholder="جستجوی انجمن‌ها، مقاله‌های روان‌شناسی، جهان‌های سه‌بعدی یا رویدادها..."
+              aria-label="جستجوی سریع"
+              className="ps-10"
             />
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4 text-xs">
             <div className="space-y-2">
               <div className="font-semibold text-[var(--mv-ink-secondary)]">
-                Clubs &amp; Circles
+                انجمن‌ها و حلقه‌ها
               </div>
               {searchResults.clubs.map((c) => (
                 <button
@@ -357,11 +358,11 @@ export const FloatingSpatialNav: React.FC<{
                     setSearchOpen(false);
                     onNavigate('clubs');
                   }}
-                  className="w-full text-left p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center justify-between gap-2 cursor-pointer"
+                  className="w-full text-start p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <span className="font-medium truncate">{c.name}</span>
                   <span className="text-[var(--mv-ink-secondary)] shrink-0">
-                    {c.category ?? 'Community'}
+                    {c.category ?? 'انجمن'}
                   </span>
                 </button>
               ))}
@@ -369,7 +370,7 @@ export const FloatingSpatialNav: React.FC<{
 
             <div className="space-y-2">
               <div className="font-semibold text-[var(--mv-ink-secondary)]">
-                3D Meditation Worlds
+                جهان‌های مراقبهٔ سه‌بعدی
               </div>
               {searchResults.worlds.map((w) => (
                 <button
@@ -379,17 +380,17 @@ export const FloatingSpatialNav: React.FC<{
                     setSearchOpen(false);
                     onOpenWorld(w.id);
                   }}
-                  className="w-full text-left p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center justify-between gap-2 cursor-pointer"
+                  className="w-full text-start p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <span className="font-medium truncate">{w.name}</span>
-                  <span className="text-[#2b7cb8] dark:text-[#7cc6ee] shrink-0">Enter</span>
+                  <span className="text-[#2b7cb8] dark:text-[#7cc6ee] shrink-0">ورود</span>
                 </button>
               ))}
             </div>
 
             <div className="space-y-2">
               <div className="font-semibold text-[var(--mv-ink-secondary)]">
-                Psychology Academy
+                آکادمی روان‌شناسی
               </div>
               {searchResults.articles.map((a) => (
                 <button
@@ -399,11 +400,11 @@ export const FloatingSpatialNav: React.FC<{
                     setSearchOpen(false);
                     onNavigate('learn');
                   }}
-                  className="w-full text-left p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center justify-between gap-2 cursor-pointer"
+                  className="w-full text-start p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <span className="font-medium truncate">{a.title}</span>
                   <span className="text-[var(--mv-ink-secondary)] shrink-0">
-                    {a.readMinutes}m
+                    {faCount(a.readMinutes)} دقیقه
                   </span>
                 </button>
               ))}
@@ -411,7 +412,7 @@ export const FloatingSpatialNav: React.FC<{
 
             <div className="space-y-2">
               <div className="font-semibold text-[var(--mv-ink-secondary)]">
-                Upcoming Events
+                رویدادهای پیش‌رو
               </div>
               {searchResults.events.map((ev) => (
                 <button
@@ -421,7 +422,7 @@ export const FloatingSpatialNav: React.FC<{
                     setSearchOpen(false);
                     onNavigate('learn');
                   }}
-                  className="w-full text-left p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center justify-between gap-2 cursor-pointer"
+                  className="w-full text-start p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center justify-between gap-2 cursor-pointer"
                 >
                   <span className="font-medium truncate">{ev.title}</span>
                   <span className="text-[var(--mv-ink-secondary)] shrink-0">
@@ -438,11 +439,11 @@ export const FloatingSpatialNav: React.FC<{
       <GlassDrawer
         open={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
-        title="Notifications & Invitations"
+        title="اعلان‌ها و دعوت‌ها"
       >
         <div className="space-y-4">
           {(state.notifications ?? []).length > 0 && (
-            <div className="flex justify-end">
+            <div className="flex justify-start">
               <button
                 type="button"
                 onClick={() =>
@@ -453,14 +454,14 @@ export const FloatingSpatialNav: React.FC<{
                 }
                 className="text-xs font-medium text-[#2b7cb8] dark:text-[#7cc6ee] hover:underline cursor-pointer"
               >
-                Mark all read
+                خواندن همه
               </button>
             </div>
           )}
 
           {(state.notifications ?? []).length === 0 ? (
             <p className="text-sm text-[var(--mv-ink-secondary)] py-6 text-center">
-              All caught up. Quiet horizon ahead.
+              همه چیز دیده شده. افق آرامی پیش روست.
             </p>
           ) : (
             <div className="space-y-2.5">
@@ -478,7 +479,7 @@ export const FloatingSpatialNav: React.FC<{
                     setNotificationsOpen(false);
                     onNavigate(n.route);
                   }}
-                  className={`w-full text-left p-4 rounded-2xl transition cursor-pointer ${
+                  className={`w-full text-start p-4 rounded-2xl transition cursor-pointer ${
                     n.read
                       ? 'bg-black/[0.03] dark:bg-white/[0.04]'
                       : 'bg-[#7cc6ee]/14 dark:bg-[#7cc6ee]/15'
@@ -502,7 +503,7 @@ export const FloatingSpatialNav: React.FC<{
       <GlassDrawer
         open={profileOpen}
         onClose={() => setProfileOpen(false)}
-        title="Personal Sanctuary"
+        title="پناهگاه شخصی"
       >
         <div className="space-y-6">
           <GlassCard tier="thin" holographic className="p-4 flex items-center gap-3.5">
@@ -517,17 +518,17 @@ export const FloatingSpatialNav: React.FC<{
             <div className="min-w-0">
               <div className="font-semibold text-sm truncate">{currentUser.displayName}</div>
               <div className="text-xs text-[var(--mv-ink-secondary)] truncate">
-                @{currentUser.handle} · {currentUser.ageTier.replace(/_/g, ' ')}
+                <span dir="ltr">@{currentUser.handle}</span> · {faAgeTier(currentUser.ageTier)}
               </div>
               <div className="text-[11px] text-[#248763] dark:text-[#6cc4a1] mt-0.5">
-                {currentUser.profileVisibility} profile
+                پروفایل {faVisibility(currentUser.profileVisibility)}
               </div>
             </div>
           </GlassCard>
 
           <div className="space-y-2">
             <div className="text-xs font-semibold text-[var(--mv-ink-secondary)] px-1">
-              Personal &amp; Educational Spaces
+              فضاهای شخصی و آموزشی
             </div>
 
             <button
@@ -536,14 +537,14 @@ export const FloatingSpatialNav: React.FC<{
                 setProfileOpen(false);
                 onNavigate('wellness');
               }}
-              className="w-full p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-[#6cc4a1]/15 transition flex items-center justify-between text-left cursor-pointer"
+              className="w-full p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-[#6cc4a1]/15 transition flex items-center justify-between text-start cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <Lock className="w-4 h-4 text-[#248763] dark:text-[#6cc4a1]" aria-hidden="true" />
                 <div>
-                  <div className="text-sm font-medium">Private Wellness Vault</div>
+                  <div className="text-sm font-medium">خزانهٔ سلامت خصوصی</div>
                   <div className="text-xs text-[var(--mv-ink-secondary)]">
-                    Journals, sleep, mood &amp; meditation logs
+                    دفترچه‌ها، خواب، خلق‌وخو و گزارش‌های مراقبه
                   </div>
                 </div>
               </div>
@@ -555,14 +556,14 @@ export const FloatingSpatialNav: React.FC<{
                 setProfileOpen(false);
                 onNavigate('learn');
               }}
-              className="w-full p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-[#7cc6ee]/15 transition flex items-center justify-between text-left cursor-pointer"
+              className="w-full p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-[#7cc6ee]/15 transition flex items-center justify-between text-start cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <BookOpen className="w-4 h-4 text-[#2b7cb8] dark:text-[#7cc6ee]" aria-hidden="true" />
                 <div>
-                  <div className="text-sm font-medium">Psychology Academy &amp; Care</div>
+                  <div className="text-sm font-medium">آکادمی روان‌شناسی و مراقبت</div>
                   <div className="text-xs text-[var(--mv-ink-secondary)]">
-                    18 domains, AI companion, verified experts &amp; events
+                    ۱۸ حوزه، همراه هوشمند، متخصصان تأییدشده و رویدادها
                   </div>
                 </div>
               </div>
@@ -574,14 +575,14 @@ export const FloatingSpatialNav: React.FC<{
                 setProfileOpen(false);
                 onNavigate('learn');
               }}
-              className="w-full p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-[#7cc6ee]/15 transition flex items-center justify-between text-left cursor-pointer"
+              className="w-full p-3.5 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-[#7cc6ee]/15 transition flex items-center justify-between text-start cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <Calendar className="w-4 h-4 text-[#e9b86b]" aria-hidden="true" />
                 <div>
-                  <div className="text-sm font-medium">Community Events</div>
+                  <div className="text-sm font-medium">رویدادهای جامعه</div>
                   <div className="text-xs text-[var(--mv-ink-secondary)]">
-                    {state.events.filter((e) => e.isRsvped).length} active RSVPs
+                    {faCount(state.events.filter((e) => e.isRsvped).length)} ثبت‌نام فعال
                   </div>
                 </div>
               </div>
@@ -590,7 +591,7 @@ export const FloatingSpatialNav: React.FC<{
 
           <div className="space-y-2">
             <div className="text-xs font-semibold text-[var(--mv-ink-secondary)] px-1">
-              Comfort &amp; Governance
+              آسایش و اداره
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -610,7 +611,7 @@ export const FloatingSpatialNav: React.FC<{
                 ) : (
                   <Moon className="w-3.5 h-3.5" aria-hidden="true" />
                 )}
-                {state.theme === 'dark' ? 'Daylight Mist' : 'Cosmic Dark'}
+                {state.theme === 'dark' ? 'مه روزانه' : 'شب کیهانی'}
               </GlassButton>
 
               <GlassButton
@@ -622,7 +623,7 @@ export const FloatingSpatialNav: React.FC<{
                 className="justify-start"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                {state.calmMode ? 'Calm On' : 'Calm Mode'}
+                {state.calmMode ? 'آرام: روشن' : 'حالت آرام'}
               </GlassButton>
             </div>
 
@@ -632,10 +633,10 @@ export const FloatingSpatialNav: React.FC<{
                 setProfileOpen(false);
                 onNavigate('settings');
               }}
-              className="w-full p-3 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center gap-3 text-left text-sm cursor-pointer"
+              className="w-full p-3 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center gap-3 text-start text-sm cursor-pointer"
             >
               <SlidersHorizontal className="w-4 h-4 text-[var(--mv-ink-secondary)]" aria-hidden="true" />
-              <span>Settings, Privacy &amp; Persona Switch</span>
+              <span>تنظیمات، حریم خصوصی و تغییر شخصیت</span>
             </button>
 
             <button
@@ -644,10 +645,10 @@ export const FloatingSpatialNav: React.FC<{
                 setProfileOpen(false);
                 onNavigate('admin');
               }}
-              className="w-full p-3 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center gap-3 text-left text-sm cursor-pointer"
+              className="w-full p-3 rounded-2xl bg-black/[0.03] dark:bg-white/[0.05] hover:bg-black/5 dark:hover:bg-white/10 transition flex items-center gap-3 text-start text-sm cursor-pointer"
             >
               <Shield className="w-4 h-4 text-[#e9b86b]" aria-hidden="true" />
-              <span>Moderation &amp; Safety Console</span>
+              <span>کنسول نظارت و ایمنی</span>
             </button>
           </div>
 
@@ -661,7 +662,7 @@ export const FloatingSpatialNav: React.FC<{
               }}
             >
               <ShieldAlert className="w-4 h-4" aria-hidden="true" />
-              Immediate Crisis Support (988)
+              حمایت فوری بحران (988)
             </GlassButton>
             <div className="flex justify-center">
               <PWAInstallControl />

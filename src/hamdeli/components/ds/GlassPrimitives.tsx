@@ -9,7 +9,7 @@ export const SafeMediaImage: React.FC<{
   alt: string;
   className?: string;
   fallbackLabel?: string;
-}> = ({ src, alt, className = 'w-full h-48 object-cover', fallbackLabel = 'Sanctuary Visual' }) => {
+}> = ({ src, alt, className = 'w-full h-48 object-cover', fallbackLabel = 'تصویر پناهگاه' }) => {
   const [failed, setFailed] = useState(false);
 
   if (!src || failed) {
@@ -85,7 +85,7 @@ export const PWAInstallControl: React.FC = () => {
         }}
       >
         <Download className="w-3.5 h-3.5" aria-hidden="true" />
-        Install App
+        نصب برنامه
       </GlassButton>
     );
   }
@@ -95,18 +95,18 @@ export const PWAInstallControl: React.FC = () => {
       <>
         <GlassButton size="sm" variant="secondary" onClick={() => setShowIOSGuide(true)}>
           <Download className="w-3.5 h-3.5" aria-hidden="true" />
-          Install on iOS
+          نصب روی iOS
         </GlassButton>
         <GlassModal
           open={showIOSGuide}
           onClose={() => setShowIOSGuide(false)}
-          title="Install MINDVERSE on iOS"
+          title="نصب MINDVERSE روی iOS"
           maxWidthClass="max-w-sm"
         >
           <p className="text-sm text-[var(--mv-ink-secondary)] leading-relaxed">
-            1. Tap the <strong>Share</strong> icon in Safari.
+            ۱. در سافاری روی نماد <strong>اشتراک‌گذاری</strong> بزنید.
             <br />
-            2. Select <strong>Add to Home Screen</strong> for standalone sanctuary access.
+            ۲. گزینهٔ <strong>افزودن به صفحه اصلی</strong> را انتخاب کنید تا MINDVERSE جداگانه باز شود.
           </p>
         </GlassModal>
       </>
@@ -125,39 +125,74 @@ export const CrisisSanctuaryModal: React.FC<{
     <GlassModal
       open={open}
       onClose={onClose}
-      title="You Do Not Have to Carry This Alone"
+      title="لازم نیست این بار را تنها حمل کنید"
       maxWidthClass="max-w-xl"
     >
       <div className="space-y-5">
         <div className="flex items-center gap-2 text-xs font-medium text-rose-500 dark:text-rose-300">
           <ShieldAlert className="w-4 h-4" aria-hidden="true" />
-          <span>Immediate Human Support</span>
+          <span>حمایت انسانی فوری</span>
         </div>
 
         <p className="text-sm text-[var(--mv-ink-secondary)] leading-relaxed">
-          If you or someone near you is in immediate danger, feeling overwhelmed, or having thoughts of self-harm, please connect with a trained human counselor right now. Free, confidential support is available 24/7.
+          اگر شما یا کسی نزدیک شما در خطر فوری هستید، احساس غرق‌شدن می‌کنید یا فکر آسیب به خود دارید،
+          همین حالا با یک مشاور انسانی آموزش‌دیده تماس بگیرید. حمایت رایگان و محرمانه، ۲۴ ساعته در دسترس است.
         </p>
 
         <div className="grid sm:grid-cols-2 gap-3">
           <GlassCard tier="thin" className="p-4 space-y-1 bg-rose-500/10">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Phone className="w-4 h-4 text-rose-400" aria-hidden="true" />
-              <span>US &amp; Canada: Call or Text 988</span>
+              <span>آمریکا و کانادا: تماس یا پیامک به 988</span>
             </div>
-            <p className="text-xs text-[var(--mv-ink-secondary)]">
-              Suicide &amp; Crisis Lifeline · Free, 24/7, confidential
+            <p className="text-xs text-[var(--mv-ink-secondary)] leading-relaxed">
+              خط بحران خودکشی · رایگان، ۲۴ ساعته، محرمانه
             </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-medium">
+              <a href="tel:988" className="text-rose-600 dark:text-rose-300 underline underline-offset-4">
+                تماس با 988
+              </a>
+              <a href="sms:988" className="text-rose-600 dark:text-rose-300 underline underline-offset-4">
+                پیامک به 988
+              </a>
+            </div>
           </GlassCard>
           <GlassCard tier="thin" className="p-4 space-y-1 bg-sky-500/10">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <HeartHandshake className="w-4 h-4 text-[#7cc6ee]" aria-hidden="true" />
-              <span>UK: 111 / 999 · EU: 112</span>
+              <span>بریتانیا: 111 / 999 · اتحادیهٔ اروپا: 112</span>
             </div>
-            <p className="text-xs text-[var(--mv-ink-secondary)]">
-              International directory: findahelpline.com
+            <p className="text-xs text-[var(--mv-ink-secondary)] leading-relaxed">
+              فهرست بین‌المللی: findahelpline.com
             </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs font-medium">
+              <a href="tel:112" className="text-[#2b7cb8] dark:text-[#7cc6ee] underline underline-offset-4">
+                تماس با 112
+              </a>
+              <a
+                href="https://findahelpline.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#2b7cb8] dark:text-[#7cc6ee] underline underline-offset-4"
+              >
+                findahelpline.com
+              </a>
+              <a
+                href="https://988lifeline.org"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#2b7cb8] dark:text-[#7cc6ee] underline underline-offset-4"
+              >
+                988lifeline.org
+              </a>
+            </div>
           </GlassCard>
         </div>
+
+        <p className="text-xs text-[var(--mv-ink-secondary)] leading-relaxed">
+          اگر در ایران هستید، با خط اورژانس اجتماعی ۱۲۳ یا صدای مشاور ۱۴۸۰ تماس بگیرید. MINDVERSE یک برنامهٔ
+          آموزشی است و جای خدمات اضطراری یا درمان تخصصی را نمی‌گیرد.
+        </p>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
           <GlassButton
@@ -167,10 +202,10 @@ export const CrisisSanctuaryModal: React.FC<{
               onStartBreathing();
             }}
           >
-            Open 4-7-8 Grounding Breath
+            شروع تمرین نفس ۴-۷-۸ برای زمین‌گیری
           </GlassButton>
           <GlassButton variant="ghost" onClick={onClose}>
-            Return to MINDVERSE
+            بازگشت به MINDVERSE
           </GlassButton>
         </div>
       </div>

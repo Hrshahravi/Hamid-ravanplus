@@ -9,6 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { faClock, faCount, faNum, faPct } from '../../fa';
 import { soundscapeEngine } from '../../audio/soundscapeEngine';
 import { SafeMediaImage } from '../../components/ds/GlassPrimitives';
 import { GlassDrawer } from '../../components/ds/LiquidGlass';
@@ -16,6 +17,19 @@ import { calculateBreathingPhase } from '../../domain/rules';
 import { MEDITATION_WORLDS } from '../../domain/seedData';
 import type { BreathingPatternId, MeditationWorldId, MindverseAppState } from '../../domain/types';
 import { MeditationCanvas } from '../../worlds/MeditationCanvas';
+
+function faPhase(phase: string): string {
+  switch (phase) {
+    case 'Inhale':
+      return 'دم';
+    case 'Exhale':
+      return 'بازدم';
+    case 'Hold':
+      return 'نگه‌داشتن';
+    default:
+      return 'استراحت';
+  }
+}
 
 export const MeditateView: React.FC<{
   state: MindverseAppState;
@@ -91,14 +105,16 @@ export const MeditateView: React.FC<{
     const loggedMins = Math.max(1, Math.round(elapsedSec / 60) || 1);
     const patternLabel =
       pattern === 'box_4444'
-        ? 'Box 4-4-4-4'
+        ? 'باکس ۴-۴-۴-۴'
         : pattern === 'calm_478'
-        ? 'Calm 4-7-8'
-        : 'Coherent 5.5s';
+        ? 'آرام ۴-۷-۸'
+        : 'هماهنگ ۵٫۵ ثانیه';
     if (elapsedSec > 0) {
       onLogSession(world.id, world.name, loggedMins, patternLabel);
       soundscapeEngine.triggerBellChime();
-      setLoggedBanner(`Saved ${loggedMins} min in ${world.name} to Private Wellness.`);
+      setLoggedBanner(
+        `${faCount(loggedMins)} دقیقه در ${world.name} در خزانهٔ سلامت خصوصی ذخیره شد.`
+      );
     }
     setSessionActive(false);
     setSessionPaused(false);
@@ -130,9 +146,9 @@ export const MeditateView: React.FC<{
                 backgroundColor: 'rgba(10, 18, 34, 0.72)',
               }}
             >
-              <span className="text-xl font-semibold text-[#f4f7fb]">{breath.phase}</span>
+              <span className="text-xl font-semibold text-[#f4f7fb]">{faPhase(breath.phase)}</span>
               <span className="font-mono-tabular text-xs text-[#7cc6ee]">
-                {breath.secondsRemainingInPhase}s
+                {faNum(breath.secondsRemainingInPhase)} ثانیه
               </span>
             </div>
           </div>
@@ -157,27 +173,26 @@ export const MeditateView: React.FC<{
 
         <div className="pointer-events-auto flex items-center gap-2">
           <div
-            className="rounded-2xl px-4 py-2 text-right"
+            className="rounded-2xl px-4 py-2 text-start"
             style={{ backgroundColor: 'rgba(6, 11, 20, 0.78)' }}
           >
             <div className="text-xs font-medium text-[#7cc6ee]">
-              {breath.phase} · {breath.secondsRemainingInPhase}s
+              {faPhase(breath.phase)} · {faNum(breath.secondsRemainingInPhase)} ثانیه
             </div>
             <div className="font-mono-tabular text-[11px] text-[#d6f1ff]">
-              {String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:
-              {String(elapsedSec % 60).padStart(2, '0')} / {durationMin}:00
+              {faClock(Math.min(elapsedSec, durationMin * 60))} / {faNum(String(durationMin).padStart(2, '0'))}:۰۰
             </div>
           </div>
 
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            aria-label="Open meditation soundscape and settings drawer"
+            aria-label="باز کردن کشوی صدای مراقبه و تنظیمات"
             className="min-h-[42px] px-3.5 rounded-2xl text-xs font-medium text-[#f4f7fb] inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
             style={{ backgroundColor: 'rgba(6, 11, 20, 0.84)' }}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-[#7cc6ee]" />
-            <span className="hidden sm:inline">Sound &amp; Cadence</span>
+            <span className="hidden sm:inline">صدا و آهنگ</span>
           </button>
         </div>
       </div>
@@ -197,7 +212,7 @@ export const MeditateView: React.FC<{
               onClick={() => setLoggedBanner(null)}
               className="underline text-[#d6f1ff] cursor-pointer"
             >
-              Dismiss
+              بستن
             </button>
           </div>
         </div>
@@ -217,8 +232,8 @@ export const MeditateView: React.FC<{
               onClick={() => setSessionPaused((p) => !p)}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold bg-[#d6f1ff] text-[#030407] hover:bg-white transition cursor-pointer"
             >
-              {sessionPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-              {sessionPaused ? 'Resume' : 'Pause'}
+              {sessionPaused ? <Play className="w-3.5 h-3.5 rtl:-scale-x-100" /> : <Pause className="w-3.5 h-3.5" />}
+              {sessionPaused ? 'ادامه' : 'توقف'}
             </button>
 
             <button
@@ -231,7 +246,7 @@ export const MeditateView: React.FC<{
               ) : (
                 <VolumeX className="w-3.5 h-3.5" />
               )}
-              <span>Sound</span>
+              <span>صدا</span>
             </button>
 
             <button
@@ -240,7 +255,7 @@ export const MeditateView: React.FC<{
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-medium text-rose-200 hover:bg-rose-500/20 transition cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Exit</span>
+              <span>خروج</span>
             </button>
           </div>
         ) : (
@@ -278,14 +293,14 @@ export const MeditateView: React.FC<{
                 onClick={handleStartSession}
                 className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-semibold bg-[#d6f1ff] text-[#030407] hover:bg-white transition cursor-pointer"
               >
-                <Play className="w-3.5 h-3.5" />
-                Begin Meditation
+                <Play className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                شروع مراقبه
               </button>
 
               <button
                 type="button"
                 onClick={handleToggleAudio}
-                aria-label="Toggle ambient sound"
+                aria-label="روشن یا خاموش کردن صدای محیط"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full text-xs font-medium text-[#f4f7fb] hover:bg-white/10 transition cursor-pointer"
               >
                 {audioActive ? (
@@ -293,17 +308,17 @@ export const MeditateView: React.FC<{
                 ) : (
                   <VolumeX className="w-3.5 h-3.5" />
                 )}
-                <span>{audioActive ? 'Sound On' : 'Sound'}</span>
+                <span>{audioActive ? 'صدا روشن' : 'صدا'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => soundscapeEngine.triggerBellChime()}
-                aria-label="Ring singing bowl"
+                aria-label="زنگ کاسهٔ آوایی"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full text-xs font-medium text-[#f4f7fb] hover:bg-white/10 transition cursor-pointer"
               >
                 <Bell className="w-3.5 h-3.5 text-[#e9b86b]" />
-                <span className="hidden sm:inline">Bowl</span>
+                <span className="hidden sm:inline">کاسه</span>
               </button>
             </div>
           </>
@@ -314,12 +329,12 @@ export const MeditateView: React.FC<{
       <GlassDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title="Sanctuary Audio & Cadence"
+        title="صدا و آهنگ تنفس پناهگاه"
       >
         <div className="space-y-6 text-sm">
           <div className="space-y-2">
             <label htmlFor="meditate-pattern-select" className="text-xs font-semibold text-[var(--mv-ink-secondary)]">
-              Breathing Cadence
+              ریتم تنفس
             </label>
             <select
               id="meditate-pattern-select"
@@ -327,15 +342,15 @@ export const MeditateView: React.FC<{
               onChange={(e) => setPattern(e.target.value as BreathingPatternId)}
               className="w-full rounded-2xl px-4 py-2.5 text-sm bg-black/[0.04] dark:bg-[#0c1424]"
             >
-              <option value="coherent_55">Coherent 5.5s Inhale / Exhale</option>
-              <option value="box_4444">Box 4-4-4-4 Grounding</option>
-              <option value="calm_478">Calm 4-7-8 Sleep Unwind</option>
+              <option value="coherent_55">هماهنگ: دم ۵٫۵ ثانیه / بازدم ۵٫۵ ثانیه</option>
+              <option value="box_4444">باکس ۴-۴-۴-۴ برای زمین‌گیری</option>
+              <option value="calm_478">آرام ۴-۷-۸ برای خواب</option>
             </select>
           </div>
 
           <div className="space-y-2">
             <label htmlFor="meditate-duration-select" className="text-xs font-semibold text-[var(--mv-ink-secondary)]">
-              Target Duration
+              مدت هدف
             </label>
             <select
               id="meditate-duration-select"
@@ -343,41 +358,41 @@ export const MeditateView: React.FC<{
               onChange={(e) => setDurationMin(Number(e.target.value))}
               className="w-full rounded-2xl px-4 py-2.5 text-sm bg-black/[0.04] dark:bg-[#0c1424]"
             >
-              <option value={3}>3 minutes</option>
-              <option value={5}>5 minutes</option>
-              <option value={10}>10 minutes</option>
-              <option value={15}>15 minutes</option>
+              <option value={3}>۳ دقیقه</option>
+              <option value={5}>۵ دقیقه</option>
+              <option value={10}>۱۰ دقیقه</option>
+              <option value={15}>۱۵ دقیقه</option>
             </select>
           </div>
 
           <div className="flex items-center justify-between py-2">
-            <span className="text-xs font-medium">Visual Mode</span>
+            <span className="text-xs font-medium">حالت نمایش</span>
             <button
               type="button"
               onClick={() => setRender2DMode((v) => !v)}
               className="px-3.5 py-2 rounded-2xl text-xs font-medium bg-[#7cc6ee]/20 text-[#1a5b92] dark:text-[#d6f1ff] cursor-pointer"
             >
-              {render2DMode ? 'Switch to 3D Scene' : 'Use 2D Calm View'}
+              {render2DMode ? 'رفتن به صحنهٔ سه‌بعدی' : 'استفاده از نمای دوبعدی آرام'}
             </button>
           </div>
 
           <div className="space-y-3">
             <div className="text-xs font-semibold text-[var(--mv-ink-secondary)]">
-              Ambient Soundscape Mixer
+              ترکیب صدای محیط
             </div>
             {(
               [
-                ['rain', 'Gentle Rain'],
-                ['ocean', 'Ocean Swell'],
-                ['wind', 'Cedar Wind'],
-                ['bowl', 'Harmonic Bowl'],
+                ['rain', 'باران آرام'],
+                ['ocean', 'موج اقیانوس'],
+                ['wind', 'باد سدر'],
+                ['bowl', 'کاسهٔ هارمونیک'],
               ] as const
             ).map(([key, label]) => (
               <div key={key} className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
                   <span>{label}</span>
                   <span className="font-mono-tabular text-[var(--mv-ink-secondary)]">
-                    {Math.round(mix[key] * 100)}%
+                    {faPct(mix[key] * 100)}
                   </span>
                 </div>
                 <input
@@ -400,12 +415,12 @@ export const MeditateView: React.FC<{
 
           <div className="space-y-2">
             <div className="text-xs font-semibold text-[var(--mv-ink-secondary)]">
-              Guided Accessible Transcript
+              متن همراه دسترس‌پذیر
             </div>
             <ol className="space-y-2 text-xs text-[var(--mv-ink-secondary)] leading-relaxed">
               {world.transcript.map((line, i) => (
                 <li key={i} className="flex gap-2">
-                  <span className="font-mono-tabular text-[#7cc6ee]">0{i + 1}.</span>
+                  <span className="font-mono-tabular text-[#7cc6ee]">{faNum(`0${i + 1}.`)}</span>
                   <span>{line}</span>
                 </li>
               ))}
