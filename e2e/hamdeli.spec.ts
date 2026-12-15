@@ -199,6 +199,16 @@ test('Connect: a conversation opens in full-screen chat and a Persian message is
   await composer.fill('سلام از روان‌پلاس — این یک پیام آزمایشی است.');
   await composer.press('Enter');
   await expect(page.getByText('سلام از روان‌پلاس — این یک پیام آزمایشی است.')).toBeVisible();
+  // Sending scrolls the message list, not the window: the chat header stays put.
+  await page.waitForTimeout(400);
+  const scroll = await page.evaluate(() => ({
+    windowY: Math.round(window.scrollY),
+    headerTop: Math.round(
+      document.querySelector('[data-testid="fullscreen-chat-view"] h2')?.getBoundingClientRect().top ?? 0,
+    ),
+  }));
+  expect(scroll.windowY).toBe(0);
+  expect(scroll.headerTop).toBeGreaterThanOrEqual(131);
 
   await page.getByRole('button', { name: 'بازگشت به صندوق گفت‌وگوها' }).click();
   await expect(page.getByLabel('جستجوی گفت‌وگوها')).toBeVisible();

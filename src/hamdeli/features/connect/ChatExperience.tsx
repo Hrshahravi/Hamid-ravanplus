@@ -285,7 +285,15 @@ export const ChatExperience: React.FC<{
     }
 
     window.setTimeout(() => {
-      messagesEndRef.current?.scrollIntoView({ behavior: state.calmMode ? 'auto' : 'smooth' });
+      // Scroll only the message list: scrollIntoView() would also scroll the
+      // window, hiding the chat's own header under RavanPlus's sticky header.
+      const end = messagesEndRef.current;
+      const list = end?.parentElement;
+      if (!list) return;
+      list.scrollTo({
+        top: list.scrollHeight,
+        behavior: state.calmMode ? 'auto' : 'smooth',
+      });
     }, 60);
   };
 
