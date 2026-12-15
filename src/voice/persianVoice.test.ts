@@ -42,6 +42,9 @@ test('a device with no Persian voice gives null instead of an English voice', ()
   );
   assert.equal(isPersianVoice({ name: 'Samantha', lang: 'en-US' }), false);
   assert.equal(isPersianVoice({ name: 'Farsi', lang: 'xx' }), true);
+  // «Daria» is a Bulgarian voice; a bare `dari` substring once picked it.
+  assert.equal(isPersianVoice({ name: 'Daria', lang: 'bg-BG' }), false);
+  assert.equal(isPersianVoice({ name: 'Dari', lang: 'xx' }), true);
 });
 
 test('a refused microphone is named in the visitor language', () => {

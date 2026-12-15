@@ -20,11 +20,17 @@ export function speechLocale(lang: LocaleCode): string {
   return lang === 'fa' ? 'fa-IR' : 'en-US';
 }
 
-/** True for a voice whose tag or name says Persian/Farsi. */
+/**
+ * True for a voice whose tag or name says Persian/Farsi.
+ *
+ * Dari is matched as a whole word: the Bulgarian voice on an iPhone is named
+ * «Daria», and a bare `dari` substring picked it as a Persian voice and read
+ * the Persian answer in Bulgarian.
+ */
 export function isPersianVoice(voice: VoiceLike): boolean {
   return (
     /^fa(\b|-|$)/i.test(voice.lang) ||
-    /persian|farsi|فارسی|dari/i.test(voice.name)
+    /persian|farsi|فارسی|\bdari\b/i.test(voice.name)
   );
 }
 
