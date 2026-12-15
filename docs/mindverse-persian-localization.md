@@ -74,9 +74,16 @@ deliberately kept:
   RTL, and the textarea/inputs never flip their typing direction.
 - **Mobile:** the module sits inside RavanPlus's shell: its sticky header is offset under
   RavanPlus's header (`top: 4rem`) and its dock above RavanPlus's mobile bar
-  (`bottom: calc(3.75rem + env(safe-area-inset-bottom))`). Measured at 390px and 393px:
-  no horizontal overflow, header top 65, dock bottom 792 with RavanPlus's mobile bar top at
-  807, and the dock/header never overlap RavanPlus's chrome.
+  (`bottom: calc(3.75rem + env(safe-area-inset-bottom))`). Because RavanPlus's `h-16`
+  header also pushes the module down, the full-height chat view and the meditate stage
+  subtract that 4rem in `mindverse.css`, so the composer and the meditation controls stay
+  inside the viewport rather than ~40px below its bottom edge; on phones (≤767px) the
+  meditation picker controls lift above the module dock while the picker shows. Measured on
+  the live site: 393×852 has no horizontal overflow, header top 65, dock bottom 792 with
+  RavanPlus's mobile bar at 807, and the desktop 1280×800 chat shows the composer at
+  730–772 with `window.scrollY = 0` after sending (the chat header stays at 173–196).
+- **Chat scrolling:** sending a message scrolls the message list itself (`scrollTop`), never
+  the window, so the chat header is not hidden under RavanPlus's sticky header.
 
 ## 4. Numbers and dates
 

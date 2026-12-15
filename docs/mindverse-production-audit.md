@@ -124,19 +124,69 @@ they are stated plainly in the UI and in this report rather than hidden.
 | The shared in-app web browser on this iPhone (Safari engine, live site at 1280 and 393) | The Persian portal, universe, Connect, Clubs, Meditate, Academy, Wellness, Settings and crisis modal were driven on the live site; measurements below. |
 | Android Chrome, iOS Safari on a physical device | **NOT TESTED** — no physical Android or iOS browser session was available in this run. |
 
-Observed on the live site (in-app browser, background/static mode, so WebGL frames
-are painted without a screen; DOM, layout and handlers were measured):
+Observed on the live site after deployment of `de92a31` / `59e40e1` /
+`1b9b727` (in-app browser: the page renders in full while on screen and
+runs in static background mode otherwise; DOM, layout and handlers were
+measured, and pictures were taken):
 
-- `393×852`: module `dir=rtl lang=fa-IR`, no horizontal overflow (`scrollWidth - clientWidth = 0`),
-  header top `65` under RavanPlus's header, dock bottom `792` above RavanPlus's mobile bar at
-  `807`, no broken pictures.
-- `1280×800`: RTL, no horizontal overflow, all images loaded from `./hamdeli/images/…`,
-  header at `65`.
-- Persian UI text renders right to left; Latin handles/codes stay isolated LTR.
+- **Persian portal and universe (1280×800):** module `dir=rtl lang=fa-IR`,
+  computed direction `rtl`, font `Vazirmatn, DM Sans, …`, no horizontal
+  overflow (`scrollWidth - clientWidth = 0`), nav `جهان / گفتوگو ۵ / انجمنها /
+  مراقبه`, notifications `(۲ خواندهنشده)`, all images loaded from
+  `./hamdeli/images/…`, no broken pictures. The only Latin text in the
+  visible module is `MINDVERSE` (brand) and the seeded `@handle` (isolated
+  LTR).
+- **Connect (1280×800):** heading «بیسروصدا گفتوگو کنید، با آهنگ خودتان»,
+  tabs «افراد / گفتوگوها ۱ / درخواستها ۳», Persian people cards, language
+  filter «همهٔ زبانها»; full-screen chat titled «دنیل اوکافور», a Persian
+  message sent (`۰۰:۲۱`, «خوانده شد»), bubbles mirrored (own at the inline
+  start / left, others at the inline end / right), no English in the chat.
+- **Clubs (1280×800):** discovery «حلقهٔ آرام خود را پیدا کنید» with the Sleep
+  chip «خواب» → «پناهگاه آرام عصرگاهی», «ورود به فضای انجمن» → club space
+  tabs «فید / اتاقها ۴ / رویدادها», a Persian reflection posted
+  («امروز چند دقیقه آرام و بدون قضاوت گوش دادم.») and shown at the top of
+  the feed, a room message sent («یک یادداشت کوتاه در اتاق انجمن.»), back to
+  «خانهٔ انجمن» with the reflection as the featured one.
+- **Meditate (1280×800):** the 3D world renders (WebGL canvas mounted),
+  worlds «شفق قطبی / جنگل شامگاهی / افق کیهانی / اقیانوس نیمهشب / …»,
+  phase «دم · ۶ ثانیه», clock «۰۰:۰۰ / ۰۵:۰۰», «صدا و آهنگ» trigger,
+  «شروع مراقبه / صدا / کاسه».
+- **Academy, Wellness, Settings, profile drawer, crisis modal (1280):**
+  Persian headings and tabs («آکادمی (۱۸)»، «همراه هوشمند»، «متخصصان»،
+  «رویدادها»), 18 Persian domain chips, scientific citations in English
+  (technical references) numbered with Persian digits; vault stats «۴ از ۵»,
+  «۷.۵ ساعت», «۸ دقیقه», «۱ / ۳»; settings options «عمومی / فقط دوستان /
+  خصوصی» and the local-storage notice; the crisis modal's links are
+  `tel:988`, `sms:988`, `tel:112`, `https://findahelpline.com`,
+  `https://988lifeline.org` (the https ones `target="_blank"
+  rel="noopener noreferrer"`).
+- **393×852 (live phone):** module `dir=rtl lang=fa-IR`, no horizontal
+  overflow, header top `65`, module dock bottom `792` above RavanPlus's mobile
+  bar at `807`, no broken pictures, dock buttons «جهان / گفتوگو / انجمنها /
+  مراقبه».
+- **RavanPlus after leaving the module:** «مرکز آرامش» shows the Calm Hub
+  (`daily-check-in` and `companion-entry` present, `hamdeli-network` gone,
+  `calm-motion` removed, `dark` kept) and «گفتوگو با همراه هوش مصنوعی» opens
+  `#/chat` with the doctor hologram (WebGL canvas) and all eight rooms; no
+  horizontal overflow.
 
-Known limits of the check: the in-app browser's background mode does not draw WebGL frames
-on screen, so the 3D meditation scene and motion layout animations are evidenced by the CI
-screenshots (software WebGL) in `visual-review/social/`, not by background pictures.
+Two defects were found on the live site during this drive and fixed:
+
+1. Sending a message called `scrollIntoView()` on the message-list end, which
+   scrolled the window 198px and hid the chat header behind the sticky
+   headers → fixed in `59e40e1` by scrolling the list itself; re-measured on
+   live: `windowY = 0`, header at `153`, message shown («فرستاده شد»).
+2. The chat view and the meditate stage are sized `100vh - 5.5/6.2rem` but
+   inside RavanPlus they also sit below RavanPlus's 4rem header, so the chat
+   composer and the meditation controls fell ~40px below the fold → fixed in
+   `1b9b727` (`mindverse.css` subtracts the 4rem; on phones the meditation
+   picker controls lift above the module dock).
+
+Known limits of the check: the in-app browser's background mode does not draw
+WebGL frames on screen, so the 3D world's animation frames and motion layout
+animations are evidenced by the CI screenshots (`visual-review/social/`, which
+use software WebGL), not by background pictures; the in-app browser on this
+iPhone is the Safari engine, not a separate Android or iOS device test.
 
 ## 7. Automated repair log
 
@@ -145,6 +195,9 @@ screenshots (software WebGL) in `visual-review/social/`, not by background pictu
 | The module host read as hidden at the arrival gate | the host only held the fixed portal, so it had no height | `min-h-screen` on `.hamdeli-embed` | `c4cfa72` |
 | Persian crisis sentence did not trigger detection | Persian patterns missed «پایان بدهم», «نمی‌خواهم زنده(ام)» and similar | added Persian crisis patterns | `b18a3f9` |
 | Academy heading assertion conflicted | the article title is both on the list card and in the detail | take the first heading | `b18a3f9` |
+| Chat header hidden after sending a message (found live) | `scrollIntoView()` scrolled the window, not only the list | scroll the list's own `scrollTop`; e2e asserts `scrollY = 0` and the header position | `59e40e1` |
+| Chat composer and meditation controls ~40px below the fold (found live) | viewport-sized views did not subtract RavanPlus's 4rem header | `mindverse.css` subtracts 4rem for the chat view and the stage; phone picker controls lift above the dock | `1b9b727` |
+| Companion mode label mismatch | `faCompanionMode` used «روان‌شناسی» without the half-space | restored the ZWNJ («روان‌شناسی»، «فرزندپروری»، «کشف هم‌مسیر»، «جست‌وجوی دانش») | `1b9b727` |
 | e2e Persian RTL test failed at `test.use` inside a test | Playwright only allows it at describe/file level | moved into `test.describe` | `bafc40e` |
 | Clubs reflection step timed out | the composer lives in Club Space (level 3), not the club home | enter the space, post, send a room note, return home | `bafc40e` |
 | Meditate test and visual run timed out on the software renderer | the 3D world's software frames starve Playwright's pointer checks | stage controls tapped through their handlers, clock awaited past zero, run given a time budget | `bafc40e` |
@@ -159,44 +212,70 @@ navigation assertions.
 
 ## 9. Build, test and deployment verification
 
-Read from GitHub Actions on `Hrshahravi/Hamid-ravanplus` (`personal/main`); the verdict
-below names the commit they were read on.
+Read from GitHub Actions on `Hrshahravi/Hamid-ravanplus` (`personal/main`):
 
-- Build, deploy, browser e2e and visual review results: recorded in the deployment
-  section of the final report (this file is updated with the final commit's numbers).
+| Commit | `build` (lint + 198 unit tests + vite build + grep) | `deploy` (Pages) | `e2e` (all browser specs) | `shots` (visual review) |
+| --- | --- | --- | --- | --- |
+| `303f48a` | FAIL — 1 unit test: a Persian crisis phrase missed (`false !== true`), fixed in `b18a3f9` | skipped | FAIL — 73 passed, 1 failed (duplicate heading), 2 skipped; fixed in `b18a3f9` | cancelled (superseded by the next push) |
+| `de92a31` | PASS (28s) | PASS (13s) | (same code as `b18a3f9` + docs; see final row) | in progress (runs the clinic render, corridor, then the Persian social shots) |
+| `59e40e1` | PASS (30s) | PASS (10s) | FAIL — 72 passed, 2 failed (Connect scroll assertion, Academy mode label ZWNJ), 2 skipped; both fixed in `1b9b727` | pending behind the queue |
+| `1b9b727` | PASS (28s) | PASS (10s) | **PASS** — 74 passed, 2 skipped (the visual-only specs), 4.1m; all 11 Persian Hamdeli tests passed (arrival + persistence, RTL + fits, 390px dock, Connect send + scroll, Clubs 1–3, Meditate HUD + vault, Academy companion + crisis, Wellness export/clear, Settings/Admin, crisis modal, RavanPlus screens) and RavanPlus's own specs (a11y, app, breathing, chat, directory, language, performance, resilience, rooms, vault) stayed green | in progress at the time of writing (clinic render, corridor/rooms, Persian social shots at 390/430/768/1440, chat + hologram; it publishes `visual-review/social/` when it finishes) |
+
+`npm test` runs 198 node tests at `1b9b727`, all passing, including
+`src/hamdeli/domain/rules.test.ts` (age gates, RBAC, Persian + English crisis
+detection, clinical boundary refusal, breathing phases, wellness stats, Persian
+club filtering, unread counts and the Persian numeral helpers).
 
 ## 10. Screenshots and visual verification
 
-- `visual-review/social/` on the `visual-review` branch (published by the workflow):
-  `arrival-*`, `header-*`, `universe-*`, `connect-*`, `clubs-*`, `meditate-*`, `drawer-*`,
-  `profile-*`, `academy-*`, `wellness-*` at `iphone-390`, `iphone-430`, `tablet-768` and
-  `desktop-1440`, plus `notes.txt` (page errors, console errors, failed requests, overflow,
-  direction, language, font and broken images per viewport).
-- Live captures from the shared browser (Persian): arrival portal, universe, Connect,
-  Persian chat, Clubs discovery and Club Space, Meditate 3D, Academy, Wellness, and
-  RavanPlus Calm Hub after leaving the module.
+- Live Persian captures (this run, 1280×800 unless noted):
+  `live-persian-arrival-portal-of-mindverse.jpg`,
+  `live-persian-the-mindverse-universe-inside-ravanplus-rtl.jpg`,
+  `live-persian-connect-inside.jpg`,
+  `live-persian-full-screen-chat-with-a-persian-message-sent.jpg`,
+  `live-persian-chat-after-sending-header-stays-visible-below-t.jpg`,
+  `live-persian-clubs-discovery.jpg`,
+  `live-persian-club-space-feed-with-the-new-persian-reflection.jpg`,
+  `live-persian-club-space-rooms-tab-with-a-persian-room-note.jpg`,
+  `live-persian-meditate-3d-sanctuary-with-persian-worlds-and-c.jpg`,
+  `live-persian-profile-drawer.jpg`,
+  `live-persian-academy-care-with-18-persian-domains.jpg`,
+  `live-persian-wellness-vault.jpg`, `live-persian-settings.jpg`,
+  `live-persian-crisis-sanctuary-modal-with-real-hotline-links.jpg`,
+  `live-persian-at-393px-universe-header-and-dock-above-ravanpl.jpg`,
+  `live-ravanplus-calm-hub-in-persian-after-leaving-2.jpg`,
+  `live-ravanplus-companion-chat-page-with-the-doctor-hologram-.jpg`.
+- `visual-review/social/` on the `visual-review` branch (published by the
+  workflow on a successful run of `e2e/social-visual.spec.ts`): arrival, header,
+  universe, connect, clubs, meditate, drawer, profile, academy and wellness at
+  `iphone-390`, `iphone-430`, `tablet-768`, `desktop-1440`, plus `notes.txt`
+  (page/console errors, failed requests, overflow, direction, language, font and
+  broken images per viewport). That job's latest run was still queued/in progress
+  at the time of writing; its earlier English run (before localization) had
+  published the 390px set.
 
 ## 11. Final verdict
 
-**Persian localization: complete for the module's UI.** MINDVERSE is Persian (`fa-IR`),
-right to left and in Vazirmatn, with no English interface copy left (only brand names,
-handles, codes, hotline numbers, URLs and citations stay Latin by design). The
-automation and live checks are recorded above.
+**Persian localization: complete for the module's UI.** MINDVERSE is Persian
+(`fa-IR`), right to left and in Vazirmatn, with no English interface copy left
+(only brand names, handles, codes, hotline numbers, URLs and citations stay Latin
+by design). The automation and live checks are recorded above.
 
-**Production readiness: the module is a self-contained on-device demonstration, not a
-production backend service — and that is its honest state.**
+**Production readiness: the module is a self-contained on-device demonstration,
+not a production backend service — and that is its honest state.**
 
-- Everything the interface offers works in the browser: arrival, four destinations,
-  Connect chat, Clubs levels 1–3, Meditate's real WebGL world and real Web Audio
-  soundscape, Academy, Wellness export, Settings, and the crisis sanctuary with real
-  hotline destinations.
-- It has no accounts, database, server or cross-device persistence, and its vault is plain
-  `localStorage`; these are the two open MEDIUM findings and the exact blockers for claiming
-  production backend readiness. They are documented here and labelled in the UI, not faked.
-- RavanPlus is untouched and still works: clinic, hologram, chat Worker, voice, Calm Hub and
-  the other screens pass the browser suite.
+- Everything the interface offers works in the browser: arrival, four
+  destinations, Connect chat, Clubs levels 1–3, Meditate's real WebGL world and
+  real Web Audio soundscape, Academy, Wellness export, Settings, and the crisis
+  sanctuary with real hotline destinations.
+- It has no accounts, database, server or cross-device persistence, and its vault
+  is plain `localStorage`; these are the two open MEDIUM findings and the exact
+  blockers for claiming production backend readiness. They are documented here
+  and labelled in the UI, not faked.
+- RavanPlus is untouched and still works: clinic, hologram, chat Worker, voice,
+  Calm Hub and the other screens pass the browser suite.
 
-To turn MINDVERSE into a real service, the next step needs an authenticated backend
-(accounts, database, realtime messaging/push, server-side moderation and enforced RBAC,
-and an encrypted vault), plus clinical review of the companion's content before any
-clinical claim — none of which exists in this repository.
+To turn MINDVERSE into a real service, the next step needs an authenticated
+backend (accounts, database, realtime messaging/push, server-side moderation and
+enforced RBAC, and an encrypted vault), plus clinical review of the companion's
+content before any clinical claim — none of which exists in this repository.

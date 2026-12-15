@@ -31,8 +31,10 @@ packages it never used (`@google/genai`, `express`, `dotenv`, `esbuild`).
 ## Integration decisions
 
 - **Wrapper**: `src/hamdeli/HamdeliNetwork.tsx` mounts `<MindverseApp />` inside
-  `<div class="hamdeli-embed min-h-screen" dir="ltr" lang="en" data-testid="hamdeli-network">`, so the reference's English
-  left-to-right layout renders exactly as it does in the reference while RavanPlus's chrome stays Persian RTL.
+  `<div class="hamdeli-embed min-h-screen" dir="rtl" lang="fa-IR" data-testid="hamdeli-network">`.
+  The module started as the reference's English LTR UI; it is now Persian-first (RTL, Vazirmatn,
+  Persian copy and numerals, logical layout) — see `docs/mindverse-persian-localization.md` and
+  `docs/mindverse-production-audit.md`.
 - **Tailwind**: `mindverse.css` drops the reference's `@import "tailwindcss"` and dark variant (RavanPlus's
   `src/index.css` already has them). `@custom-variant dark (&:where(.dark, .dark *));` was added to RavanPlus's
   `src/index.css`; RavanPlus declares no `dark:` utility of its own. The reference's global base font rules are
