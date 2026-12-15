@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/*
+ * The MINDVERSE module (Hamdeli Network) follows the reference's class-based
+ * dark theme: the html `dark` class (already set in index.html) selects its dark
+ * palette. RavanPlus itself declares no `dark:` utility, so this changes
+ * nothing outside the module.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
     --font-display: 'Plus Jakarta Sans', 'Vazirmatn', system-ui, -apple-system, sans-serif;
@@ -75,36 +83,37 @@
 
 @layer utilities {
   /* Phase 2: no meaningful interface text below 12px, even where a component
-     still asks for 10px or 11px. */
-  .text-\[10px\],
-  .text-\[11px\] {
+     still asks for 10px or 11px. The Hamdeli Network module carries the
+     reference's own type scale, so it is left out of this rule. */
+  .text-\[10px\]:not(.hamdeli-embed *),
+  .text-\[11px\]:not(.hamdeli-embed *) {
     font-size: var(--text-min);
     line-height: 1.35;
   }
 
   /* Phase 2: every interactive control keeps a 44px touch target. */
-  .min-h-\[36px\],
-  .min-h-\[38px\],
-  .min-h-\[40px\] {
+  .min-h-\[36px\]:not(.hamdeli-embed *),
+  .min-h-\[38px\]:not(.hamdeli-embed *),
+  .min-h-\[40px\]:not(.hamdeli-embed *) {
     min-height: var(--tap-min);
   }
 
   /* Measured on the dark surface: slate-500 reaches only about 4.1:1, so these
      muted tones move to the readable muted token instead. */
-  .text-slate-500,
-  .text-slate-600 {
+  .text-slate-500:not(.hamdeli-embed *),
+  .text-slate-600:not(.hamdeli-embed *) {
     color: var(--color-text-muted);
   }
 
   /* Every control keeps a 44px target wherever it lives: header, footer, main. */
-  body :where(a[href], button, select, textarea),
-  body :where(input:not([type='checkbox']):not([type='radio']):not([type='range'])) {
+  body :where(a[href], button, select, textarea):not(.hamdeli-embed *),
+  body :where(input:not([type='checkbox']):not([type='radio']):not([type='range'])):not(.hamdeli-embed *) {
     min-height: var(--tap-min);
   }
 
   /* A checkbox or radio is tapped through its label, so the label is the target. */
-  body label:has(> input[type='checkbox']),
-  body label:has(> input[type='radio']) {
+  body label:has(> input[type='checkbox']):not(.hamdeli-embed *),
+  body label:has(> input[type='radio']):not(.hamdeli-embed *) {
     min-height: var(--tap-min);
   }
 

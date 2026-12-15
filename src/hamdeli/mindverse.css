@@ -1,0 +1,260 @@
+/*
+ * MINDVERSE design system, transferred unchanged from
+ * pedrammokarrami/Hamid-ravanplus-social (commit 41d48898) src/index.css.
+ * The Tailwind import and the dark variant live in RavanPlus's own index.css;
+ * the base font rules are scoped to `.hamdeli-embed` so RavanPlus's typography
+ * outside the Hamdeli Network is untouched.
+ */
+
+:root {
+  --mv-bg-canvas: #eef4fb;
+  --mv-bg-elevated: #ffffff;
+  --mv-surface-thin: rgba(255, 255, 255, 0.56);
+  --mv-surface-regular: rgba(255, 255, 255, 0.74);
+  --mv-surface-thick: rgba(248, 251, 255, 0.96);
+  --mv-ink-primary: #0b1626;
+  --mv-ink-secondary: #43556d;
+  --mv-accent-glacial: #1a5b92;
+  --mv-accent-ice: #2b7cb8;
+  --mv-accent-sage: #248763;
+  --mv-holo-rim-a: rgba(255, 255, 255, 0.85);
+  --mv-holo-rim-b: rgba(124, 198, 238, 0.34);
+  --mv-holo-rim-c: rgba(180, 184, 255, 0.24);
+  --mv-shadow-glass: 0 18px 46px -14px rgba(15, 35, 68, 0.14), 0 2px 10px -2px rgba(15, 35, 68, 0.06);
+  --mv-shadow-glass-deep: 0 28px 68px -18px rgba(11, 26, 54, 0.22);
+  --mv-font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --mv-font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --mv-font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.dark {
+  --mv-bg-canvas: #030407;
+  --mv-bg-elevated: #070d18;
+  --mv-surface-thin: rgba(13, 21, 36, 0.48);
+  --mv-surface-regular: rgba(10, 17, 30, 0.68);
+  --mv-surface-thick: rgba(8, 13, 24, 0.96);
+  --mv-ink-primary: #f4f7fb;
+  --mv-ink-secondary: #9aa6b8;
+  --mv-accent-glacial: #d6f1ff;
+  --mv-accent-ice: #7cc6ee;
+  --mv-accent-sage: #6cc4a1;
+  --mv-holo-rim-a: rgba(214, 241, 255, 0.32);
+  --mv-holo-rim-b: rgba(124, 198, 238, 0.16);
+  --mv-holo-rim-c: rgba(180, 184, 255, 0.12);
+  --mv-shadow-glass: 0 20px 52px -14px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(214, 241, 255, 0.06);
+  --mv-shadow-glass-deep: 0 30px 80px -16px rgba(0, 0, 0, 0.72);
+}
+
+@layer base {
+  .hamdeli-embed {
+    font-family: var(--mv-font-body);
+  }
+
+  .hamdeli-embed h1,
+  .hamdeli-embed h2,
+  .hamdeli-embed h3,
+  .hamdeli-embed h4,
+  .hamdeli-embed .font-display {
+    font-family: var(--mv-font-display);
+    text-wrap: balance;
+  }
+
+  .hamdeli-embed .font-mono-tabular {
+    font-family: var(--mv-font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ============================================================================
+   MINDVERSE 2.0 — Liquid Glass & Fresnel Holographic Optical Surfaces
+   Inspired by VisionOS optical layering + HM-dev3 / Hla-aung Fresnel physics
+   ============================================================================ */
+
+.mv-liquid-surface {
+  position: relative;
+  isolation: isolate;
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow: var(--mv-shadow-glass);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease;
+}
+
+/* Directional Fresnel Specular Edge Mask (replaces flat solid rectangular borders) */
+.mv-liquid-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    var(--mv-holo-rim-a) 0%,
+    var(--mv-holo-rim-b) 42%,
+    rgba(255, 255, 255, 0.04) 68%,
+    var(--mv-holo-rim-c) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Interactive cursor-reactive optical specular gleam */
+.mv-liquid-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    340px circle at var(--mv-px, 24%) var(--mv-py, 18%),
+    rgba(214, 241, 255, 0.13),
+    rgba(180, 184, 255, 0.04) 42%,
+    transparent 74%
+  );
+  opacity: var(--mv-glow-opacity, 0.45);
+  pointer-events: none;
+  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1;
+}
+
+html:not(.dark) .mv-liquid-surface::after {
+  background: radial-gradient(
+    340px circle at var(--mv-px, 24%) var(--mv-py, 18%),
+    rgba(255, 255, 255, 0.65),
+    rgba(124, 198, 238, 0.08) 48%,
+    transparent 76%
+  );
+}
+
+.mv-liquid-surface > :not(.absolute) {
+  position: relative;
+  z-index: 3;
+}
+
+.mv-glass-thin {
+  background: var(--mv-surface-thin);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: var(--mv-shadow-glass);
+}
+
+.mv-glass-regular {
+  background: var(--mv-surface-regular);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: var(--mv-shadow-glass);
+}
+
+.mv-glass-thick {
+  background: var(--mv-surface-thick);
+  backdrop-filter: blur(30px) saturate(170%);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  box-shadow: var(--mv-shadow-glass-deep);
+}
+
+/* Blue-white holographic iridescent rim enhancement */
+.mv-holo-panel {
+  background:
+    radial-gradient(120% 90% at 15% 0%, rgba(124, 198, 238, 0.16), transparent 60%),
+    radial-gradient(100% 80% at 88% 100%, rgba(180, 184, 255, 0.11), transparent 55%),
+    var(--mv-surface-regular);
+}
+
+html:not(.dark) .mv-holo-panel {
+  background:
+    radial-gradient(120% 90% at 15% 0%, rgba(43, 124, 184, 0.11), transparent 60%),
+    radial-gradient(100% 80% at 88% 100%, rgba(124, 198, 238, 0.13), transparent 55%),
+    var(--mv-surface-regular);
+}
+
+/* Spatial Cosmic Ambient Field */
+.mv-cosmic-field {
+  background-image:
+    radial-gradient(ellipse 90% 60% at 50% -12%, rgba(124, 198, 238, 0.14), transparent 72%),
+    radial-gradient(ellipse 65% 48% at 86% 18%, rgba(180, 184, 255, 0.08), transparent 66%),
+    radial-gradient(ellipse 55% 42% at 12% 78%, rgba(108, 196, 161, 0.07), transparent 65%);
+}
+
+html:not(.dark) .mv-cosmic-field {
+  background-image:
+    radial-gradient(ellipse 90% 60% at 50% -12%, rgba(43, 124, 184, 0.10), transparent 72%),
+    radial-gradient(ellipse 65% 48% at 86% 18%, rgba(124, 198, 238, 0.11), transparent 66%),
+    radial-gradient(ellipse 55% 42% at 12% 78%, rgba(36, 135, 99, 0.06), transparent 65%);
+}
+
+/* Quiet Optical Framing Reticle (inspired by HasibM .sz-hud-corners) */
+.mv-reticle {
+  position: relative;
+}
+.mv-reticle::before {
+  top: 0;
+  left: 0;
+}
+
+/* Scrollbar minimalism */
+.mv-scroll-clean::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.mv-scroll-clean::-webkit-scrollbar-thumb {
+  background: rgba(124, 198, 238, 0.24);
+  border-radius: 9999px;
+}
+.mv-scroll-clean::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Reduced motion & Sensory Calm Mode */
+.calm-motion *,
+.calm-motion *::before,
+.calm-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 120ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.45rem, env(safe-area-inset-bottom));
+}
+
+
+/* ============================================================================
+   RavanPlus integration — offsets for RavanPlus's own fixed chrome.
+   The reference navigation keeps its exact design, only its floating positions
+   are moved inside the RavanPlus shell: the sticky header sits under
+   RavanPlus's sticky header (h-16 = 4rem) and the mobile dock sits above
+   RavanPlus's mobile bottom bar (52px + 8px gap).
+   ============================================================================ */
+.hamdeli-embed {
+  background: var(--mv-bg-canvas);
+  color: var(--mv-ink-primary);
+}
+
+.hamdeli-embed .hamdeli-top-nav {
+  top: 4rem;
+}
+
+.hamdeli-embed .hamdeli-mobile-dock {
+  bottom: calc(3.75rem + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 767px) {
+  .hamdeli-embed {
+    padding-bottom: 1.75rem;
+  }
+}

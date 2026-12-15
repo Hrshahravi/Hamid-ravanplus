@@ -3,12 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /*
- * The Social Media module, as it actually renders.
+ * شبکه همدلی — the Hamdeli Network, as it actually renders.
  *
  * It is photographed on its own: the clinic is never used as evidence of social
- * media quality, and nothing here touches the rooms. The pictures are published by
- * the visual-review workflow on a branch of their own, so they can be looked at
- * rather than assumed.
+ * media quality, and nothing here touches the rooms. The pictures are published
+ * by the visual-review workflow on a branch of their own, so they can be looked
+ * at rather than assumed.
+ *
+ * The module is the MINDVERSE UI/UX transferred from
+ * pedrammokarrami/Hamid-ravanplus-social (commit 41d488984edde1d29b903c53d5cafe5f427f9f4c):
+ * its arrival portal, floating spatial navigation, four destinations, profile
+ * drawer, Connect (people, conversations, full-screen chat), Clubs (levels 1–3),
+ * Meditate (3D world, HUD, audio drawer), Academy & Care, Wellness vault,
+ * Settings and the crisis sanctuary modal.
  */
 
 const OUT = 'visual-review/social';
@@ -20,13 +27,33 @@ const VIEWPORTS = [
   { name: 'desktop-1440', width: 1440, height: 900 },
 ];
 
-async function openSocial(page: import('@playwright/test').Page): Promise<void> {
+const DESTINATIONS = ['Connect', 'Clubs', 'Meditate', 'Universe'] as const;
+type Destination = (typeof DESTINATIONS)[number];
+
+async function openModule(page: import('@playwright/test').Page): Promise<void> {
   await page.goto('/');
-  await page.getByRole('button', { name: /Social|اجتماعی/ }).first().click();
-  await expect(page.getByRole('tablist', { name: 'Social community sections' })).toBeVisible();
+  await page.getByRole('button', { name: 'Social', exact: true }).first().click();
+  await expect(page.getByTestId('hamdeli-network')).toBeVisible();
 }
 
-test('the social module, as it renders', async ({ page }) => {
+/** Moves inside the module through its own dock (phones) or primary nav. */
+async function goTo(
+  page: import('@playwright/test').Page,
+  destination: Destination,
+): Promise<void> {
+  const dock = page.locator('nav.hamdeli-mobile-dock');
+  if (await dock.isVisible()) {
+    await dock.getByRole('button', { name: destination, exact: true }).click();
+    return;
+  }
+  await page
+    .locator('nav[aria-label="Primary"]')
+    .getByRole('button', { name: destination })
+    .first()
+    .click();
+}
+
+test('the Hamdeli Network, as it renders', async ({ page }) => {
   test.skip(!process.env.VISUAL_REVIEW, 'the visual-review workflow renders these pictures');
   test.setTimeout(300_000);
   fs.mkdirSync(OUT, { recursive: true });
@@ -35,70 +62,71 @@ test('the social module, as it renders', async ({ page }) => {
   page.on('console', (message) => {
     if (message.type() === 'error') notes.push(`console: ${message.text()}`);
   });
+  page.on('response', (response) => {
+    if (response.status() >= 400) notes.push(`${response.status()} ${response.url()}`);
+  });
 
   try {
+    await openModule(page);
+
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      await openSocial(page);
-      await page.waitForTimeout(1200);
 
-      // The whole module: the glass navigation and the feed beneath it.
-      const section = page.locator('main section').first();
-      await section.scrollIntoViewIfNeeded();
-      await section.screenshot({ path: path.join(OUT, `social-${viewport.name}.png`) });
-
-      // The glass navigation on its own, at rest and with a tab selected.
-      const tabs = page.getByRole('tablist', { name: 'Social community sections' });
-      await tabs.screenshot({ path: path.join(OUT, `nav-${viewport.name}.png`) });
-
-      // Every destination of the module, so each one is visible in the record.
-      for (const label of ['Rooms', 'Podcasts', 'Gratitude']) {
-        const tab = page.getByRole('tab', { name: new RegExp(label, 'i') }).first();
-        if ((await tab.count()) === 0) continue;
-        await tab.click();
-        await page.waitForTimeout(700);
-        await tabs.screenshot({ path: path.join(OUT, `nav-${label.toLowerCase()}-${viewport.name}.png`) });
+      // The arrival portal only shows on the first visit; the arrival is saved.
+      const portal = page.getByTestId('arrival-portal');
+      if ((await portal.count()) > 0) {
+        await page.waitForTimeout(900);
+        await page.screenshot({ path: path.join(OUT, `arrival-${viewport.name}.png`) });
+        await page.getByRole('button', { name: 'Enter MINDVERSE' }).click();
       }
-      await page.getByRole('tab', { name: /Feed/i }).first().click();
+      await expect(page.getByTestId('mindverse-shell')).toBeVisible();
+      await page.waitForTimeout(900);
+
+      // The floating header and the universe it opens on.
+      await page
+        .locator('header.hamdeli-top-nav')
+        .screenshot({ path: path.join(OUT, `header-${viewport.name}.png`) });
+      await page.screenshot({ path: path.join(OUT, `universe-${viewport.name}.png`) });
+
+      // Every destination of the module, photographed as it renders.
+      for (const destination of DESTINATIONS) {
+        await goTo(page, destination);
+        if (destination === 'Meditate') {
+          await expect(page.getByTestId('meditate-fullscreen-stage')).toBeVisible();
+          await page.waitForTimeout(1800);
+        } else {
+          await page.waitForTimeout(900);
+        }
+        await page.screenshot({
+          path: path.join(OUT, `${destination.toLowerCase()}-${viewport.name}.png`),
+        });
+      }
+
+      // The meditation soundscape and cadence drawer over the 3D world.
+      await page
+        .getByRole('button', { name: 'Open meditation soundscape and settings drawer' })
+        .click();
+      const drawer = page.getByRole('dialog', { name: 'Sanctuary Audio & Cadence' });
+      await expect(drawer).toBeVisible();
       await page.waitForTimeout(600);
+      await page.screenshot({ path: path.join(OUT, `drawer-${viewport.name}.png`) });
+      await page.keyboard.press('Escape');
+      await expect(drawer).toHaveCount(0);
 
-      // The feed category filters, which now sit on the same glass system.
-      const filters = page.getByRole('group', { name: /filter|فیلتر/i });
-      const filterChips = (await filters.count()) > 0
-        ? filters.getByRole('button')
-        : page.locator('button[aria-pressed]').first().locator('..').getByRole('button');
-      const chipCount = await filterChips.count();
-      for (let index = 0; index < Math.min(chipCount, 5); index += 1) {
-        await filterChips.nth(index).click({ timeout: 4000 }).catch(() => undefined);
-        await page.waitForTimeout(450);
-        await section.screenshot({ path: path.join(OUT, `filter-${index}-${viewport.name}.png`) });
-      }
-      // A reaction state, pressed and released, so the feedback is on the record.
-      const reaction = page.locator('article button[aria-pressed]').first();
-      if ((await reaction.count()) > 0) {
-        await reaction.click({ timeout: 4000 }).catch(() => undefined);
-        await page.waitForTimeout(450);
-        await section.screenshot({ path: path.join(OUT, `reaction-${viewport.name}.png`) });
-      }
+      // Back to the universe, so every viewport ends where it began.
+      await goTo(page, 'Universe');
+      await page.waitForTimeout(500);
+
+      const measurement = await page.evaluate(() => ({
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        brokenImages: Array.from(document.querySelectorAll('.hamdeli-embed img'))
+          .filter((img) => img.complete && img.naturalWidth === 0)
+          .map((img) => img.getAttribute('src') ?? ''),
+      }));
+      notes.push(
+        `${viewport.name}: overflow=${measurement.overflow} broken=${JSON.stringify(measurement.brokenImages)}`,
+      );
     }
-
-    // The refraction filter must be in the document, and it must displace: the
-    // picture above shows it, this proves the filter and the pane are both live.
-    const refraction = await page.evaluate(() => {
-      const filter = document.querySelector('filter#mvg-refract');
-      const sheet = document.querySelector('.mvg-refract-sheet');
-      const surface = sheet?.parentElement;
-      if (!filter || !surface) return { filter: false, sheet: false, displaced: false };
-      const style = getComputedStyle(sheet as Element);
-      return {
-        filter: true,
-        sheet: true,
-        displaced: style.filter.includes('mvg-refract'),
-      };
-    });
-    notes.push(`refraction: ${JSON.stringify(refraction)}`);
-    expect(refraction.filter).toBe(true);
-    expect(refraction.sheet).toBe(true);
   } finally {
     fs.writeFileSync(path.join(OUT, 'notes.txt'), `${notes.join('\n')}\n`);
   }

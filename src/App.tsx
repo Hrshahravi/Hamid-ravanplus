@@ -4,7 +4,6 @@ import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { CalmHub } from './components/CalmHub';
 import { RoomsExperience } from './components/RoomsExperience';
 import { SanctuaryHero } from './components/SanctuaryHero';
-import { CommunityCircles } from './components/CommunityCircles';
 import { ReminderBanner } from './components/DailyCheckIn';
 import { PathwaysExplorer } from './components/PathwaysExplorer';
 import { StoryboardDrawer } from './components/StoryboardDrawer';
@@ -101,6 +100,16 @@ const ROOM_IDS = ROOMS.map((room) => room.id);
 const CompanionChatPage = lazy(() =>
   import('./components/CompanionChatPage').then((module) => ({
     default: module.CompanionChatPage,
+  })),
+);
+
+/**
+ * The Hamdeli Network: the MINDVERSE module (its own navigation, 3D worlds,
+ * clubs, academy and wellness) loads only when its screen opens.
+ */
+const HamdeliNetwork = lazy(() =>
+  import('./hamdeli/HamdeliNetwork').then((module) => ({
+    default: module.HamdeliNetwork,
   })),
 );
 
@@ -600,10 +609,10 @@ export default function App() {
     <div className="spatial-canvas relative min-h-screen text-slate-100 pb-20 lg:pb-12">
       {/*
         Phones cannot keep two live WebGL contexts: the rooms screen needs its
-        own, and the chat page has the doctor's hologram, so both use the 2D
-        backdrop instead of the sanctuary canvas.
+        own, the chat page has the doctor's hologram, and the Hamdeli Network
+        renders its own 3D meditation world, so those use the 2D backdrop.
       */}
-      {activeScreen === 'rooms' || chatOpen ? (
+      {activeScreen === 'rooms' || chatOpen || activeScreen === 'community' ? (
         <AmbientBackdrop />
       ) : (
         <ImmersiveSanctuary breathing={breathingActive} breathingElapsed={breathingElapsed} />
@@ -625,7 +634,14 @@ export default function App() {
         onDismiss={checkIn.dismissBanner}
       />
 
-      <main id="main" className="relative z-10 mx-auto max-w-[1360px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <main
+        id="main"
+        className={
+          !chatOpen && activeScreen === 'community'
+            ? 'relative z-10'
+            : 'relative z-10 mx-auto max-w-[1360px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8'
+        }
+      >
         {chatOpen && (
           <Suspense
             fallback={
@@ -731,33 +747,19 @@ export default function App() {
         )}
 
         {!chatOpen && activeScreen === 'community' && (
-          <CommunityCircles
-            lang={lang}
-            audioRooms={audioRooms}
-            joinedRoomId={joinedRoomId}
-            onToggleJoinRoom={(roomId) =>
-              setJoinedRoomId((prev) => (prev === roomId ? null : roomId))
+          <Suspense
+            fallback={
+              <p
+                data-testid="hamdeli-loading"
+                role="status"
+                className="px-4 py-10 text-center text-sm text-slate-200"
+              >
+                {lang === 'fa' ? 'در حال آماده‌سازی شبکه همدلی…' : 'Preparing the Hamdeli Network…'}
+              </p>
             }
-            onCreateAudioRoom={handleCreateAudioRoom}
-            peers={peers}
-            onFriendAction={(peerId, action: FriendAction) =>
-              setPeers((prev) =>
-                prev.map((peer) =>
-                  peer.id === peerId
-                    ? { ...peer, friendStatus: applyFriendAction(peer.friendStatus, action) }
-                    : peer,
-                ),
-              )
-            }
-            socialPosts={socialPosts}
-            onCreateSocialPost={handleCreateSocialPost}
-            onToggleLikePost={handleToggleLikePost}
-            onToggleHugPost={handleToggleHugPost}
-            onAddComment={handleAddComment}
-            gratitudePosts={gratitudePosts}
-            onPostGratitude={handlePostGratitude}
-            onHeartGratitude={handleHeartGratitude}
-          />
+          >
+            <HamdeliNetwork />
+          </Suspense>
         )}
         {!chatOpen && activeScreen === 'rooms' && (
           <RoomsExperience lang={lang} onOpenChat={handleOpenRoomChat} />
