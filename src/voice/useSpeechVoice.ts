@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocaleCode } from '../types/mindsync';
-import { pickVoice, speechLocale, voiceProblem } from './persianVoice';
+import { pickVoice, speechLocale, voiceProblem, missingVoiceNote } from './persianVoice';
 
 /*
  * The visitor's voice, on the device alone.
@@ -117,7 +117,31 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     };
     read();
     synth.addEventListener('voiceschanged', read);
-    return () => synth.removeEventListener('voiceschanged', read);
+    /*
+     * iOS fills the voice list a moment after the page loads and does not
+     * always fire `voiceschanged` for a page that mounted late, so the list is
+     * read again when the page is shown and a few times more until it exists.
+     * Without this the chat believed the device had no voices at all and let
+     * iOS read Persian with whatever fallback voice it had (a Bulgarian one
+     * was observed), instead of saying there is no Persian voice.
+     */
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') read();
+    };
+    window.addEventListener('focus', read);
+    document.addEventListener('visibilitychange', onVisible);
+    let attempts = 0;
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      read();
+      if (attempts >= 8 || synth.getVoices().length > 0) window.clearInterval(timer);
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', read);
+      document.removeEventListener('visibilitychange', onVisible);
+      synth.removeEventListener('voiceschanged', read);
+    };
   }, [locale]);
 
   // Leaving the page closes the microphone and silences the speaker.
@@ -162,10 +186,25 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       speechToken.current += 1;
       const token = speechToken.current;
 
+      /*
+       * A device with voices but none for this language does not get its
+       * text read in another language's voice: Persian read by a Bulgarian
+       * voice was observed on iPhone. The page says there is no Persian voice
+       * and the wrong-language reading does not start.
+       */
+      const voices = synth.getVoices();
+      setVoiceCount(voices.length);
+      const picked = pickVoice(voices, locale);
+      setVoiceName(picked ? picked.name : null);
+      if (!picked && voices.length > 0) {
+        setSpeaking(false);
+        setProblem(missingVoiceNote(lang));
+        return;
+      }
+
       const utterance = new window.SpeechSynthesisUtterance(clean.slice(0, 1200));
       utterance.lang = locale;
-      const voice = pickVoice(synth.getVoices(), locale);
-      if (voice) utterance.voice = voice;
+      if (picked) utterance.voice = picked;
       utterance.rate = 0.95;
       utterance.onstart = () => {
         if (speechToken.current !== token) return;

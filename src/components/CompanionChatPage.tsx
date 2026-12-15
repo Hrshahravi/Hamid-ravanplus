@@ -238,6 +238,8 @@ export function CompanionChatPage({
       setVoiceOut(false);
       return;
     }
+    // A device with no voice for this language does not read it in another one.
+    if (voice.missingVoice) return;
     setVoiceOut(true);
     // Turning the speaker on reads the answer already on screen.
     spokenId.current = null;
@@ -259,10 +261,10 @@ export function CompanionChatPage({
       ? fa
         ? `شنیده شد: ${voice.interim}`
         : `Heard: ${voice.interim}`
-      : !voice.recognitionSupported
-        ? voiceProblem('unsupported', lang)
-        : voice.missingVoice
-          ? missingVoiceNote(lang)
+      : voice.missingVoice
+        ? missingVoiceNote(lang)
+        : !voice.recognitionSupported
+          ? voiceProblem('unsupported', lang)
           : voice.listening
             ? fa
               ? 'میکروفون باز است؛ آرام صحبت کنید.'
@@ -449,7 +451,7 @@ export function CompanionChatPage({
               <button
                 type="button"
                 onClick={handleToggleVoiceOut}
-                disabled={!synthesisSupported}
+                disabled={!synthesisSupported || voice.missingVoice}
                 aria-pressed={voiceOut}
                 data-testid="voice-output"
                 className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium ${

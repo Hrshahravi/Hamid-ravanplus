@@ -76,6 +76,10 @@ export function voiceProblem(code: string | undefined, lang: LocaleCode): string
       return fa
         ? 'این مرورگر تشخیص گفتار ندارد. متن را تایپ کنید؛ پاسخ‌ها هنوز خوانده می‌شوند.'
         : 'This browser has no speech recognition. Type the message; answers can still be read aloud.';
+    case 'language-not-supported':
+      return fa
+        ? 'تشخیص گفتار فارسی روی این دستگاه پشتیبانی نمی‌شود. متن را تایپ کنید یا زبان فارسی را در تنظیمات گفتار دستگاه اضافه کنید.'
+        : 'Persian speech recognition is not supported on this device. Type the message or add Persian to the device’s speech settings.';
     case 'synthesis':
       return fa
         ? 'خواندن پاسخ با صدای دستگاه ممکن نشد. متن پاسخ همچنان روی صفحه است.'

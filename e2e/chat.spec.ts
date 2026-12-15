@@ -486,3 +486,29 @@ test.describe('reduced motion on the chat page', () => {
     await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
   });
 });
+
+
+test('a device with voices but no Persian voice is told so, and reads nothing in another voice', async ({ page }) => {
+  await useStubApi(page);
+  await page.addInitScript(() => {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    const fakeVoices = [
+      { name: 'Daria', lang: 'bg-BG', default: false, localService: true, voiceURI: 'Daria' },
+      { name: 'Samantha', lang: 'en-US', default: true, localService: true, voiceURI: 'Samantha' },
+    ];
+    try {
+      Object.defineProperty(synth, 'getVoices', { value: () => fakeVoices, configurable: true });
+    } catch {
+      // A browser that refuses the override is covered by the real voice list.
+    }
+  });
+
+  await page.goto('/#/chat');
+  const hasSynth = await page.evaluate(
+    () => typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined',
+  );
+  test.skip(!hasSynth, 'this browser has no speech synthesis');
+  await expect(page.getByTestId('voice-status')).toContainText('صدای فارسی ندارد');
+  await expect(page.getByTestId('voice-output')).toBeDisabled();
+});
