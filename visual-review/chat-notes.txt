@@ -1,0 +1,2 @@
+canvases: 1
+hologram: canvas mounted
