@@ -174,3 +174,17 @@ is signed, no card, count or profile may change because of the proposal.
   `.github/workflows/live-conversation.yml` when the script changes and on demand — never on every
   push, because it spends part of the daily Workers AI allowance. A run counts as passed only when
   all forty came back as `answer` in their own room; a failure is reported as a failure.
+- The chat endpoint is `POST /chat`. `deploy.yml` builds with
+  `VITE_CHAT_API_URL=https://ravanplus-chat.hrshahravi.workers.dev/chat` and greps the bundle for
+  it; an origin-only address in that variable was posted to `/` and the Worker answered 404 to every
+  real message. `resolveChatEndpoint` in `src/api/chatClient.ts` turns an origin-only runtime
+  address into `/chat` as well, so the defect cannot return through a configuration slip.
+- `server/clinicalAudit.ts` sends ten Persian scenarios per room (ordinary, follow-up, diagnosis,
+  crisis, referral and the room's boundary) and writes the answers to a report on the
+  `audit/clinical` branch through `.github/workflows/clinical-audit.yml`. Its automatic checks cover
+  the kind, the room, diagnosis and medication claims, the crisis text, referral words and room
+  boundaries; relevance, empathy and naturalness are read from the report by a person. A green run is
+  not a clinical approval.
+- Only an error that can succeed when sent again offers the retry: 429, 503, a 5xx, an unreadable or
+  empty body and a network failure; 413/422 (too long or nothing sendable) and other 4xx say what to
+  do instead and show no retry.

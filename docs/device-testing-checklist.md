@@ -45,6 +45,25 @@ runs the real IndexedDB lock, wrong passphrase, tamper, export and delete.
 - Reload in the middle of the booking form: the form may reset, but no data may be silently stored.
 - Two tabs open at once, both submitting: two references, and «درخواستهای من» showing both.
 
+## The companion's page, its voice and its hologram
+
+1. Open `#/chat`, then open a room from «اتاق‌ها» and press «گفت‌وگو با همراه هوش مصنوعی…»: the
+   address bar must show `#/chat/<roomId>`, the browser's back button must return to `#/rooms`,
+   and a refresh must reopen the same room.
+2. Send a real Persian message in each room and read the source line under the answer: it must say
+   «پاسخ از مدل Gemma 4» only when a model answered; a failure must say «خطا — پاسخ مدل دریافت نشد»
+   and never show a local or invented answer as a model one.
+3. Watch the doctor hologram on screen: the figure, the coat, the blinking and the mouth moving
+   while an answer is read aloud. With Reduce Motion on, it must be a still card with no canvas.
+4. Voice: tap the microphone, allow it when the browser asks, speak one Persian sentence and stop:
+   the same sentence must be sent as the visitor's message. Refuse the permission: the page must say
+   «اجازه دسترسی به میکروفون داده نشد» and keep working by text.
+5. Turn «خواندن پاسخ‌ها با صدا» on: the answer must be read aloud and the mouth must move; tapping
+   the microphone while it reads must stop the speech and open the microphone. If the device has no
+   Persian voice, the page must say so instead of pretending it read Persian in Persian.
+6. Leave the chat page: no canvas from the hologram may remain in the page. Coming back in the same
+   session must keep the room's turns; a reload clears them, because nothing is stored.
+
 ## Known limits of the automation
 
 - No physical iPhone, Android phone or iPad was available in this environment; the automated runs use
@@ -54,3 +73,13 @@ runs the real IndexedDB lock, wrong passphrase, tamper, export and delete.
   networks) has not been made.
 - The eight-room 3D walk is photographed only by the visual review workflow; a software renderer
   needs minutes for it, so it is not part of the browser-test gate.
+
+
+- The chat's address is `POST /chat` on the Worker (`https://ravanplus-chat.hrshahravi.workers.dev/chat`).
+  An origin-only `VITE_CHAT_API_URL` was posted to `/` and the Worker answered 404 to every real
+  message; `deploy.yml` now writes `/chat`, the build job greps for it, and `resolveChatEndpoint`
+  turns an origin-only runtime address into `/chat`.
+- A deployed `b24d395` build on an iPhone (iOS 18.6, Safari 26.0) exposed 69 speech voices, none of
+  them Persian, and `webkitSpeechRecognition` was present; the microphone permission was refused on
+  that device and the page showed «اجازه دسترسی به میکروفون داده نشد». Real Persian speech synthesis
+  and real microphone recognition were therefore not verified on that device.

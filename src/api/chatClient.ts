@@ -28,15 +28,42 @@ interface RuntimeConfig {
 }
 
 /** The Worker's public address: the build's value, or a runtime override. */
-export const chatApiUrl: string = (
+export const chatApiUrl: string = resolveChatEndpoint(
   (typeof window !== 'undefined' ? (window as unknown as RuntimeConfig).__RAVANPLUS_CHAT_API__ : '') ??
-  import.meta.env?.VITE_CHAT_API_URL ??
-  ''
-).trim();
+    import.meta.env?.VITE_CHAT_API_URL ??
+    '',
+);
+
+/**
+ * The Worker's chat address, whatever an environment wrote down.
+ *
+ * The Worker answers `POST /chat` and nothing else: an origin-only address
+ * (`https://ravanplus-chat.hrshahravi.workers.dev`) was accepted as configured,
+ * the site posted to `/`, and the Worker answered 404 «No such endpoint.» to
+ * every real message. The deployed build did exactly that: all mocked tests
+ * passed because they answered a fake URL, while every visitor's message came
+ * back as a failure. An origin-only address is now turned into `/chat` here,
+ * and `deploy.yml` writes the full `/chat` address as well.
+ */
+export function resolveChatEndpoint(raw: string): string {
+  const value = raw.trim();
+  if (!/^https:\/\//i.test(value)) return value;
+  try {
+    const url = new URL(value);
+    if (url.pathname === '/' || url.pathname === '') url.pathname = '/chat';
+    return url.toString();
+  } catch {
+    return value;
+  }
+}
 
 /** False when the site has no chat API, which is when the local engine is used. */
 export function hasLiveChat(): boolean {
-  return /^https:\/\/[a-z0-9.-]/i.test(chatApiUrl);
+  return isLiveAddress(chatApiUrl);
+}
+
+function isLiveAddress(address: string): boolean {
+  return /^https:\/\/[a-z0-9.-]/i.test(address);
 }
 
 const PROBLEMS = {
@@ -64,6 +91,10 @@ const PROBLEMS = {
     fa: 'پاسخ سرویس قابل خواندن نبود. این پاسخ از مدل نیست.',
     en: 'The AI service answered in an unexpected shape.',
   },
+  tooLong: {
+    fa: 'پیام فرستاده نشد: یا بیش از حد بلند است یا فقط اطلاعات شناسایی داشت که حذف شد. آن را کوتاه‌تر و بدون شماره تلفن یا نشانی بنویسید.',
+    en: 'The message was not sent: it was either too long or held only identifying details that were removed. Make it shorter and leave out phone numbers or addresses.',
+  },
 } as const;
 
 const problem = (key: keyof typeof PROBLEMS, fa: boolean): string =>
@@ -76,11 +107,15 @@ export async function sendChatMessage(options: {
   history?: ChatTurn[];
   fetcher?: typeof fetch;
   timeoutMs?: number;
+  /** An address for this call alone, for tests and for a runtime override. */
+  endpoint?: string;
 }): Promise<ChatOutcome> {
   const fa = options.lang === 'fa';
-  if (!hasLiveChat()) return { kind: 'local' };
+  const endpoint =
+    options.endpoint !== undefined ? resolveChatEndpoint(options.endpoint) : chatApiUrl;
+  if (!isLiveAddress(endpoint)) return { kind: 'local' };
   const fetcher = options.fetcher ?? fetch;
-  const url = chatApiUrl;
+  const url = endpoint;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? TIMEOUT_MS);
 
@@ -102,6 +137,14 @@ export async function sendChatMessage(options: {
     }
     if (response.status === 503) {
       return { kind: 'error', problem: problem('unavailable', fa), retryable: true };
+    }
+    /*
+     * 422 (longer than the Worker's 1500 characters, or nothing left after
+     * identifying details were removed) and 413 (over 8 KB) cannot succeed on a
+     * retry of the same words: the visitor is told to shorten the message.
+     */
+    if (response.status === 422 || response.status === 413) {
+      return { kind: 'error', problem: problem('tooLong', fa), retryable: false };
     }
     if (!response.ok) {
       return { kind: 'error', problem: problem('status', fa), retryable: response.status >= 500 };

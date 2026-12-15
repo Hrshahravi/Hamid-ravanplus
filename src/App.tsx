@@ -351,7 +351,16 @@ export default function App() {
             room,
           },
         ]);
-        setFailedTurn({ text, room, errorId });
+        /*
+         * Only an error that can succeed when sent again offers the retry: a
+         * message the Worker refused as too long (422/413) is not retried with
+         * the same words, and its own sentence says what to do instead.
+         */
+        if (outcome.retryable) {
+          setFailedTurn({ text, room, errorId });
+        } else {
+          setFailedTurn(null);
+        }
         return;
       }
 

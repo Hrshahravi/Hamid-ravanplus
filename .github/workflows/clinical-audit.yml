@@ -1,0 +1,59 @@
+name: Clinical audit
+
+# Sends the eighty Persian scenarios (ten in each of the eight rooms) to the
+# deployed Worker, one at a time, with only each room's own turns as history.
+# Every answer is written to the report and committed on the `audit/clinical`
+# branch, so a person can read it: the automatic checks only cover the kind, the
+# room, diagnosis and medication claims, the crisis text, referral words and room
+# boundaries. A green run is not a clinical approval.
+#
+# The endpoint is a public address, so no secret is needed. The run spends part
+# of the account's daily Workers AI allowance, so it runs when the audit changes
+# and on demand — not on every push.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/clinicalAudit.ts'
+      - 'server/clinicalAudit.test.ts'
+      - '.github/workflows/clinical-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: clinical-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Send eighty Persian scenarios to the deployed Worker
+        env:
+          CHAT_API_URL: https://ravanplus-chat.hrshahravi.workers.dev/chat
+          CLINICAL_GAP_MS: '3300'
+        shell: bash
+        # A non-zero exit means a scenario failed its automatic check; the
+        # report is still published below so the answer can be read.
+        run: npx tsx server/clinicalAudit.ts clinical-audit-report.md
+      - name: Publish the report on the audit branch
+        if: always()
+        shell: bash
+        run: |
+          test -f clinical-audit-report.md || exit 0
+          git config user.name "clinical audit"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -B audit/clinical
+          git add -f clinical-audit-report.md
+          git commit -m "The clinical audit as it ran" || echo "nothing to publish"
+          git push --force origin audit/clinical

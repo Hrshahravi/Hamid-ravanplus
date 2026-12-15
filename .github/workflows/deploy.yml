@@ -41,12 +41,16 @@ jobs:
       # It is a public address, not a secret: no token is in the bundle.
       - name: Build the site with the chat API address
         env:
-          VITE_CHAT_API_URL: https://ravanplus-chat.hrshahravi.workers.dev
+          # The Worker's chat endpoint: `POST /chat`. An origin-only address
+          # here sent every real message to `/` and the Worker answered 404.
+          VITE_CHAT_API_URL: https://ravanplus-chat.hrshahravi.workers.dev/chat
         run: npm run build
       - name: Verify build output
         run: |
           test -f dist/index.html
           grep -q 'src="./assets/' dist/index.html
+          # The chat address in the build must be the Worker's `/chat` endpoint.
+          grep -rq 'ravanplus-chat.hrshahravi.workers.dev/chat' dist/assets
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

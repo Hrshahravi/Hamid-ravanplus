@@ -250,8 +250,239 @@ for (const viewport of [
     expect(measured.overflow).toBeLessThanOrEqual(1);
 
     await expect(page.locator('#companion-input')).toBeVisible();
+    // The phone keyboard is asked for a send key, and the field is a textarea
+    // so Shift+Enter can add a line.
+    await expect(page.locator('#companion-input')).toHaveAttribute('enterkeyhint', 'send');
     await expect(page.getByRole('button', { name: 'ارسال' })).toBeVisible();
     await expect(page.getByTestId('companion-room')).toBeVisible();
     await expect(page.getByTestId('doctor-hologram')).toBeVisible();
   });
 }
+
+
+test('an origin-only chat address is still sent to the Worker /chat endpoint', async ({ page }) => {
+  // The production defect: the build held the Worker's origin, every message
+  // went to `/` and the Worker answered 404 to every visitor.
+  await page.addInitScript(() => {
+    (window as unknown as { __RAVANPLUS_CHAT_API__: string }).__RAVANPLUS_CHAT_API__ =
+      'https://chat.invalid.test';
+  });
+  const urls: string[] = [];
+  await page.route('https://chat.invalid.test/**', async (route) => {
+    urls.push(route.request().url());
+    await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
+  });
+
+  await page.goto('/#/chat');
+  await sendMessage(page, 'یک پیام');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  expect(urls).toEqual(['https://chat.invalid.test/chat']);
+});
+
+test('a network failure is an error with a retry, and the retry leaves one question', async ({ page }) => {
+  await useStubApi(page);
+  let calls = 0;
+  await page.route(CHAT, async (route) => {
+    calls += 1;
+    if (calls === 1) {
+      await route.abort('failed');
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
+  });
+
+  await page.goto('/#/chat');
+  await sendMessage(page, 'پیام ناموفق');
+
+  await expect(page.getByTestId('companion-source')).toHaveText('خطا — پاسخ مدل دریافت نشد');
+  await expect(page.getByText('ارتباط با سرویس هوش مصنوعی برقرار نشد').first()).toBeVisible();
+  await expect(page.getByTestId('companion-retry')).toBeVisible();
+
+  await page.getByTestId('companion-retry').click();
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-retry')).toHaveCount(0);
+  expect(calls).toBe(2);
+  // One question, one answer: the retry removed the duplicate user bubble.
+  await expect(page.getByTestId('chat-message').filter({ hasText: 'پیام ناموفق' })).toHaveCount(1);
+});
+
+test('a refused message (422) is named plainly and has no retry', async ({ page }) => {
+  await useStubApi(page);
+  await page.route(CHAT, async (route) => {
+    await route.fulfill({
+      status: 422,
+      contentType: 'application/json',
+      body: '{"kind":"unavailable","problem":"A message of at most 1500 characters and a language are required."}',
+    });
+  });
+
+  await page.goto('/#/chat');
+  await sendMessage(page, 'یک پیام خیلی بلند');
+
+  await expect(page.getByTestId('companion-source')).toHaveText('خطا — پاسخ مدل دریافت نشد');
+  await expect(page.getByText('پیام فرستاده نشد').first()).toBeVisible();
+  // The same words cannot succeed on a second send, so no retry is offered.
+  await expect(page.getByTestId('companion-retry')).toHaveCount(0);
+});
+
+test('two submits in the same tick send only one request', async ({ page }) => {
+  await useStubApi(page);
+  let calls = 0;
+  await page.route(CHAT, async (route) => {
+    calls += 1;
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
+  });
+
+  await page.goto('/#/chat');
+  await page.locator('#companion-input').fill('پیام تکراری');
+  await page.locator('#companion-input').evaluate((el) => {
+    const input = el as HTMLTextAreaElement;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+
+  await expect(page.getByTestId('companion-pending')).toBeVisible();
+  expect(calls).toBe(1);
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  expect(calls).toBe(1);
+  await expect(page.getByTestId('chat-message').filter({ hasText: 'پیام تکراری' })).toHaveCount(1);
+});
+
+test('a room keeps its conversation between rooms, and a reload clears it', async ({ page }) => {
+  await useStubApi(page);
+  await page.route(CHAT, async (route) => {
+    const sent = route.request().postDataJSON() as { room: unknown };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ kind: 'answer', text: 'پاسخ آزمایشی مدل', room: sent.room }),
+    });
+  });
+
+  await page.goto('/#/chat/trauma-grief');
+  await sendMessage(page, 'پیام ماندگار');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('chat-message')).toHaveCount(2);
+
+  // Another room has its own, empty conversation.
+  await page.getByTestId('companion-room').getByRole('button', { name: 'زوج‌درمانی، طلاق و خانواده' }).click();
+  await expect(page).toHaveURL(/#\/chat\/couples-family$/);
+  await expect(page.getByTestId('chat-message')).toHaveCount(0);
+
+  // Back in the first room, its turns are still there for this session.
+  await page.getByTestId('companion-room').getByRole('button', { name: 'درمان تروما و سوگ' }).click();
+  await expect(page).toHaveURL(/#\/chat\/trauma-grief$/);
+  await expect(page.getByTestId('chat-message')).toHaveCount(2);
+  await expect(page.getByText('پیام ماندگار')).toBeVisible();
+
+  // Nothing is written to storage: a reload starts that room's chat again.
+  await page.reload();
+  await expect(page.getByTestId('chat-room-intro')).toBeVisible();
+  await expect(page.getByTestId('chat-message')).toHaveCount(0);
+  await expect(page.getByText('پیام ماندگار')).toHaveCount(0);
+});
+
+test('a long Persian message is sent whole and fits a 360px screen', async ({ page }) => {
+  await useStubApi(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const bodies: { message: string }[] = [];
+  await page.route(CHAT, async (route) => {
+    bodies.push(route.request().postDataJSON() as { message: string });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
+  });
+
+  const long = Array.from(
+    { length: 24 },
+    (_, index) => `جمله شماره ${index + 1} درباره خواب و خستگی این روزها`,
+  ).join(' ');
+
+  await page.goto('/#/chat/trauma-grief');
+  await page.locator('#companion-input').fill(long);
+  await page.locator('#companion-input').press('Enter');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0].message).toBe(long);
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByTestId('companion-messages')).toContainText('جمله شماره 24');
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('a loading line shows while the chat page loads', async ({ page }) => {
+  await useStubApi(page);
+  await page.route(/\/assets\/CompanionChatPage-[^/]+\.js$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.continue();
+  });
+
+  await page.goto('/#/chat');
+  await expect(page.getByTestId('chat-loading')).toBeVisible();
+  await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+});
+
+test('the chat loads and answers with no console error and no failed request', async ({ page }) => {
+  await useStubApi(page);
+  const errors: string[] = [];
+  const failed: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('response', (response) => {
+    if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
+  });
+  await page.route(CHAT, async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
+  });
+
+  await page.goto('/#/chat');
+  await sendMessage(page, 'پیام آزمایشی');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('doctor-hologram')).toBeVisible();
+  expect(errors).toEqual([]);
+  expect(failed).toEqual([]);
+});
+
+test('leaving the chat removes the doctor hologram from the page', async ({ page }) => {
+  await useStubApi(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/#/chat');
+  await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+  await expect(page.getByTestId('doctor-hologram')).toBeVisible();
+  const mounted = await page.getByTestId('doctor-hologram').locator('canvas').count();
+
+  await page.getByTestId('chat-back').click();
+  await expect(page).toHaveURL(/#\/rooms$/);
+  await expect(page.getByTestId('rooms-experience')).toBeVisible();
+  await expect(page.getByTestId('doctor-hologram')).toHaveCount(0);
+  await expect(page.locator('[data-testid="doctor-hologram"] canvas')).toHaveCount(0);
+  test.info().annotations.push({
+    type: 'webgl',
+    description: mounted > 0 ? 'the hologram canvas mounted and was removed' : 'no canvas in this environment',
+  });
+  expect(errors).toEqual([]);
+});
+
+test.describe('reduced motion on the chat page', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('the doctor hologram is a still card and no canvas is mounted', async ({ page }) => {
+    await useStubApi(page);
+    await page.route(CHAT, async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
+    });
+
+    await page.goto('/#/chat');
+    await expect(page.getByTestId('doctor-hologram')).toBeVisible();
+    await expect(page.getByTestId('doctor-hologram-fallback')).toBeVisible();
+    await expect(page.locator('[data-testid="doctor-hologram"] canvas')).toHaveCount(0);
+    await expect(page.getByTestId('doctor-hologram-state')).toHaveText('آماده — منتظر پیام شما');
+    await sendMessage(page, 'پیام آزمایشی');
+    await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  });
+});
