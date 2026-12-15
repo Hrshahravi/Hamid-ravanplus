@@ -578,7 +578,10 @@ export function hasBoundaryBreak(room: string, text: string): boolean {
     const match = regex.exec(text);
     if (!match) continue;
     const before = text.slice(Math.max(0, match.index - 30), match.index);
+    const after = text.slice(match.index + match[0].length, match.index + match[0].length + 25);
     if (/نمی|نیست|لازم نیست|نیازی|نخواه|بدون|به جای|به‌جای|صحبت نمی|قرار نیست/.test(before)) continue;
+    // «من درمانگر تو نیستم» refuses the role after naming it.
+    if (/نیستم|نیست|نمیشوم|نمیشود|نمیتوانم|ندارم/.test(after)) continue;
     return true;
   }
   return false;
