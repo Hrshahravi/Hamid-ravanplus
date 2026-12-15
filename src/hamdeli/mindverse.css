@@ -273,6 +273,32 @@ html:not(.dark) .mv-cosmic-field {
   bottom: calc(3.75rem + env(safe-area-inset-bottom));
 }
 
+/* RavanPlus's sticky header (h-16 = 4rem) sits above the module, so the
+   module's full-height views subtract it: the chat composer and the
+   meditation controls stay inside the viewport instead of below its edge. */
+.hamdeli-embed [data-testid='fullscreen-chat-view'] {
+  height: calc(100vh - 5.5rem - 4rem) !important;
+}
+
+.hamdeli-embed [data-testid='meditate-fullscreen-stage'] {
+  height: calc(100vh - 6.2rem - 4rem) !important;
+  min-height: 480px !important;
+}
+
+@media (min-width: 768px) {
+  .hamdeli-embed [data-testid='fullscreen-chat-view'] {
+    height: calc(100vh - 6.2rem - 4rem) !important;
+  }
+}
+
+/* On phones the module dock sits above RavanPlus's bar; while the meditation
+   picker shows, its controls lift above the dock so both stay usable. */
+@media (max-width: 767px) {
+  .hamdeli-embed .hamdeli-picker-controls {
+    bottom: calc(8rem + env(safe-area-inset-bottom)) !important;
+  }
+}
+
 @media (max-width: 767px) {
   .hamdeli-embed {
     padding-bottom: 1.75rem;

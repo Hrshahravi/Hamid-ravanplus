@@ -219,7 +219,11 @@ export const MeditateView: React.FC<{
       )}
 
       {/* Bottom Floating Sanctuary Controls */}
-      <div className="absolute bottom-5 inset-x-4 z-10 flex flex-col items-center gap-3 pointer-events-none">
+      <div
+        className={`hamdeli-meditate-controls ${
+          sessionActive ? '' : 'hamdeli-picker-controls'
+        } absolute bottom-5 inset-x-4 z-10 flex flex-col items-center gap-3 pointer-events-none`}
+      >
         {sessionActive ? (
           /* ACTIVE MEDITATION HUD: Strictly Pause · Sound · Exit */
           <div

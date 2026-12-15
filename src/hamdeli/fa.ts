@@ -84,17 +84,17 @@ export function faCompanionMode(mode: string): string {
     case 'learning':
       return 'یادگیری';
     case 'psychology':
-      return 'روانشناسی';
+      return 'روان‌شناسی';
     case 'meditation':
       return 'مراقبه';
     case 'parenting':
       return 'فرزندپروری';
     case 'discovery':
-      return 'کشف هممسیر';
+      return 'کشف هم‌مسیر';
     case 'content':
       return 'بازتاب محتوا';
     case 'search':
-      return 'جستوجوی دانش';
+      return 'جست‌وجوی دانش';
     default:
       return mode;
   }
