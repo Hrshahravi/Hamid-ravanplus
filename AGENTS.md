@@ -140,3 +140,37 @@ families **for navigation**. It renames nothing, merges nothing and adds nothing
 the source phrase. Its test fails if any stated phrase is unmapped or if the proposal invents one.
 `docs/clinical-speciality-review.md` lists what needs a licensed reviewer's decision; until that table
 is signed, no card, count or profile may change because of the proposal.
+
+
+## 10. The companion's page, its hologram and its voice
+
+- The companion's conversation is its own page, not a panel inside the Center of Calm:
+  `src/routing.ts` reads the hash (`#/chat`, `#/chat/<roomId>`, `#/rooms`, …) and `src/App.tsx`
+  keeps the address bar as the route, so the browser's back button, a refresh and a shared link
+  all land in the same conversation. From a room, choosing the companion opens that page in that
+  room; a room the clinic does not have opens the general companion, never a fake room. The
+  Center of Calm's card is only the way into the general companion.
+- One conversation is kept per room. Only that room's earlier turns are sent as the history,
+  and a failed error bubble is never sent back to the model; the source badge (`model`, `safety`,
+  `error`, `local`) stays on every companion answer.
+- Reset asks first (`chat-reset-confirm`) and clears only the conversation it was asked about.
+  Composer: Enter sends, Shift+Enter starts a new line, the field and the send are closed while an
+  answer is in flight, and a synchronous guard stops a repeated Enter sending twice.
+- `src/three/doctor/DoctorHologram.tsx` is a procedural Three.js / React Three Fiber doctor in a
+  medical coat, with a stethoscope, a badge, blinking eyes, a mouth that moves while the answer is
+  read aloud, and hands that lift with it. Its state follows the real conversation only
+  (`idle`, `listening`, `thinking`, `speaking`); it carries no clinical authority and never
+  answers by itself. No downloaded doctor avatar exists in this repository; nothing claims one.
+  Without WebGL or with reduced motion the same hologram is a still card, and the state sentence
+  stays readable.
+- `src/voice/useSpeechVoice.ts` uses only the browser's own speech engines: recognition turns
+  speech into the visitor's message for the same send as typing, and synthesis reads the
+  companion's answer aloud only when the visitor turns it on. A new answer interrupts the
+  speaker, talk over the speaker closes it first, and a refused microphone is named in Persian.
+  A device with no Persian voice says so plainly; lip sync follows the speaking state and its
+  timing, not a recording of the voice. Nothing spoken is uploaded by this code.
+- `server/liveConversation.ts` sends forty real Persian messages (five per room) to the deployed
+  Worker, paced below its 20/min limit, and writes every reply verbatim to a report. It runs in
+  `.github/workflows/live-conversation.yml` when the script changes and on demand — never on every
+  push, because it spends part of the daily Workers AI allowance. A run counts as passed only when
+  all forty came back as `answer` in their own room; a failure is reported as a failure.

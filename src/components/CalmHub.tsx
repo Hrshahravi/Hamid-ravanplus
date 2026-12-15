@@ -1,12 +1,9 @@
 import {
-  Anchor,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
-  Brain,
   CalendarClock,
-  CalendarPlus,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -14,15 +11,12 @@ import {
   Clock,
   CloudRain,
   Disc3,
-  Feather,
-  LifeBuoy,
   MessageCircleHeart,
   Moon,
   Orbit,
   Pause,
   Play,
   Plus,
-  Send,
   Sun,
   Trash2,
   Trees,
@@ -31,9 +25,8 @@ import {
   Waves,
   Wind,
 } from 'lucide-react';
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { MOOD_PRESETS, SOUNDSCAPE_TRACKS } from '../data/platformsData';
-import { ROOMS } from '../three/rooms/roomsData';
 import { CheckInApi } from '../hooks/useCheckIn';
 import { EXTRA_STRINGS } from '../i18n/extra';
 import {
@@ -43,7 +36,6 @@ import {
   UI_STRINGS,
 } from '../i18n/translations';
 import {
-  ChatMessage,
   LocaleCode,
   MoodId,
   ScheduleItem,
@@ -81,16 +73,8 @@ interface CalmHubProps {
   onChangeVolume: (vol: number) => void;
   autoOrbit: boolean;
   onToggleAutoOrbit: () => void;
-  messages: ChatMessage[];
-  onSendMessage: (text: string) => void;
-  /** The clinic room this conversation is in, or null for the general companion. */
-  room: string | null;
-  onSelectRoom: (room: string | null) => void;
-  /** True while a model answer is in flight: the input and the send are closed. */
-  chatPending: boolean;
-  /** True when the last turn failed and can be retried. */
-  canRetry: boolean;
-  onRetryChat: () => void;
+  /** Open the companion's own page. */
+  onOpenChat: () => void;
   scheduleItems: ScheduleItem[];
   onAcceptSchedule: (id: string) => void;
   onSnoozeSchedule: (id: string) => void;
@@ -109,14 +93,6 @@ interface CalmHubProps {
   breathingElapsed: number;
   onToggleBreathing: () => void;
 }
-
-const MOOD_ICONS: Record<MoodId, typeof Sun> = {
-  radiant: Sun,
-  calm: Waves,
-  anxious: Wind,
-  sad: CloudRain,
-  overwhelmed: Anchor,
-};
 
 const SOUNDSCAPE_ICONS: Record<SoundscapeId, typeof CloudRain> = {
   'forest-rain': CloudRain,
@@ -138,7 +114,6 @@ const DIRECTION_CONTROLS: {
   { id: 'below', angle: 180, Icon: ChevronDown },
 ];
 
-const QUICK_FEEL_ICONS = [Wind, Brain, Moon, Feather];
 const QUICK_SCHEDULE_ICONS = [Wind, Moon, Sun];
 
 export function CalmHub({
@@ -161,13 +136,7 @@ export function CalmHub({
   onChangeVolume,
   autoOrbit,
   onToggleAutoOrbit,
-  messages,
-  onSendMessage,
-  room,
-  onSelectRoom,
-  chatPending,
-  canRetry,
-  onRetryChat,
+  onOpenChat,
   scheduleItems,
   onAcceptSchedule,
   onSnoozeSchedule,
@@ -184,15 +153,11 @@ export function CalmHub({
   const x = EXTRA_STRINGS[lang].hub;
 
   const [audioError, setAudioError] = useState('');
-  const [draft, setDraft] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
   const [reschedulingId, setReschedulingId] = useState<string | null>(null);
   const [showCustomReminder, setShowCustomReminder] = useState(false);
   const [customTitle, setCustomTitle] = useState('');
   const [customTime, setCustomTime] = useState(t.defaultCustomTime);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-
-  const messagesStreamRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setCustomTime(t.defaultCustomTime);
@@ -210,11 +175,6 @@ export function CalmHub({
 
   const spatialCoords = computeSpatialCoordinates(spatialDirection, azimuthDeg);
   const breathingState = getBreathingPhase(breathingElapsed, lang);
-
-  useEffect(() => {
-    const el = messagesStreamRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, isTyping]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -259,20 +219,6 @@ export function CalmHub({
     }
   }, [isPlaying, spatialDirection, azimuthDeg, volume, muted]);
 
-  const sendWithPulse = (text: string) => {
-    if (chatPending) return;
-    setIsTyping(true);
-    onSendMessage(text);
-    window.setTimeout(() => setIsTyping(false), 380);
-  };
-
-  const handleSubmitDraft = (e: FormEvent) => {
-    e.preventDefault();
-    if (!draft.trim()) return;
-    sendWithPulse(draft.trim());
-    setDraft('');
-  };
-
   const handleAddCustomReminder = (e: FormEvent) => {
     e.preventDefault();
     if (!customTitle.trim() || !customTime.trim()) return;
@@ -297,276 +243,56 @@ export function CalmHub({
     <div className="space-y-6">
       {/* TOP CENTERPIECE: Empathetic AI Companion + Smart AI Agent Schedule */}
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
-        {/* Empathetic AI Companion Front & Center */}
+        {/*
+          The companion's conversation has its own page now: this card is only
+          the way in, and the room chooser, the conversation and the hologram
+          live there instead of inside the Center of Calm.
+        */}
         <section
           aria-label={t.companionHeading}
           className="spatial-glass flex flex-col justify-between gap-4 rounded-3xl p-6 lg:col-span-7"
-          data-testid="ai-companion-centerpiece"
+          data-testid="companion-entry"
         >
-          {/* Header + Mood Selector */}
           <div className="space-y-3 border-b border-white/10 pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="liquid-pill flex h-9 w-9 items-center justify-center rounded-xl text-sky-300">
-                  <MessageCircleHeart aria-hidden="true" className="h-5 w-5" />
-                </span>
-                <div>
-                  <h1 className="font-display text-lg font-semibold text-slate-50 sm:text-xl">
-                    {t.companionHeading}
-                  </h1>
-                  <p className="text-xs text-slate-400">
-                    {t.arrivingLabel}: {moodPreset.label} · {moodPreset.cue}
-                  </p>
-                </div>
+            <div className="flex items-center gap-2.5">
+              <span className="liquid-pill flex h-9 w-9 items-center justify-center rounded-xl text-sky-300">
+                <MessageCircleHeart aria-hidden="true" className="h-5 w-5" />
+              </span>
+              <div>
+                <h1 className="font-display text-lg font-semibold text-slate-50 sm:text-xl">
+                  {t.companionHeading}
+                </h1>
+                <p className="text-xs text-slate-400">
+                  {lang === 'fa'
+                    ? 'گفت‌وگو در صفحه‌ی خودش، با هشت اتاق کلینیک'
+                    : 'A page of its own, with the clinic’s eight rooms'}
+                </p>
               </div>
             </div>
-
-            <div role="group" aria-label={t.arrivingLabel} className="flex flex-wrap gap-2">
-              {MOOD_PRESETS.map((preset) => {
-                const active = preset.id === selectedMood;
-                const Icon = MOOD_ICONS[preset.id];
-                const localized = localizeMood(preset.id, lang, preset);
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onSelectMood(preset.id)}
-                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
-                      active
-                        ? 'bg-sky-200 text-slate-950 shadow-md shadow-sky-400/20'
-                        : 'liquid-pill text-slate-200 hover:bg-white/15'
-                    }`}
-                  >
-                    <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-                    <span>{localized.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Live Conversation Stream */}
-          <div
-            ref={messagesStreamRef}
-            role="log"
-            aria-live="polite"
-            aria-label={t.companionHeading}
-            className="max-h-[260px] min-h-[190px] space-y-3 overflow-y-auto pe-1"
-            data-testid="companion-messages"
-          >
-            {messages.map((msg) => {
-              const displayText =
-                msg.id === 'msg-welcome' && lang === 'fa'
-                  ? 'به این فضای آرام خوش آمدید. هر کدام از حس‌های پایین را لمس کنید یا فکرتان را بنویسید—نیازی به توضیح کامل نیست.'
-                  : msg.text;
-              /*
-               * Where an answer came from is always visible: the real model, the
-               * local engine, or a failed request. A visitor must never read a
-               * local or failed reply as an AI answer.
-               */
-              const sourceLabel =
-                msg.sender !== 'companion' || !msg.source
-                  ? null
-                  : msg.source === 'model'
-                    ? lang === 'fa' ? 'پاسخ از مدل Gemma 4' : 'Gemma 4 model answer'
-                    : msg.source === 'error'
-                      ? lang === 'fa' ? 'خطا — پاسخ مدل دریافت نشد' : 'Error — no model answer'
-                      : msg.source === 'safety'
-                        ? lang === 'fa' ? 'پاسخ ایمنی کلینیک — ارجاع به انسان' : 'Clinic safety answer — a human referral'
-                        : lang === 'fa' ? 'موتور محلی — هوش مصنوعی متصل نیست' : 'Local engine — AI not connected';
-              return (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${
-                    msg.sender === 'user' ? 'items-end' : 'items-start'
-                  }`}
-                >
-                  <div
-                    className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                      msg.sender === 'user'
-                        ? 'bg-sky-200 text-slate-950'
-                        : msg.urgent
-                          ? 'border border-rose-300/50 bg-rose-400/15 text-rose-50'
-                          : msg.source === 'error'
-                            ? 'border border-rose-300/40 bg-rose-400/10 text-rose-100'
-                            : 'border border-white/10 bg-white/[0.045] text-slate-100'
-                    }`}
-                  >
-                    <p>{displayText}</p>
-                    {sourceLabel && (
-                      <p
-                        data-testid="companion-source"
-                        className={`mt-1.5 text-[11px] ${
-                          msg.source === 'error'
-                            ? 'text-rose-200'
-                            : msg.source === 'model'
-                              ? 'text-sky-200'
-                              : 'text-slate-400'
-                        }`}
-                      >
-                        {sourceLabel}
-                      </p>
-                    )}
-                    {msg.urgent && (
-                      <button
-                        type="button"
-                        onClick={onOpenUrgent}
-                        data-testid="companion-urgent-help"
-                        className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-rose-100 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-white"
-                      >
-                        <LifeBuoy aria-hidden="true" className="h-3.5 w-3.5" />
-                        <span>{x.openUrgentHelp}</span>
-                      </button>
-                    )}
-                    {msg.source === 'error' && canRetry && (
-                      <button
-                        type="button"
-                        onClick={onRetryChat}
-                        data-testid="companion-retry"
-                        className="mt-2 inline-flex min-h-[36px] items-center rounded-xl bg-rose-100 px-3 text-xs font-semibold text-slate-950 hover:bg-white"
-                      >
-                        {lang === 'fa' ? 'تلاش دوباره' : 'Try again'}
-                      </button>
-                    )}
-                    {msg.suggestedSchedule && (
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
-                        <span className="text-xs text-sky-200">
-                          {msg.suggestedSchedule.title} · {msg.suggestedSchedule.timeSlot}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onAddScheduleItem({
-                              title: msg.suggestedSchedule!.title,
-                              timeSlot: msg.suggestedSchedule!.timeSlot,
-                              cadence: msg.suggestedSchedule!.cadence,
-                              category: msg.suggestedSchedule!.category,
-                              source: 'ai-agent',
-                              status: 'accepted',
-                            })
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-sky-200 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-100"
-                        >
-                          <CalendarPlus aria-hidden="true" className="h-3.5 w-3.5" />
-                          <span>{t.confirmReset}</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <span className="mt-1 font-mono text-[10px] text-slate-500">
-                    {msg.sender === 'user' ? t.you : t.companion} · {msg.timestamp}
-                  </span>
-                </div>
-              );
-            })}
-
-            {isTyping && (
-              <div className="inline-flex items-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs text-sky-200">
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-300" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-300 [animation-delay:120ms]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-sky-300 [animation-delay:240ms]" />
-                <span className="ms-1">{t.listeningGently}</span>
-              </div>
-            )}
-          </div>
-
-          {/* 1-Tap Feeling Chips + Custom Text Input */}
-          <div className="space-y-3 border-t border-white/10 pt-3">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {t.quickFeels.map((feel, idx) => {
-                const Icon = QUICK_FEEL_ICONS[idx] ?? Wind;
-                const prompt = lang === 'fa' ? feel.promptFa : feel.promptEn;
-                return (
-                  <button
-                    key={feel.id}
-                    type="button"
-                    onClick={() => sendWithPulse(prompt)}
-                    className="liquid-pill inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-200 transition-all hover:bg-white/15 whitespace-nowrap"
-                  >
-                    <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-sky-300" />
-                    <span className="truncate">{feel.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/*
-              The room the answer comes from. The eight ids are the clinic's own
-              rooms, from the same data the 3D clinic is built from, and the API
-              validates them against it; the general companion is the default.
-            */}
-            <p className="text-[11px] text-slate-300" data-testid="companion-room-label">
-              {room === null
-                ? lang === 'fa'
-                  ? 'اتاق فعال: همراه عمومی'
-                  : 'Active room: general companion'
-                : lang === 'fa'
-                  ? `اتاق فعال: ${ROOMS.find((entry) => entry.id === room)?.nameFa ?? ''}`
-                  : `Active room: ${ROOMS.find((entry) => entry.id === room)?.nameEn ?? ''}`}
+            <p className="text-sm leading-relaxed text-slate-300">
+              {lang === 'fa'
+                ? 'همراه هوشمند در یک صفحه‌ی جدا گفت‌وگو می‌کند: با متن یا صدا، با هولوگرام سه‌بعدی و پاسخ‌هایی که برچسب منبعشان پیداست. هر اتاق گفت‌وگوی خودش را دارد.'
+                : 'The companion now talks on a page of its own: by text or voice, with the 3D hologram and answers labelled by their source. Every room keeps its own conversation.'}
             </p>
-            <div
-              id="hub-companion"
-              role="group"
-              aria-label={lang === 'fa' ? 'اتاق گفت‌وگو' : 'Conversation room'}
-              data-testid="companion-room"
-              className="flex flex-wrap gap-1.5"
-            >
-              <button
-                type="button"
-                aria-pressed={room === null}
-                onClick={() => onSelectRoom(null)}
-                className={`min-h-[36px] rounded-xl px-2.5 text-[11px] ${room === null ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-300'}`}
-              >
-                {lang === 'fa' ? 'همراه عمومی' : 'General'}
-              </button>
-              {ROOMS.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  aria-pressed={room === entry.id}
-                  onClick={() => onSelectRoom(entry.id)}
-                  className={`min-h-[36px] rounded-xl px-2.5 text-[11px] ${room === entry.id ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-300'}`}
-                >
-                  {lang === 'fa' ? entry.nameFa : entry.nameEn}
-                </button>
-              ))}
-            </div>
-
-            {chatPending && (
-              <p data-testid="companion-pending" role="status" className="text-[11px] text-sky-200">
-                {lang === 'fa' ? 'همراه در حال نوشتن است…' : 'The companion is writing…'}
-              </p>
-            )}
-
-            <form onSubmit={handleSubmitDraft} aria-busy={chatPending} className="flex gap-2">
-              <label htmlFor="hub-companion-input" className="sr-only">
-                {t.inputLabel}
-              </label>
-              <input
-                id="hub-companion-input"
-                type="text"
-                disabled={chatPending}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder={t.inputPlaceholder}
-                /*
-                 * min-w-0 as well as flex-1: a text input keeps its own
-                 * intrinsic width unless it is allowed to shrink, which pushed
-                 * the send button 13 px past a 320 px screen.
-                 */
-                className="h-10 min-w-0 flex-1 rounded-xl border border-white/15 bg-white/5 px-3.5 text-xs text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
-              />
-              <button
-                type="submit"
-                aria-label={t.send}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-sky-200 px-4 text-xs font-semibold text-slate-950 transition-colors hover:bg-sky-100 whitespace-nowrap shrink-0"
-              >
-                <Send aria-hidden="true" className="h-3.5 w-3.5" />
-                <span>{t.send}</span>
-              </button>
-            </form>
           </div>
+
+          <button
+            type="button"
+            onClick={onOpenChat}
+            data-testid="open-companion-chat"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-sky-200 px-4 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-100"
+          >
+            <MessageCircleHeart aria-hidden="true" className="h-4 w-4" />
+            <span>
+              {lang === 'fa' ? 'گفت‌وگو با همراه هوش مصنوعی' : 'Talk with the AI companion'}
+            </span>
+          </button>
+
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            {lang === 'fa'
+              ? 'این همراه یک سیستم هوش مصنوعی است، نه روان‌شناس یا روان‌پزشک دارای مجوز. تشخیص نمی‌دهد و دارو تجویز نمی‌کند.'
+              : 'This companion is an AI system, not a licensed psychologist or psychiatrist. It does not diagnose or prescribe.'}
+          </p>
         </section>
 
         {/* Smart AI Agent Schedule Panel */}

@@ -1,0 +1,282 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LocaleCode } from '../types/mindsync';
+import { pickVoice, speechLocale, voiceProblem } from './persianVoice';
+
+/*
+ * The visitor's voice, on the device alone.
+ *
+ * Speech recognition turns speech into text and hands it to the same send as a
+ * typed message, so both modes share one conversation; speech synthesis reads
+ * the companion's answer back. A new answer interrupts whatever was said, and a
+ * new question closes the microphone while the answer is spoken, so the
+ * speaker is never recorded by its own microphone.
+ *
+ * The browser engines are not everywhere: a browser without recognition gets a
+ * sentence saying so, and a device without a Persian voice gets a note that the
+ * answer is read with its default voice. Nothing is uploaded by this hook.
+ */
+
+interface RecognitionAlternative {
+  transcript: string;
+}
+interface RecognitionResult {
+  isFinal: boolean;
+  readonly length: number;
+  [index: number]: RecognitionAlternative;
+}
+interface RecognitionEvent {
+  resultIndex: number;
+  results: ArrayLike<RecognitionResult>;
+}
+interface RecognitionErrorEvent {
+  error?: string;
+}
+interface RecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  onstart: (() => void) | null;
+  onresult: ((event: RecognitionEvent) => void) | null;
+  onerror: ((event: RecognitionErrorEvent) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+interface RecognitionCtor {
+  new (): RecognitionLike;
+}
+
+function recognitionCtor(): RecognitionCtor | null {
+  if (typeof window === 'undefined') return null;
+  const scope = window as unknown as {
+    SpeechRecognition?: RecognitionCtor;
+    webkitSpeechRecognition?: RecognitionCtor;
+  };
+  return scope.SpeechRecognition ?? scope.webkitSpeechRecognition ?? null;
+}
+
+function synthesisAvailable(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.speechSynthesis !== 'undefined' &&
+    typeof window.SpeechSynthesisUtterance !== 'undefined'
+  );
+}
+
+export interface SpeechVoiceApi {
+  recognitionSupported: boolean;
+  synthesisSupported: boolean;
+  listening: boolean;
+  speaking: boolean;
+  /** What has been heard so far, before the engine marks it final. */
+  interim: string;
+  /** A sentence the visitor can read when an engine failed. */
+  problem: string | null;
+  /** The voice the browser reads with, or null when it has none for this language. */
+  voiceName: string | null;
+  /** True once the browser has listed its voices and none matches Persian. */
+  missingVoice: boolean;
+  startListening: (onFinal: (text: string) => void) => void;
+  stopListening: () => void;
+  speak: (text: string) => void;
+  stopSpeaking: () => void;
+  clearProblem: () => void;
+}
+
+export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
+  const [recognitionSupported, setRecognitionSupported] = useState(false);
+  const [synthesisSupported, setSynthesisSupported] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [interim, setInterim] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [voiceName, setVoiceName] = useState<string | null>(null);
+  const [voiceCount, setVoiceCount] = useState(0);
+
+  const recognitionRef = useRef<RecognitionLike | null>(null);
+  const onFinalRef = useRef<((text: string) => void) | null>(null);
+  const speechToken = useRef(0);
+
+  const locale = speechLocale(lang);
+
+  useEffect(() => {
+    setRecognitionSupported(recognitionCtor() !== null);
+    setSynthesisSupported(synthesisAvailable());
+  }, []);
+
+  // Read the browser's voice list, and again when it finishes loading.
+  useEffect(() => {
+    if (!synthesisAvailable()) return;
+    const synth = window.speechSynthesis;
+    const read = () => {
+      const voices = synth.getVoices();
+      setVoiceCount(voices.length);
+      setVoiceName(pickVoice(voices, locale)?.name ?? null);
+    };
+    read();
+    synth.addEventListener('voiceschanged', read);
+    return () => synth.removeEventListener('voiceschanged', read);
+  }, [locale]);
+
+  // Leaving the page closes the microphone and silences the speaker.
+  useEffect(
+    () => () => {
+      speechToken.current += 1;
+      recognitionRef.current?.abort();
+      recognitionRef.current = null;
+      if (synthesisAvailable()) window.speechSynthesis.cancel();
+    },
+    [],
+  );
+
+  const stopSpeaking = useCallback(() => {
+    speechToken.current += 1;
+    if (synthesisAvailable()) window.speechSynthesis.cancel();
+    setSpeaking(false);
+  }, []);
+
+  const stopListening = useCallback(() => {
+    recognitionRef.current?.abort();
+    recognitionRef.current = null;
+    setListening(false);
+    setInterim('');
+  }, []);
+
+  const speak = useCallback(
+    (text: string) => {
+      if (!synthesisAvailable()) return;
+      const clean = text.trim();
+      if (!clean) return;
+
+      // The answer is not recorded by the microphone it interrupts.
+      const recognition = recognitionRef.current;
+      if (recognition) recognition.abort();
+      recognitionRef.current = null;
+      setListening(false);
+      setInterim('');
+
+      const synth = window.speechSynthesis;
+      synth.cancel();
+      speechToken.current += 1;
+      const token = speechToken.current;
+
+      const utterance = new window.SpeechSynthesisUtterance(clean.slice(0, 1200));
+      utterance.lang = locale;
+      const voice = pickVoice(synth.getVoices(), locale);
+      if (voice) utterance.voice = voice;
+      utterance.rate = 0.95;
+      utterance.onstart = () => {
+        if (speechToken.current !== token) return;
+        setSpeaking(true);
+        setProblem(null);
+      };
+      utterance.onend = () => {
+        if (speechToken.current !== token) return;
+        setSpeaking(false);
+      };
+      utterance.onerror = (event) => {
+        if (speechToken.current !== token) return;
+        setSpeaking(false);
+        const reason = (event as SpeechSynthesisErrorEvent).error;
+        // A cancel is this code interrupting itself, not a device failure.
+        if (reason !== 'interrupted' && reason !== 'canceled') {
+          setProblem(voiceProblem('synthesis', lang));
+        }
+      };
+      synth.speak(utterance);
+    },
+    [lang, locale],
+  );
+
+  const startListening = useCallback(
+    (onFinal: (text: string) => void) => {
+      const Ctor = recognitionCtor();
+      if (!Ctor) {
+        setProblem(voiceProblem('unsupported', lang));
+        return;
+      }
+
+      // Talking over the answer: the speaker stops first, so the microphone
+      // hears the visitor and not the hologram.
+      speechToken.current += 1;
+      if (synthesisAvailable()) window.speechSynthesis.cancel();
+      setSpeaking(false);
+
+      const previous = recognitionRef.current;
+      if (previous) previous.abort();
+
+      const recognition = new Ctor();
+      recognition.lang = locale;
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      recognition.maxAlternatives = 1;
+      onFinalRef.current = onFinal;
+
+      recognition.onstart = () => {
+        if (recognitionRef.current !== recognition) return;
+        setListening(true);
+        setProblem(null);
+        setInterim('');
+      };
+      recognition.onresult = (event) => {
+        if (recognitionRef.current !== recognition) return;
+        const finals: string[] = [];
+        let heard = '';
+        for (let index = event.resultIndex; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          const transcript = result?.[0]?.transcript ?? '';
+          if (!transcript) continue;
+          if (result.isFinal) finals.push(transcript);
+          else heard += transcript;
+        }
+        if (heard) setInterim(heard);
+        const text = finals.join(' ').trim();
+        if (text) {
+          setInterim('');
+          onFinalRef.current?.(text);
+        }
+      };
+      recognition.onerror = (event) => {
+        if (recognitionRef.current !== recognition) return;
+        setListening(false);
+        setInterim('');
+        // An abort is this code closing the microphone, not a failure.
+        if (event.error !== 'aborted') setProblem(voiceProblem(event.error, lang));
+      };
+      recognition.onend = () => {
+        if (recognitionRef.current !== recognition) return;
+        recognitionRef.current = null;
+        setListening(false);
+        setInterim('');
+      };
+
+      recognitionRef.current = recognition;
+      try {
+        recognition.start();
+      } catch {
+        recognitionRef.current = null;
+        setListening(false);
+        setProblem(voiceProblem('start-failed', lang));
+      }
+    },
+    [lang, locale],
+  );
+
+  return {
+    recognitionSupported,
+    synthesisSupported,
+    listening,
+    speaking,
+    interim,
+    problem,
+    voiceName,
+    missingVoice: synthesisSupported && lang === 'fa' && voiceCount > 0 && voiceName === null,
+    startListening,
+    stopListening,
+    speak,
+    stopSpeaking,
+    clearProblem: () => setProblem(null),
+  };
+}

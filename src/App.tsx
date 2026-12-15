@@ -1,5 +1,5 @@
 import { Layers } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { CalmHub } from './components/CalmHub';
 import { RoomsExperience } from './components/RoomsExperience';
@@ -10,6 +10,9 @@ import { PathwaysExplorer } from './components/PathwaysExplorer';
 import { StoryboardDrawer } from './components/StoryboardDrawer';
 import { TopNav } from './components/TopNav';
 import { ImmersiveSanctuary } from './three/ImmersiveSanctuary';
+import { ROOMS } from './three/rooms/roomsData';
+import { chatHash, hashFor, parseHash } from './routing';
+import type { AppRoute, AppScreen } from './routing';
 import {
   INITIAL_AUDIO_ROOMS,
   INITIAL_GRATITUDE_WALL,
@@ -29,7 +32,6 @@ import {
   MoodId,
   PeerRole,
   ScheduleItem,
-  ScreenId,
   SocialPost,
   SocialPostCategory,
   SoundscapeId,
@@ -89,11 +91,53 @@ const INITIAL_SCHEDULE: ScheduleItem[] = [
   },
 ];
 
+/** The clinic's eight room ids, as the hash and the chat API both expect them. */
+const ROOM_IDS = ROOMS.map((room) => room.id);
+
+/**
+ * The chat page and its 3D doctor load only when the chat opens, so the home
+ * screen does not carry Three.js for a page the visitor has not asked for.
+ */
+const CompanionChatPage = lazy(() =>
+  import('./components/CompanionChatPage').then((module) => ({
+    default: module.CompanionChatPage,
+  })),
+);
+
 export default function App() {
   const [lang, setLang] = useState<LocaleCode>(readStoredLang);
-  const [activeScreen, setActiveScreen] =
-    useState<Exclude<ScreenId, 'storyboard' | 'companion'>>('today');
+  /*
+   * The address bar is where the visitor is: a screen, or the companion's own
+   * page and its room. A refresh, the browser's back button and a shared link
+   * therefore all open the same place.
+   */
+  const [route, setRoute] = useState<AppRoute>(() =>
+    parseHash(typeof window === 'undefined' ? '' : window.location.hash, ROOM_IDS),
+  );
   const [storyboardOpen, setStoryboardOpen] = useState(false);
+  const activeScreen = route.screen;
+  const chatOpen = route.chatOpen;
+  /** The clinic room the companion answers inside, or null for the general one. */
+  const companionRoom = chatOpen ? route.chatRoom : null;
+
+  useEffect(() => {
+    const sync = () => setRoute(parseHash(window.location.hash, ROOM_IDS));
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+
+  const navigate = useCallback((hash: string) => {
+    setRoute(parseHash(hash, ROOM_IDS));
+    if (typeof window !== 'undefined' && window.location.hash !== hash) {
+      window.location.hash = hash;
+    }
+  }, []);
+
+  const handleSelectScreen = useCallback(
+    (screen: AppScreen) => navigate(hashFor(screen)),
+    [navigate],
+  );
 
   // Sync HTML lang and dir attributes for full RTL/LTR support
   // Persian is the default; the choice survives reloads and is announced in the document.
@@ -131,14 +175,14 @@ export default function App() {
   }, []);
 
   const openUrgentHelp = useCallback(() => {
-    setActiveScreen('pathways');
+    navigate(hashFor('pathways'));
     focusSection('urgent-help');
-  }, [focusSection]);
+  }, [focusSection, navigate]);
 
   const openCheckIn = useCallback(() => {
-    setActiveScreen('today');
+    navigate(hashFor('today'));
     focusSection('daily-check-in');
-  }, [focusSection]);
+  }, [focusSection, navigate]);
 
   // Pathways state
   const [selectedPathwayId, setSelectedPathwayId] = useState<string>('anxiety-panic');
@@ -148,10 +192,10 @@ export default function App() {
 
   // Companion & Scheduler state
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
-  /** The clinic room the companion answers inside, or null for the general one. */
-  const [companionRoom, setCompanionRoom] = useState<string | null>(null);
   /** True while a model answer is in flight: one message at a time. */
   const [chatPending, setChatPending] = useState(false);
+  /** The synchronous guard: a repeated Enter cannot send twice before the render. */
+  const chatInFlight = useRef(false);
   /** The last failed turn, so the visitor can retry it instead of retyping. */
   const [failedTurn, setFailedTurn] = useState<{
     text: string;
@@ -234,103 +278,154 @@ export default function App() {
     };
     /*
      * Only the turns of this room go to the model: switching rooms must not
-     * carry one room's conversation into another room's answer.
+     * carry one room's conversation into another room's answer. A failed error
+     * bubble, and the user bubble a retry sends again, are left out, so a retry
+     * never reads the failed turn back as part of the conversation.
      */
-    const history = messages
-      .filter((message) => message.id !== 'msg-welcome' && (message.room ?? null) === room)
-      .slice(-6)
-      .map((message) => ({
-        role: message.sender === 'user' ? ('user' as const) : ('assistant' as const),
-        content: message.text,
-      }));
+    const turns = messages.filter(
+      (message) =>
+        message.id !== 'msg-welcome' &&
+        (message.room ?? null) === room &&
+        message.source !== 'error',
+    );
+    const lastTurn = turns[turns.length - 1];
+    if (lastTurn && lastTurn.sender === 'user' && lastTurn.text === text) turns.pop();
+    const history = turns.slice(-6).map((message) => ({
+      role: message.sender === 'user' ? ('user' as const) : ('assistant' as const),
+      content: message.text,
+    }));
     /*
      * One answer at a time. A second send while the first is still in flight
      * duplicated the message and raced two answers into the same conversation, so
-     * the button is disabled and a repeated send is ignored here as well.
+     * the button is disabled, a repeated send is ignored here, and the ref closes
+     * the gap before the disabled state has rendered.
      */
-    if (chatPending) return;
+    if (chatPending || chatInFlight.current) return;
+    chatInFlight.current = true;
 
-    setMessages((prev) => [...prev, userMsg]);
-
-    /*
-     * A labelled local answer when no chat API is configured. It is shown as the
-     * local engine and never as a model answer.
-     */
-    if (!hasLiveChat()) {
-      const replyPayload = generateCompanionReply(
-        text,
-        selectedMood,
-        pathwayOverride ?? companionContextPathway,
-        lang,
-      );
-      setMessages((prev) => [
-        ...prev,
-        { id: `msg-c-${Date.now()}`, timestamp: nowLabel, source: 'local', room, ...replyPayload },
-      ]);
-      return;
-    }
-
-    setChatPending(true);
-    let outcome;
     try {
-      outcome = await sendChatMessage({ message: text, lang, room, history });
-    } finally {
-      setChatPending(false);
-    }
+      setMessages((prev) => [...prev, userMsg]);
 
-    if (outcome.kind === 'error') {
-      const errorId = `msg-c-${Date.now()}`;
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: errorId,
-          sender: 'companion',
-          text: outcome.problem,
-          timestamp: nowLabel,
-          source: 'error',
-          room,
-        },
-      ]);
-      setFailedTurn({ text, room, errorId });
-      return;
-    }
-
-    setFailedTurn(null);
-    if (outcome.kind !== 'local') {
       /*
-       * A crisis escalation, a governance screen and an injection refusal are
-       * the clinic's safety answers, not the model's words: they are labelled as
-       * safety so a visitor never reads a fixed escalation as a model answer.
+       * A labelled local answer when no chat API is configured. It is shown as
+       * the local engine and never as a model answer.
        */
-      const source = outcome.kind === 'answer' ? 'model' : 'safety';
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `msg-c-${Date.now()}`,
-          sender: 'companion',
-          text: outcome.text,
-          timestamp: nowLabel,
-          source,
-          room,
-          urgent: outcome.kind === 'crisis',
-        },
-      ]);
+      if (!hasLiveChat()) {
+        const replyPayload = generateCompanionReply(
+          text,
+          selectedMood,
+          pathwayOverride ?? companionContextPathway,
+          lang,
+        );
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `msg-c-${Date.now()}`,
+            timestamp: nowLabel,
+            source: 'local',
+            room,
+            ...replyPayload,
+          },
+        ]);
+        return;
+      }
+
+      setChatPending(true);
+      let outcome;
+      try {
+        outcome = await sendChatMessage({ message: text, lang, room, history });
+      } finally {
+        setChatPending(false);
+      }
+
+      if (outcome.kind === 'error') {
+        const errorId = `msg-c-${Date.now()}`;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: errorId,
+            sender: 'companion',
+            text: outcome.problem,
+            timestamp: nowLabel,
+            source: 'error',
+            room,
+          },
+        ]);
+        setFailedTurn({ text, room, errorId });
+        return;
+      }
+
+      setFailedTurn(null);
+      if (outcome.kind !== 'local') {
+        /*
+         * A crisis escalation, a governance screen and an injection refusal are
+         * the clinic's safety answers, not the model's words: they are labelled
+         * as safety so a visitor never reads a fixed escalation as a model
+         * answer.
+         */
+        const source = outcome.kind === 'answer' ? 'model' : 'safety';
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `msg-c-${Date.now()}`,
+            sender: 'companion',
+            text: outcome.text,
+            timestamp: nowLabel,
+            source,
+            room,
+            urgent: outcome.kind === 'crisis',
+          },
+        ]);
+      }
+    } finally {
+      chatInFlight.current = false;
     }
   };
 
   /*
    * From a room into the conversation in that room.
    *
-   * The room's id is what the API validates and what its protocol is chosen by.
-   * The chat lives on the Calm Hub screen, so this switches there and brings the
-   * companion into view; a starter message can come with it, so the first thing
-   * the visitor sees is their own question in the room.
+   * The room's id is what the API validates and what its protocol is chosen
+   * by. The chat is a page of its own, at `#/chat/<roomId>`, so the address bar
+   * carries the room and the browser's back button returns to the rooms screen;
+   * a starter message can come with it, so the first thing the visitor sees is
+   * their own question in the room.
    */
   const handleOpenRoomChat = (roomId: string, starter?: string) => {
-    setCompanionRoom(roomId);
-    setActiveScreen('today');
-    focusSection('hub-companion');
+    navigate(chatHash(roomId, ROOM_IDS));
     if (starter) void handleSendCompanionMessage(starter, undefined, roomId);
+  };
+
+  /** Open the general companion's page, from the Center of Calm. */
+  const handleOpenGeneralChat = () => {
+    navigate(chatHash(null, ROOM_IDS));
+  };
+
+  /** Leave the chat page for the rooms it was opened from. */
+  const handleBackFromChat = () => {
+    navigate(hashFor('rooms'));
+  };
+
+  /** Move the chat page to another room, or to the general companion. */
+  const handleSelectChatRoom = (nextRoom: string | null) => {
+    navigate(chatHash(nextRoom, ROOM_IDS));
+  };
+
+  /**
+   * Clear one conversation, after the visitor confirmed it.
+   *
+   * Only this room's turns are removed and nothing else is touched; the
+   * general welcome is the page's own opening line and stays. Nothing was
+   * stored anywhere, so there is nothing else to delete.
+   */
+  const handleResetChat = () => {
+    const target = companionRoom;
+    setMessages((prev) =>
+      prev.filter(
+        (message) => message.id === 'msg-welcome' || (message.room ?? null) !== target,
+      ),
+    );
+    setFailedTurn((prev) => (prev && (prev.room ?? null) === target ? null : prev));
   };
 
   /**
@@ -360,16 +455,18 @@ export default function App() {
     void handleSendCompanionMessage(text, undefined, room);
   };
 
-  const handleQuickReliefFromPathway = (pathway: ClinicalPathway) => {    setCompanionContextPathway(pathway);
+  const handleQuickReliefFromPathway = (pathway: ClinicalPathway) => {
+    setCompanionContextPathway(pathway);
     setBreathingActive(true);
-    setActiveScreen('today');
+    navigate(hashFor('today'));
   };
 
   const handleStartWithCompanion = (pathway: ClinicalPathway) => {
     const localized = localizePathway(pathway, lang);
     setCompanionContextPathway(localized);
-    setActiveScreen('today');
-    handleSendCompanionMessage(localized.companionStarterPrompt, localized);
+    // The general companion's page: this pathway prompt is not a room's.
+    navigate(chatHash(null, ROOM_IDS));
+    void handleSendCompanionMessage(localized.companionStarterPrompt, localized, null);
   };
 
   const handleSchedulePathwayPractice = (pathway: ClinicalPathway) => {
@@ -477,11 +574,13 @@ export default function App() {
     if (step.presetPathwayId) setSelectedPathwayId(step.presetPathwayId);
 
     if (step.targetScreen === 'pathways') {
-      setActiveScreen('pathways');
+      navigate(hashFor('pathways'));
     } else if (step.targetScreen === 'community') {
-      setActiveScreen('community');
+      navigate(hashFor('community'));
+    } else if (step.targetScreen === 'rooms') {
+      navigate(hashFor('rooms'));
     } else {
-      setActiveScreen('today');
+      navigate(hashFor('today'));
       if (step.stageNumber === 1) setBreathingActive(true);
     }
   };
@@ -490,8 +589,12 @@ export default function App() {
 
   return (
     <div className="spatial-canvas relative min-h-screen text-slate-100 pb-20 lg:pb-12">
-      {/* Phones cannot keep two live WebGL contexts; the rooms screen needs its own. */}
-      {activeScreen === 'rooms' ? (
+      {/*
+        Phones cannot keep two live WebGL contexts: the rooms screen needs its
+        own, and the chat page has the doctor's hologram, so both use the 2D
+        backdrop instead of the sanctuary canvas.
+      */}
+      {activeScreen === 'rooms' || chatOpen ? (
         <AmbientBackdrop />
       ) : (
         <ImmersiveSanctuary breathing={breathingActive} breathingElapsed={breathingElapsed} />
@@ -501,7 +604,7 @@ export default function App() {
         lang={lang}
         onToggleLang={() => setLang((prev) => (prev === 'en' ? 'fa' : 'en'))}
         activeScreen={activeScreen}
-        onSelectScreen={setActiveScreen}
+        onSelectScreen={handleSelectScreen}
         onOpenStoryboard={() => setStoryboardOpen(true)}
         onOpenUrgent={openUrgentHelp}
       />
@@ -514,7 +617,39 @@ export default function App() {
       />
 
       <main id="main" className="relative z-10 mx-auto max-w-[1360px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        {activeScreen === 'today' && (
+        {chatOpen && (
+          <Suspense
+            fallback={
+              <p
+                data-testid="chat-loading"
+                role="status"
+                className="spatial-glass rounded-3xl p-6 text-sm text-slate-200"
+              >
+                {lang === 'fa' ? 'در حال آماده‌سازی گفت‌وگو…' : 'Preparing the conversation…'}
+              </p>
+            }
+          >
+            <CompanionChatPage
+              lang={lang}
+              room={companionRoom}
+              messages={messages}
+              onSendMessage={(text) => void handleSendCompanionMessage(text)}
+              onSelectRoom={handleSelectChatRoom}
+              onBack={handleBackFromChat}
+              onResetRoom={handleResetChat}
+              chatPending={chatPending}
+              canRetry={failedTurn !== null}
+              onRetryChat={handleRetryChat}
+              onOpenUrgent={openUrgentHelp}
+              hasLiveChat={hasLiveChat()}
+              onAddScheduleItem={(item) =>
+                setScheduleItems((prev) => applyScheduleAction(prev, { type: 'add', ...item }))
+              }
+            />
+          </Suspense>
+        )}
+
+        {!chatOpen && activeScreen === 'today' && (
           <div className="mb-6">
             <SanctuaryHero
               lang={lang}
@@ -524,11 +659,12 @@ export default function App() {
           </div>
         )}
 
-        {activeScreen === 'today' && (
+        {!chatOpen && activeScreen === 'today' && (
           <CalmHub
             lang={lang}
             checkIn={checkIn}
             onOpenUrgent={openUrgentHelp}
+            onOpenChat={handleOpenGeneralChat}
             muted={muted}
             onToggleMute={() => setMuted((prev) => !prev)}
             selectedMood={selectedMood}
@@ -545,13 +681,6 @@ export default function App() {
             onChangeVolume={setVolume}
             autoOrbit={autoOrbit}
             onToggleAutoOrbit={() => setAutoOrbit((prev) => !prev)}
-            messages={messages}
-            onSendMessage={(text) => handleSendCompanionMessage(text)}
-            room={companionRoom}
-            onSelectRoom={setCompanionRoom}
-            chatPending={chatPending}
-            canRetry={failedTurn !== null}
-            onRetryChat={handleRetryChat}
             scheduleItems={scheduleItems}
             onAcceptSchedule={(id) =>
               setScheduleItems((prev) => applyScheduleAction(prev, { type: 'accept', id }))
@@ -581,7 +710,7 @@ export default function App() {
           />
         )}
 
-        {activeScreen === 'pathways' && (
+        {!chatOpen && activeScreen === 'pathways' && (
           <PathwaysExplorer
             lang={lang}
             selectedPathwayId={selectedPathwayId}
@@ -592,7 +721,7 @@ export default function App() {
           />
         )}
 
-        {activeScreen === 'community' && (
+        {!chatOpen && activeScreen === 'community' && (
           <CommunityCircles
             lang={lang}
             audioRooms={audioRooms}
@@ -621,7 +750,7 @@ export default function App() {
             onHeartGratitude={handleHeartGratitude}
           />
         )}
-        {activeScreen === 'rooms' && (
+        {!chatOpen && activeScreen === 'rooms' && (
           <RoomsExperience lang={lang} onOpenChat={handleOpenRoomChat} />
         )}
       </main>

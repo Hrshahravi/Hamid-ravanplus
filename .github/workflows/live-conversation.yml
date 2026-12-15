@@ -1,0 +1,47 @@
+name: Live conversation check
+
+# Sends forty real Persian messages to the deployed Worker: five in each of the
+# eight rooms, one at a time, with each room's own turns as its history. This is
+# the only test that calls the real model; the endpoint is a public address, so
+# no secret is needed. Every message reaches the model and every answer is
+# recorded verbatim in the report.
+#
+# It is not run on every push: the messages spend part of the account's daily
+# Workers AI allowance, so it runs when the script changes and on demand.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/liveConversation.ts'
+      - 'server/liveConversation.test.ts'
+      - '.github/workflows/live-conversation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Send forty Persian messages to the deployed Worker
+        env:
+          CHAT_API_URL: https://ravanplus-chat.hrshahravi.workers.dev/chat
+          LIVE_GAP_MS: '4000'
+        shell: bash
+        # A non-zero exit is a real failure: a room that gave no answer, or a
+        # message that was screened or refused when it should have been answered.
+        run: npx tsx server/liveConversation.ts live-conversation-report.md
+      - name: Upload the conversation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-conversation-report
+          path: live-conversation-report.md
+          retention-days: 30

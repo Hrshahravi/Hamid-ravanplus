@@ -1,13 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /*
- * The companion's chat behaviour, with a stubbed API.
+ * The companion's own page, with a stubbed API.
  *
  * These tests are about the interface, not the model: every answer here is a
  * fixture, and none of it is evidence about Gemma 4. What they prove is the part
- * the model cannot: that a failure is shown as a failure with a retry, that the
- * send is closed while an answer is in flight, that the source label matches the
- * origin of the words, and that the chat fits a small and a large screen.
+ * the model cannot: that the chat is its own route at `#/chat` and
+ * `#/chat/<roomId>`, that a failure is shown as a failure with a retry, that
+ * the send is closed while an answer is in flight, that the source label
+ * matches the origin of the words, that a room's history stays in that room,
+ * that resetting asks first, and that the page fits small and large screens.
  */
 
 const CHAT = 'https://chat.invalid.test/chat';
@@ -25,13 +27,13 @@ const useStubApi = async (page: Page) => {
   }, CHAT);
 };
 
-const answer = (text: string) =>
-  JSON.stringify({ kind: 'answer', text, room: null, model: '@cf/google/gemma-4-26b-a4b-it' });
+const answer = (text: string, room: string | null = null) =>
+  JSON.stringify({ kind: 'answer', text, room, model: '@cf/google/gemma-4-26b-a4b-it' });
 
-/** Enter in the field submits its form, in either language. */
-async function sendFirstMessage(page: Page, text: string) {
-  await page.locator('#hub-companion-input').fill(text);
-  await page.locator('#hub-companion-input').press('Enter');
+/** Enter in the field sends; Shift+Enter was pressed before it in its own test. */
+async function sendMessage(page: Page, text: string) {
+  await page.locator('#companion-input').fill(text);
+  await page.locator('#companion-input').press('Enter');
 }
 
 test('a failed request is an error with a retry, never an answer', async ({ page }) => {
@@ -46,8 +48,8 @@ test('a failed request is an error with a retry, never an answer', async ({ page
     await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
   });
 
-  await page.goto('/');
-  await sendFirstMessage(page, 'این چند روز حالم گرفته است.');
+  await page.goto('/#/chat');
+  await sendMessage(page, 'این چند روز حالم گرفته است.');
 
   await expect(page.getByTestId('companion-source')).toHaveText('خطا — پاسخ مدل دریافت نشد');
   // The failure is in Persian, and it says plainly that it is not a model answer.
@@ -70,13 +72,16 @@ test('one message at a time: the input closes while the answer is in flight', as
     await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ کند مدل') });
   });
 
-  await page.goto('/');
-  await sendFirstMessage(page, 'یک پیام');
+  await page.goto('/#/chat');
+  await sendMessage(page, 'یک پیام');
 
   await expect(page.getByTestId('companion-pending')).toBeVisible();
-  await expect(page.locator('#hub-companion-input')).toBeDisabled();
+  await expect(page.locator('#companion-input')).toBeDisabled();
+  // The hologram says the answer is being thought about while it is in flight.
+  await expect(page.getByTestId('doctor-hologram-state')).toHaveText('در حال اندیشیدن');
   await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
-  await expect(page.locator('#hub-companion-input')).toBeEnabled();
+  await expect(page.locator('#companion-input')).toBeEnabled();
+  await expect(page.getByTestId('doctor-hologram-state')).toHaveText('آماده — منتظر پیام شما');
   expect(calls).toBe(1);
 });
 
@@ -96,20 +101,131 @@ test('the room chip travels with the message, and history stays in that room', a
     });
   });
 
-  await page.goto('/');
+  await page.goto('/#/chat');
   // The general companion first, then a room: the second room's history is empty.
-  await sendFirstMessage(page, 'پیام عمومی');
+  await sendMessage(page, 'پیام عمومی');
   await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
 
   await page.getByTestId('companion-room').getByRole('button', { name: 'درمان تروما و سوگ' }).click();
-  await sendFirstMessage(page, 'پیام اتاق');
+  await expect(page).toHaveURL(/#\/chat\/trauma-grief$/);
+  await expect(page.getByTestId('chat-room-title')).toHaveText('درمان تروما و سوگ');
+  // The general turn is not carried into the room's conversation.
+  await expect(page.getByTestId('chat-message')).toHaveCount(0);
+
+  await sendMessage(page, 'پیام اتاق');
   await expect(page.getByTestId('companion-source').last()).toHaveText('پاسخ از مدل Gemma 4');
 
   expect(bodies).toHaveLength(2);
   expect(bodies[0].room).toBeNull();
   expect(bodies[1].room).toBe('trauma-grief');
-  // The general turn is not carried into the room's conversation.
   expect(bodies[1].history.some((turn) => turn.content === 'پیام عمومی')).toBe(false);
+});
+
+test('a room opens the chat on its own page, and back and refresh keep their place', async ({ page }) => {
+  await useStubApi(page);
+  await page.route(CHAT, async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: /Rooms|اتاق/ }).first().click();
+  await page.getByTestId('room-child-adolescent').click();
+  await page.getByTestId('room-open-chat').click();
+
+  await expect(page).toHaveURL(/#\/chat\/child-adolescent$/);
+  await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+  await expect(page.getByTestId('chat-room-title')).toHaveText('روان‌شناسی کودک و نوجوان');
+  // The consultant of that room is the companion named on the page.
+  await expect(page.getByTestId('chat-ai-name')).toContainText('نور');
+  await expect(page.getByTestId('chat-availability')).toContainText('متصل');
+
+  // A refresh stays in the same room's conversation.
+  await page.reload();
+  await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+  await expect(page).toHaveURL(/#\/chat\/child-adolescent$/);
+  await expect(page.getByTestId('chat-room-title')).toHaveText('روان‌شناسی کودک و نوجوان');
+
+  // The browser's back button returns to the rooms from the history.
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/rooms$/);
+  await expect(page.getByTestId('rooms-experience')).toBeVisible();
+
+  // The page's own back button leads to the same rooms screen.
+  await page.getByTestId('room-child-adolescent').click();
+  await page.getByTestId('room-open-chat').click();
+  await expect(page).toHaveURL(/#\/chat\/child-adolescent$/);
+  await page.getByTestId('chat-back').click();
+  await expect(page).toHaveURL(/#\/rooms$/);
+  await expect(page.getByTestId('rooms-experience')).toBeVisible();
+});
+
+test('reset asks first, and only clears the conversation it was asked about', async ({ page }) => {
+  await useStubApi(page);
+  await page.route(CHAT, async (route) => {
+    const sent = route.request().postDataJSON() as { room: unknown };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ kind: 'answer', text: 'پاسخ آزمایشی مدل', room: sent.room }),
+    });
+  });
+
+  await page.goto('/#/chat/trauma-grief');
+  await sendMessage(page, 'پیام اتاق برای پاک‌شدن');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+
+  await page.getByTestId('chat-reset').click();
+  await expect(page.getByTestId('chat-reset-confirm')).toBeVisible();
+  await page.getByTestId('chat-reset-cancel').click();
+  await expect(page.getByTestId('chat-reset-confirm')).toHaveCount(0);
+  await expect(page.getByTestId('chat-message')).toHaveCount(2);
+
+  await page.getByTestId('chat-reset').click();
+  await page.getByTestId('chat-reset-confirm-button').click();
+  await expect(page.getByTestId('chat-reset-confirm')).toHaveCount(0);
+  await expect(page.getByTestId('chat-message')).toHaveCount(0);
+  await expect(page.getByTestId('chat-room-intro')).toBeVisible();
+  await expect(page.getByText('پیام اتاق برای پاک‌شدن')).toHaveCount(0);
+});
+
+test('Shift+Enter starts a new line, and Enter sends the whole message', async ({ page }) => {
+  await useStubApi(page);
+  const bodies: { message: string }[] = [];
+  await page.route(CHAT, async (route) => {
+    bodies.push(route.request().postDataJSON() as { message: string });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
+  });
+
+  await page.goto('/#/chat');
+  const input = page.locator('#companion-input');
+  await input.fill('خط اول');
+  await input.press('Shift+Enter');
+  await input.type('خط دوم');
+  await expect(input).toHaveValue('خط اول\nخط دوم');
+  expect(bodies).toHaveLength(0);
+
+  await input.press('Enter');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0].message).toBe('خط اول\nخط دوم');
+  await expect(input).toHaveValue('');
+});
+
+test('the doctor hologram and the voice controls are on the chat page', async ({ page }) => {
+  await useStubApi(page);
+  await page.route(CHAT, async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
+  });
+
+  await page.goto('/#/chat');
+  await expect(page.getByTestId('doctor-hologram')).toBeVisible();
+  await expect(page.getByTestId('doctor-hologram-state')).toHaveText('آماده — منتظر پیام شما');
+  // The voice controls are present; whether a browser supports them is its own
+  // limitation, which the page states in words rather than hiding the button.
+  await expect(page.getByTestId('voice-output')).toBeVisible();
+  await expect(page.getByTestId('voice-input')).toBeVisible();
+  await expect(page.getByTestId('voice-status')).toBeVisible();
+  await expect(page.getByTestId('chat-disclosure')).toContainText('هوش مصنوعی');
 });
 
 for (const viewport of [
@@ -124,8 +240,8 @@ for (const viewport of [
       await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
     });
 
-    await page.goto('/');
-    await sendFirstMessage(page, 'پیام آزمایشی');
+    await page.goto('/#/chat');
+    await sendMessage(page, 'پیام آزمایشی');
     await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
 
     const measured = await page.evaluate(() => ({
@@ -133,8 +249,9 @@ for (const viewport of [
     }));
     expect(measured.overflow).toBeLessThanOrEqual(1);
 
-    await expect(page.locator('#hub-companion-input')).toBeVisible();
+    await expect(page.locator('#companion-input')).toBeVisible();
     await expect(page.getByRole('button', { name: 'ارسال' })).toBeVisible();
     await expect(page.getByTestId('companion-room')).toBeVisible();
+    await expect(page.getByTestId('doctor-hologram')).toBeVisible();
   });
 }
