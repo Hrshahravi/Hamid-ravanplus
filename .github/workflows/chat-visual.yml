@@ -1,0 +1,63 @@
+name: Chat visual check
+
+# Renders the companion's page and the doctor hologram in a real browser and
+# publishes the pictures on a branch of their own, so the hologram can be looked
+# at without the heavy eight-room photo walk. It never deploys the site and it
+# never commits to main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'e2e/chat-visual.spec.ts'
+      - 'src/components/CompanionChatPage.tsx'
+      - 'src/three/doctor/DoctorHologram.tsx'
+      - 'src/index.css'
+      - '.github/workflows/chat-visual.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: chat-visual
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Serve the production build
+        run: |
+          npx vite preview --port 4173 --strictPort --host 127.0.0.1 > preview.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "preview server did not start" >&2
+          cat preview.log >&2
+          exit 1
+      - name: Render the chat page and the doctor hologram
+        env:
+          VISUAL_REVIEW: '1'
+        run: npx playwright test e2e/chat-visual.spec.ts --timeout=300000
+      - name: Publish the pictures
+        if: always()
+        run: |
+          ls -la visual-review/chat-* 2>/dev/null || true
+          test -f visual-review/chat-hologram-mobile-390.png || exit 0
+          git config user.name "visual review"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -B visual/chat
+          git add -f visual-review/chat-*
+          git commit -m "The chat page and the doctor hologram as they render" || echo "nothing to publish"
+          git push --force origin visual/chat
