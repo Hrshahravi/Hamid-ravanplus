@@ -216,18 +216,30 @@ export default {
     }
 
     const messages = buildMessages(cleaned, lang, historyOf(record.history), room);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), MODEL_CALL_TIMEOUT_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let result: unknown;
     try {
-      result = await env.AI.run(model, {
-        messages,
-        max_completion_tokens: 700,
-        temperature: 0.6,
-        // Documented as an object parameter on the model page; the inner flag is
-        // what the account's own run showed to work (83 output tokens).
-        chat_template_kwargs: { enable_thinking: false },
-      });
+      /*
+       * The binding takes no AbortSignal, so the wait is bounded here instead.
+       * The old code created a controller and a timer and passed neither to the
+       * binding, so a queued model call held the visitor for 116 seconds while
+       * the browser gave up at its own 30-second timeout. The call may still
+       * finish upstream, but the visitor now gets a clear 503 at 25 seconds and
+       * a retry, instead of a stalled page.
+       */
+      result = await Promise.race([
+        env.AI.run(model, {
+          messages,
+          max_completion_tokens: 700,
+          temperature: 0.6,
+          // Documented as an object parameter on the model page; the inner flag is
+          // what the account's own run showed to work (83 output tokens).
+          chat_template_kwargs: { enable_thinking: false },
+        }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('model call timed out')), MODEL_CALL_TIMEOUT_MS);
+        }),
+      ]);
     } catch {
       return reply(
         503,
@@ -235,7 +247,7 @@ export default {
         origin,
       );
     } finally {
-      clearTimeout(timer);
+      if (timer !== undefined) clearTimeout(timer);
     }
 
     const answerText = textFromResponse('cloudflare', { result, success: true });
