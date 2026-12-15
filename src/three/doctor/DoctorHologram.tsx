@@ -563,7 +563,7 @@ export function DoctorHologram({
       aria-label={label}
       className="relative flex flex-col gap-1.5 rounded-3xl border border-white/10 bg-white/[0.03] p-3"
     >
-      <div className="h-[170px] w-full sm:h-[260px]">
+      <div className="doctor-hologram-stage h-[170px] w-full sm:h-[260px]">
         {draw3d ? (
           <SceneBoundary fallback={<FlatHologram accentHex={accentHex} label={label} />}>
             <Canvas

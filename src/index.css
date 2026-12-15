@@ -107,6 +107,15 @@
   body label:has(> input[type='radio']) {
     min-height: var(--tap-min);
   }
+
+  /* The doctor's canvas fills its stage before and after WebGL measures it:
+     until the first measurement the canvas keeps its 300×150 default and sat
+     small in the corner of the box. */
+  .doctor-hologram-stage canvas {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
 }
 
 /* Liquid Glass + PlayStation 5 Spatial Depth + UE 5.8 Atmospheric Lighting */
