@@ -13,7 +13,12 @@ import MindverseApp from './MindverseApp';
  */
 export function HamdeliNetwork() {
   return (
-    <div className="hamdeli-embed" dir="ltr" lang="en" data-testid="hamdeli-network">
+    <div
+      className="hamdeli-embed min-h-screen"
+      dir="ltr"
+      lang="en"
+      data-testid="hamdeli-network"
+    >
       <MindverseApp />
     </div>
   );

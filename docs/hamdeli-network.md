@@ -31,7 +31,7 @@ packages it never used (`@google/genai`, `express`, `dotenv`, `esbuild`).
 ## Integration decisions
 
 - **Wrapper**: `src/hamdeli/HamdeliNetwork.tsx` mounts `<MindverseApp />` inside
-  `<div class="hamdeli-embed" dir="ltr" lang="en" data-testid="hamdeli-network">`, so the reference's English
+  `<div class="hamdeli-embed min-h-screen" dir="ltr" lang="en" data-testid="hamdeli-network">`, so the reference's English
   left-to-right layout renders exactly as it does in the reference while RavanPlus's chrome stays Persian RTL.
 - **Tailwind**: `mindverse.css` drops the reference's `@import "tailwindcss"` and dark variant (RavanPlus's
   `src/index.css` already has them). `@custom-variant dark (&:where(.dark, .dark *));` was added to RavanPlus's
