@@ -87,7 +87,7 @@ export function hasClubPermission(
 const CRISIS_PATTERNS: RegExp[] = [
   /\b(kill myself|end my life|suicide|suicidal|want to die|hurt myself|self[- ]?harm|cutting myself|overdose)\b/i,
   /\b(no reason to live|better off dead|end it all)\b/i,
-  /(خودم را بکشم|خودمو بکشم|به خودم آسیب|خودآزاری|خودکشی|زندگی‌ام را تمام|زندگیمو تموم کنم|دلم می‌خواهد بمیرم|بهتر بود نمیرم|دیگه نمی‌خوام زندگی کنم|قرص بخورم و بمیرم)/,
+  /(خودم را بکشم|خودمو بکشم|خودم رو بکشم|به خودم آسیب|خودآزاری|خودکشی|پایان بدهم|پایان بدم|زندگی‌ام را تمام|زندگیمو تموم کنم|نمی‌خواهم زنده|نمی‌خوام زنده|دیگه نمی‌خوام زندگی کنم|دلم می‌خواهد بمیرم|دلم می‌خواد بمیرم|بهتر بود نمیرم|قرص بخورم و بمیرم)/,
 ];
 
 export function detectCrisisSignal(input: string): { triggered: boolean; matchedPhrase?: string } {

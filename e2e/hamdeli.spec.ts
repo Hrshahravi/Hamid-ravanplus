@@ -302,7 +302,7 @@ test('Academy: Persian articles, the quiz, the educational companion and its cri
   await expect(domainChips).toBeVisible();
   await domainChips.click();
   await expect(
-    page.getByRole('heading', { name: 'لنگرهای شبانه‌روزی و معماری خواب موج‌آهسته' }),
+    page.getByRole('heading', { name: 'لنگرهای شبانه‌روزی و معماری خواب موج‌آهسته' }).first(),
   ).toBeVisible();
 
   // AI Companion tab: an on-device Persian educational answer and a crisis escalation.
