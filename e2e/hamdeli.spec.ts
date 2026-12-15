@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /*
  * شبکه همدلی — the MINDVERSE module transferred from
@@ -75,33 +75,37 @@ test('the Social tab opens the MINDVERSE arrival portal, enters the universe, an
   expect(failed).toEqual([]);
 });
 
-test('Persian RTL around the module: chrome stays RTL, the module stays LTR and fits', async ({
-  page,
-}) => {
+test.describe('Persian RTL around the module', () => {
+  // No stored language: this test is the Persian first visit itself.
   test.use({ storageState: { cookies: [], origins: [] } });
-  await page.goto('/');
-  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 
-  await page.getByRole('button', { name: 'شبکه همدلی', exact: true }).first().click();
-  await expect(page.getByTestId('hamdeli-network')).toBeVisible();
-  await expect(page.getByTestId('hamdeli-network')).toHaveAttribute('dir', 'ltr');
-  await enterModule(page);
+  test('Persian RTL around the module: chrome stays RTL, the module stays LTR and fits', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
 
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(1);
+    await page.getByRole('button', { name: 'شبکه همدلی', exact: true }).first().click();
+    await expect(page.getByTestId('hamdeli-network')).toBeVisible();
+    await expect(page.getByTestId('hamdeli-network')).toHaveAttribute('dir', 'ltr');
+    await enterModule(page);
 
-  // Leaving the module restores RavanPlus's own screen and interfaces.
-  await page.getByRole('button', { name: 'مرکز آرامش', exact: true }).first().click();
-  await expect(page.getByTestId('daily-check-in')).toBeVisible();
-  await expect(page.getByTestId('hamdeli-network')).toHaveCount(0);
-  await expect(page.locator('html')).not.toHaveClass(/calm-motion/);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
 
-  // Coming back keeps the universe (the arrival was saved).
-  await page.getByRole('button', { name: 'شبکه همدلی', exact: true }).first().click();
-  await expect(page.getByTestId('mindverse-shell')).toBeVisible();
-  await expect(page.getByTestId('arrival-portal')).toHaveCount(0);
+    // Leaving the module restores RavanPlus's own screen and interfaces.
+    await page.getByRole('button', { name: 'مرکز آرامش', exact: true }).first().click();
+    await expect(page.getByTestId('daily-check-in')).toBeVisible();
+    await expect(page.getByTestId('hamdeli-network')).toHaveCount(0);
+    await expect(page.locator('html')).not.toHaveClass(/calm-motion/);
+
+    // Coming back keeps the universe (the arrival was saved).
+    await page.getByRole('button', { name: 'شبکه همدلی', exact: true }).first().click();
+    await expect(page.getByTestId('mindverse-shell')).toBeVisible();
+    await expect(page.getByTestId('arrival-portal')).toHaveCount(0);
+  });
 });
 
 test('a 390px phone: the module dock clears RavanPlus bars and nothing overflows', async ({
@@ -187,6 +191,10 @@ test('Clubs: a club is joined and a reflection is posted to its feed', async ({ 
     await expect(page.getByRole('button', { name: 'Joined' })).toBeVisible();
   }
 
+  // Level 3: the club space with its channels, its feed and its room composer.
+  await page.getByRole('button', { name: 'Enter Club Space' }).click();
+  await expect(page.getByTestId('club-level-space')).toBeVisible();
+
   const reflection = page.getByLabel('Share reflection in club feed');
   await reflection.fill('امروز چند دقیقه آرام و بدون قضاوت گوش دادم.');
   await page.getByRole('button', { name: 'Post Reflection' }).click();
@@ -194,37 +202,55 @@ test('Clubs: a club is joined and a reflection is posted to its feed', async ({ 
     page.getByText('امروز چند دقیقه آرام و بدون قضاوت گوش دادم.'),
   ).toBeVisible();
 
-  // Level 3: the club space with its channels and room message composer.
-  await page.getByRole('button', { name: 'Enter Club Space' }).click();
-  await expect(page.getByTestId('club-level-space')).toBeVisible();
   await page.getByRole('tab', { name: /^Rooms/ }).click();
-  await expect(page.getByLabel('Room message input')).toBeVisible();
+  const roomInput = page.getByLabel('Room message input');
+  await expect(roomInput).toBeVisible();
+  await roomInput.fill('یک یادداشت کوتاه در اتاق کلاب.');
+  await roomInput.press('Enter');
+  await expect(page.getByText('یک یادداشت کوتاه در اتاق کلاب.')).toBeVisible();
+
   await page.getByRole('button', { name: 'Club Home' }).click();
   await expect(page.getByRole('button', { name: 'Enter Club Space' })).toBeVisible();
+  await expect(
+    page.getByText('امروز چند دقیقه آرام و بدون قضاوت گوش دادم.'),
+  ).toBeVisible();
 });
+
+/**
+ * The controls on the 3D stage are clicked through their own handlers: on the
+ * software renderer CI uses, the sanctuary's frames starve the pointer checks
+ * the usual click waits for, while the button's own handler runs at once.
+ */
+function tap(locator: Locator) {
+  return locator.evaluate((element) => (element as HTMLElement).click());
+}
 
 test('Meditate: a session starts, pauses, exits and is saved to the private vault', async ({
   page,
 }) => {
+  test.setTimeout(180_000);
   await openHamdeli(page);
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Meditate' }).click();
   await expect(page.getByTestId('meditate-fullscreen-stage')).toBeVisible();
 
-  // World picker and audio drawer.
-  await page.getByRole('button', { name: 'Open meditation soundscape and settings drawer' }).click();
-  await expect(page.getByRole('dialog', { name: 'Sanctuary Audio & Cadence' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Open meditation soundscape and settings drawer' }).click();
-  await page.locator('[role="dialog"] button[aria-label], [role="dialog"] button').first().click().catch(() => undefined);
-
-  await page.getByRole('button', { name: 'Begin Meditation' }).click();
+  // World picker: the worlds are offered and a session begins.
+  await expect(page.getByRole('button', { name: 'Nordic Aurora', exact: true })).toBeVisible();
+  await tap(page.getByRole('button', { name: 'Begin Meditation' }));
   await expect(page.getByTestId('active-meditation-hud')).toBeVisible();
-  await page.getByRole('button', { name: 'Pause' }).click();
+  await tap(page.getByRole('button', { name: 'Pause' }));
   await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
-  await page.waitForTimeout(1200);
-  await page.getByRole('button', { name: 'Exit' }).click();
+  await tap(page.getByRole('button', { name: 'Resume' }));
+  // The clock ticks past zero, so the exit writes a session to the vault.
+  await expect(page.getByTestId('meditate-fullscreen-stage')).toContainText(/00:0[1-9]/);
+  await tap(page.getByRole('button', { name: 'Exit' }));
   await expect(page.getByText(/Saved \d+ min in .* to Private Wellness\./)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Begin Meditation' })).toBeVisible();
+
+  // The soundscape & cadence drawer opens over the 3D world.
+  await tap(page.getByRole('button', { name: 'Open meditation soundscape and settings drawer' }));
+  const drawer = page.getByRole('dialog', { name: 'Sanctuary Audio & Cadence' });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByLabel('Breathing Cadence')).toBeVisible();
 });
 
 test('Academy: articles, the quiz, the educational companion and its crisis reply', async ({

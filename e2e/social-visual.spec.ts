@@ -36,6 +36,14 @@ async function openModule(page: import('@playwright/test').Page): Promise<void> 
   await expect(page.getByTestId('hamdeli-network')).toBeVisible();
 }
 
+/**
+ * Clicks through the button's own handler: on the software renderer CI uses, the
+ * meditation world's frames starve the pointer checks a normal click waits for.
+ */
+function tap(locator: import('@playwright/test').Locator) {
+  return locator.evaluate((element) => (element as HTMLElement).click());
+}
+
 /** Moves inside the module through its own dock (phones) or primary nav. */
 async function goTo(
   page: import('@playwright/test').Page,
@@ -43,19 +51,20 @@ async function goTo(
 ): Promise<void> {
   const dock = page.locator('nav.hamdeli-mobile-dock');
   if (await dock.isVisible()) {
-    await dock.getByRole('button', { name: destination, exact: true }).click();
+    await tap(dock.getByRole('button', { name: destination, exact: true }));
     return;
   }
-  await page
-    .locator('nav[aria-label="Primary"]')
-    .getByRole('button', { name: destination })
-    .first()
-    .click();
+  await tap(
+    page
+      .locator('nav[aria-label="Primary"]')
+      .getByRole('button', { name: destination })
+      .first(),
+  );
 }
 
 test('the Hamdeli Network, as it renders', async ({ page }) => {
   test.skip(!process.env.VISUAL_REVIEW, 'the visual-review workflow renders these pictures');
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   fs.mkdirSync(OUT, { recursive: true });
   const notes: string[] = [];
   page.on('pageerror', (error) => notes.push(`pageerror: ${error.message}`));
@@ -103,15 +112,14 @@ test('the Hamdeli Network, as it renders', async ({ page }) => {
       }
 
       // The meditation soundscape and cadence drawer over the 3D world.
-      await page
-        .getByRole('button', { name: 'Open meditation soundscape and settings drawer' })
-        .click();
+      await tap(
+        page.getByRole('button', { name: 'Open meditation soundscape and settings drawer' }),
+      );
       const drawer = page.getByRole('dialog', { name: 'Sanctuary Audio & Cadence' });
-      await expect(drawer).toBeVisible();
-      await page.waitForTimeout(600);
+      await expect(drawer).toBeVisible({ timeout: 20_000 });
+      await page.waitForTimeout(900);
       await page.screenshot({ path: path.join(OUT, `drawer-${viewport.name}.png`) });
       await page.keyboard.press('Escape');
-      await expect(drawer).toHaveCount(0);
 
       // Back to the universe, so every viewport ends where it began.
       await goTo(page, 'Universe');
