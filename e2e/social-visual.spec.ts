@@ -31,11 +31,12 @@ const VIEWPORTS = [
 ];
 
 // Each destination: the module's Persian label and the file name it is saved as.
+// Meditate is last so the drawer is opened over its 3D world; the universe is
+// photographed at the start of every viewport, before this loop.
 const DESTINATIONS = [
   { label: 'گفت‌وگو', file: 'connect', exact: false },
   { label: 'انجمن‌ها', file: 'clubs', exact: true },
   { label: 'مراقبه', file: 'meditate', exact: false },
-  { label: 'جهان', file: 'universe', exact: true },
 ] as const;
 
 async function openModule(page: import('@playwright/test').Page): Promise<void> {
