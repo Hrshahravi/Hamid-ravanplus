@@ -101,5 +101,10 @@ history times and the seeded Persian dates (`امروز · ۰۸:۱۵`, `۲ سا�
 - `e2e/hamdeli.spec.ts` — Persian RTL arrival, navigation, Connect, Clubs (levels 1–3),
   Meditate, Academy & Care, Wellness vault, Settings/Admin, crisis modal, RavanPlus screens
   after leaving; also the RTL describe with RavanPlus's Persian first visit and a 390px phone.
-- `e2e/social-visual.spec.ts` — Persian screenshots at 390, 430, 768 and 1440px.
+- `e2e/social-visual.spec.ts` — passes in the visual-review workflow (1m02s on
+  `85832fe`) and publishes Persian screenshots at 390, 430, 768 and 1440px:
+  `visual-review/social/` holds the arrival (390) and universe, header, connect,
+  clubs, meditate, drawer, profile, academy and wellness at every viewport;
+  `notes.txt` reports `overflow=0 dir=rtl lang=fa-IR font=Vazirmatn broken=[]`
+  for all four viewports.
 - Live site: `https://hrshahravi.github.io/Hamid-ravanplus/`.

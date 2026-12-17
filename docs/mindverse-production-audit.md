@@ -163,7 +163,12 @@ measured, and pictures were taken):
 - **393×852 (live phone):** module `dir=rtl lang=fa-IR`, no horizontal
   overflow, header top `65`, module dock bottom `792` above RavanPlus's mobile
   bar at `807`, no broken pictures, dock buttons «جهان / گفتوگو / انجمنها /
-  مراقبه».
+  مراقبه». On the Meditate screen the 3D world mounts, the picker controls sit
+  at `605–705`, clear of the dock at `729`, and the soundscape & cadence
+  drawer opens from the inline end (left in RTL) with its Persian contents:
+  «ریتم تنفس» select, «مدت هدف» select, «حالت نمایش», the four ambient
+  sliders with Persian labels and percentages («۵٪»، «۲۵٪»، «۳۵٪»، «۲۰٪») and the
+  guided transcript numbered «۰۱. ۰۲. ۰۳.».
 - **RavanPlus after leaving the module:** «مرکز آرامش» shows the Calm Hub
   (`daily-check-in` and `companion-entry` present, `hamdeli-network` gone,
   `calm-motion` removed, `dark` kept) and «گفتوگو با همراه هوش مصنوعی» opens
@@ -196,7 +201,7 @@ iPhone is the Safari engine, not a separate Android or iOS device test.
 | Persian crisis sentence did not trigger detection | Persian patterns missed «پایان بدهم», «نمی‌خواهم زنده(ام)» and similar | added Persian crisis patterns | `b18a3f9` |
 | Academy heading assertion conflicted | the article title is both on the list card and in the detail | take the first heading | `b18a3f9` |
 | Chat header hidden after sending a message (found live) | `scrollIntoView()` scrolled the window, not only the list | scroll the list's own `scrollTop`; e2e asserts `scrollY = 0` and the header position | `59e40e1` |
-| Visual social run timed out at the meditation drawer (CI) | a locator click under the software 3D frames waited for the page; the run's budget was 600s | clicks inside the module now run through `page.evaluate` on the controls' own handlers, waits shortened, budget 1800s | `e2e/social-visual.spec.ts` fix after `89a97fc` |
+| Visual social run timed out at the meditation drawer (CI) | a locator click under the software 3D frames waited for the page, the run's budget was 600s, and the destination loop ended on the universe, where the drawer trigger does not exist | clicks inside the module now run through `page.evaluate` on the controls' own handlers, the loop ends on Meditate, waits shortened, budget 1800s | `d9f3d54`, loop order in `85832fe` |
 | Chat composer and meditation controls ~40px below the fold (found live) | viewport-sized views did not subtract RavanPlus's 4rem header | `mindverse.css` subtracts 4rem for the chat view and the stage; phone picker controls lift above the dock | `1b9b727` |
 | Companion mode label mismatch | `faCompanionMode` used «روان‌شناسی» without the half-space | restored the ZWNJ («روان‌شناسی»، «فرزندپروری»، «کشف هم‌مسیر»، «جست‌وجوی دانش») | `1b9b727` |
 | e2e Persian RTL test failed at `test.use` inside a test | Playwright only allows it at describe/file level | moved into `test.describe` | `bafc40e` |
@@ -220,7 +225,9 @@ Read from GitHub Actions on `Hrshahravi/Hamid-ravanplus` (`personal/main`):
 | `303f48a` | FAIL — 1 unit test: a Persian crisis phrase missed (`false !== true`), fixed in `b18a3f9` | skipped | FAIL — 73 passed, 1 failed (duplicate heading), 2 skipped; fixed in `b18a3f9` | cancelled (superseded by the next push) |
 | `de92a31` | PASS (28s) | PASS (13s) | (same code as `b18a3f9` + docs; see final row) | in progress (runs the clinic render, corridor, then the Persian social shots) |
 | `59e40e1` | PASS (30s) | PASS (10s) | FAIL — 72 passed, 2 failed (Connect scroll assertion, Academy mode label ZWNJ), 2 skipped; both fixed in `1b9b727` | pending behind the queue |
-| `1b9b727` | PASS (28s) | PASS (10s) | **PASS** — 74 passed, 2 skipped (the visual-only specs), 4.1m; all 11 Persian Hamdeli tests passed (arrival + persistence, RTL + fits, 390px dock, Connect send + scroll, Clubs 1–3, Meditate HUD + vault, Academy companion + crisis, Wellness export/clear, Settings/Admin, crisis modal, RavanPlus screens) and RavanPlus's own specs (a11y, app, breathing, chat, directory, language, performance, resilience, rooms, vault) stayed green | FAIL — clinic render PASS (11m07s), corridor + rooms PASS (4m32s), chat + hologram PASS (19s); "Render the social module" timed out at 10m10s: the 390px Persian pictures were written and published, but the next click waited on a locator under the software 3D frames. Fixed next |
+| `1b9b727` | PASS (28s) | PASS (10s) | **PASS** — 74 passed, 2 skipped (the visual-only specs), 4.1m; all 11 Persian Hamdeli tests passed (arrival + persistence, RTL + fits, 390px dock, Connect send + scroll, Clubs 1–3, Meditate HUD + vault, Academy companion + crisis, Wellness export/clear, Settings/Admin, crisis modal, RavanPlus screens) and RavanPlus's own specs (a11y, app, breathing, chat, directory, language, performance, resilience, rooms, vault) stayed green | FAIL — clinic render PASS (11m07s), corridor + rooms PASS (4m32s), chat + hologram PASS (19s); "Render the social module" timed out at 10m10s: the 390px Persian pictures were written and published, but the drawer check looked for the trigger on the universe (after the destination loop ended there). Fixed next |
+| `d9f3d54` | PASS (22s) | PASS (10s) | **PASS** — 74 passed, 2 skipped, 3m57s | FAIL — all render steps passed; the 390px Persian set was published (arrival, header, universe, connect, clubs, meditate), and the drawer check found no dialog because the loop again left the universe last. Fixed in `85832fe` |
+| `85832fe` | PASS (29s) | PASS (10s) | **PASS** — 74 passed, 2 skipped, 4m16s | **PASS** (17m53s) — clinic render PASS (11m14s), corridor + rooms PASS (4m33s), "Render the social module" PASS (1m02s), chat + doctor hologram PASS (20s), pictures published: `visual-review/social/` now holds the Persian arrival (390) and universe, header, connect, clubs, meditate, drawer, profile, academy and wellness at 390, 430, 768 and 1440. `notes.txt` reports for every viewport: `overflow=0 dir=rtl lang=fa-IR font=Vazirmatn broken=[]` |
 
 `npm test` runs 198 node tests at `1b9b727`, all passing, including
 `src/hamdeli/domain/rules.test.ts` (age gates, RBAC, Persian + English crisis
@@ -247,16 +254,23 @@ club filtering, unread counts and the Persian numeral helpers).
   `live-ravanplus-calm-hub-in-persian-after-leaving-2.jpg`,
   `live-ravanplus-companion-chat-page-with-the-doctor-hologram-.jpg`.
 - `visual-review/social/` on the `visual-review` branch (published by the
-  workflow): arrival, header, universe, connect, clubs, meditate, drawer, profile,
-  academy and wellness at `iphone-390`, `iphone-430`, `tablet-768`,
-  `desktop-1440`, plus `notes.txt` (page/console errors, failed requests,
-  overflow, direction, language, font and broken images per viewport). On
-  `1b9b727` the run wrote the Persian 390px set (`arrival`, `header`,
-  `universe`, `connect`, `clubs`, `meditate`) and the workflow published it,
-  then the test timed out on the drawer click; the click method is fixed in the
-  commit after `89a97fc`.
+  workflow on `85832fe`): `arrival` (390), `universe`, `header`, `connect`,
+  `clubs`, `meditate`, `drawer`, `profile`, `academy` and `wellness` at
+  `iphone-390`, `iphone-430`, `tablet-768` and `desktop-1440`, plus
+  `notes.txt`, which records for all four viewports: `overflow=0 dir=rtl
+  lang=fa-IR font=Vazirmatn broken=[]` (no page error, console error or failed
+  request was recorded either). On the two commits before it the social step
+  timed out on a locator click (390px pictures only); the in-page clicks and the
+  loop order in `85832fe` brought the step to 1m02s.
 
 ## 11. Final verdict
+
+All available automated checks are green on `85832fe`: `build` (lint, 198 unit
+tests, production build, output gate), `deploy` (GitHub Pages), `e2e` (74 passed,
+2 visual-only skipped) and the visual review (clinic render, corridor and rooms,
+the Persian social shots at 390/430/768/1440, chat and doctor hologram, and the
+publish). The live site at <https://hrshahravi.github.io/Hamid-ravanplus/> serves
+the same build.
 
 **Persian localization: complete for the module's UI.** MINDVERSE is Persian
 (`fa-IR`), right to left and in Vazirmatn, with no English interface copy left
