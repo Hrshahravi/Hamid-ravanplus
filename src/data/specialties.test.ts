@@ -20,8 +20,15 @@ import { CLINICAL_THERAPISTS, THERAPIST_LIST, THERAPISTS } from './therapists';
  * this file only says which of the clinic's own phrases name the same filter.
  */
 
-/** Every distinct phrase the clinical records state, as the page writes it. */
+/** Every distinct phrase the records state, the lawyers included, as written. */
 const statedPhrases = (): string[] => {
+  const all = new Set<string>();
+  THERAPISTS.forEach((therapist) => therapist.specialtiesFa.forEach((item) => all.add(item)));
+  return Array.from(all);
+};
+
+/** The phrases the therapists' own list states. */
+const statedByTherapists = (): string[] => {
   const all = new Set<string>();
   THERAPIST_LIST.forEach((therapist) => therapist.specialtiesFa.forEach((item) => all.add(item)));
   return Array.from(all);
@@ -71,14 +78,18 @@ test('the zero-width joiner, an Arabic yeh or kaf, and spaces do not make a seco
   assert.equal(specialtyOf('مشاوره\u200cفردی')?.id, 'individual');
   // An unknown phrase is never guessed into a filter.
   assert.equal(specialtyOf('حوزه‌ای که در منبع نیست'), null);
-  assert.equal(normalizePhrase('سایکوآنکولوژی'), normalizePhrase('سایکوانکولوژی'));
+  assert.equal(
+    normalizePhrase('سایکو\u200cآنکولوژی'),
+    normalizePhrase('سایکوانکولوژی'),
+  );
 });
 
 test('the therapists have seventeen filters, down from thirty-two written phrases', () => {
-  // Before the clean-up the chip row was built from the raw phrases: 32 chips,
-  // two of which read the same. The canonical filters are 17 for the therapists
-  // and one more for the lawyer.
-  assert.equal(statedPhrases().length, 32);
+  // Before the clean-up the chip row was built from the raw phrases: 32 chips
+  // for the therapists, two of which read the same. The canonical filters are
+  // 17 for the therapists and one more for the lawyer.
+  assert.equal(statedByTherapists().length, 32);
+  assert.equal(statedPhrases().length, 33);
   assert.equal(filtersFor(THERAPIST_LIST).length, 17);
   assert.equal(filtersFor(THERAPISTS).length, 18);
   assert.equal(CANONICAL_SPECIALTIES.length, 18);
