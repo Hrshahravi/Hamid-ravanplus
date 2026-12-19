@@ -211,13 +211,34 @@ test('every control keeps a 44px target and no text drops below 12px', async ({ 
   expect(booking.short).toEqual([]);
 });
 
-test('every card has one portrait frame, and none of them is a broken image', async ({
+test('every card shows its colleague’s own photograph, but for the one with a logo', async ({
   page,
 }) => {
   await openDirectory(page);
 
   const list = page.getByTestId('therapist-list');
   await expect(list.getByTestId('portrait')).toHaveCount(44);
+
+  // A card's photograph loads as it comes into view, so each one is scrolled
+  // to before it is judged: a lazy image below the fold has no size yet and
+  // would read as broken.
+  const images = list.getByTestId('portrait').locator('img');
+  const count = await images.count();
+  expect(count).toBe(43);
+  for (let index = 0; index < count; index += 1) {
+    const image = images.nth(index);
+    await image.scrollIntoViewIfNeeded();
+    await expect
+      .poll(
+        () =>
+          image.evaluate((node) => {
+            const picture = node as HTMLImageElement;
+            return picture.complete && picture.naturalWidth > 0;
+          }),
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+  }
 
   const frames = await list.getByTestId('portrait').evaluateAll((nodes) =>
     nodes.map((node) => {
@@ -227,6 +248,7 @@ test('every card has one portrait frame, and none of them is a broken image', as
       return {
         name,
         kind: node.getAttribute('data-portrait'),
+        src: image?.getAttribute('src') ?? null,
         hasImage: Boolean(image),
         loaded: image ? image.complete && image.naturalWidth > 0 : false,
         alt: image?.getAttribute('alt') ?? null,
@@ -235,22 +257,32 @@ test('every card has one portrait frame, and none of them is a broken image', as
   );
 
   expect(frames).toHaveLength(44);
+  const monograms = frames.filter((frame) => frame.kind !== 'photo');
+  // One colleague's card carries the clinic's logo rather than a face, so her
+  // frame keeps the monogram; no face is put where the clinic has none.
+  expect(monograms.map((frame) => frame.name)).toEqual(['مژگان کشوری']);
+
   for (const frame of frames) {
     // Every frame belongs to the colleague whose name is on the card.
     expect(frame.name.length).toBeGreaterThan(2);
-    // A published photograph must load and name the person it belongs to; a
-    // frame without one shows the monogram and carries no image at all.
     if (frame.kind === 'photo') {
       expect(frame.hasImage, frame.name).toBe(true);
       expect(frame.loaded, frame.name).toBe(true);
+      // The photograph names the person it belongs to, and is this repository's
+      // own copy of the clinic's photograph.
       expect(frame.alt, frame.name).toBe(frame.name);
+      expect(frame.src, frame.name).toMatch(/portraits\/[a-z-]+\.webp$/);
     } else {
-      expect(frame.kind, frame.name).toBe('monogram');
       expect(frame.hasImage, frame.name).toBe(false);
     }
   }
 
-  // No card shows a broken photograph while the clinic's permission is pending.
+  // The lead card, added to the list by the clinic, shows her own photograph.
+  const lead = frames.find((frame) => frame.name === 'منیره حاتمی');
+  expect(lead?.kind).toBe('photo');
+  expect(lead?.src).toContain('portraits/hatami.webp');
+
+  // No card shows a broken photograph.
   const broken = await page.evaluate(
     () =>
       Array.from(
@@ -283,23 +315,52 @@ test('the group filter keeps the colleagues who are not therapists out of the li
   await expect(cards(page)).toHaveCount(44);
 });
 
-test('the profile says what its portrait is and links the clinic’s own page', async ({
+test('the profile shows the colleague’s photograph and links the clinic’s own page', async ({
   page,
 }) => {
   await openDirectory(page);
   await openFirstProfile(page);
   const dialog = page.getByRole('dialog');
 
-  // The frame belongs to the profile: the clinic's own photograph is recorded
-  // and kept here, and the profile says it is not shown until the centre allows
-  // it to be republished.
+  // The portrait in the profile is the colleague's own photograph, published
+  // with the clinic's permission, and it names her.
   await expect(dialog.getByTestId('portrait')).toHaveCount(1);
-  await expect(dialog.getByText(/kept in this project/i)).toBeVisible();
+  await expect(dialog.getByTestId('portrait')).toHaveAttribute('data-portrait', 'photo');
+  const image = dialog.getByTestId('portrait').locator('img');
+  await expect(image).toHaveAttribute('alt', 'منیره حاتمی');
+  await expect(image).toHaveAttribute('src', /portraits\/hatami\.webp$/);
+  await expect
+    .poll(
+      () =>
+        image.evaluate((node) => {
+          const picture = node as HTMLImageElement;
+          return picture.complete && picture.naturalWidth > 0;
+        }),
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+  await expect(dialog.getByText(/republished with the centre’s permission/i)).toBeVisible();
 
   const source = dialog.getByRole('link', { name: /official source/i });
   await expect(source).toBeVisible();
   await expect(source).toHaveAttribute('href', /bineshnovin\.com/);
   await expect(source).toHaveAttribute('rel', 'noopener noreferrer');
+});
+
+test('the colleague whose card carries the clinic’s logo keeps her monogram and says why', async ({
+  page,
+}) => {
+  await openDirectory(page);
+  const directory = page.locator(DIRECTORY);
+
+  await directory.getByRole('searchbox').fill('کشوری');
+  await expect(cards(page)).toHaveCount(1);
+  await cards(page).first().getByRole('button', { name: /View profile/ }).click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('portrait')).toHaveAttribute('data-portrait', 'monogram');
+  await expect(dialog.getByTestId('portrait').locator('img')).toHaveCount(0);
+  await expect(dialog.getByText(/sets the clinic’s logo beside this colleague/i)).toBeVisible();
 });
 
 test.describe('on a phone', () => {

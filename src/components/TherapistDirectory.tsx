@@ -307,11 +307,10 @@ function JalaliCalendar({
 /*
  * A colleague's frame.
  *
- * When the clinic's own photograph is published it fills the frame as it is.
- * Until then — and for the colleague whose card carries the clinic's logo
- * instead of a face — a designed monogram stands in, so the layout is finished
- * and the real photograph drops in without a single change to the card. No face
- * is ever generated for a real person.
+ * The clinic's own photograph fills the frame as it is, served from
+ * public/portraits/ with the clinic's permission. The one colleague whose card
+ * carries the clinic's logo instead of a face keeps a designed monogram, so no
+ * face is ever generated for a real person.
  */
 function Portrait({
   name,
@@ -358,8 +357,8 @@ function Portrait({
 
 /*
  * What the profile says about the portrait, so a visitor knows whether the frame
- * holds a real photograph, stands in for one the clinic has not released, or
- * belongs to a colleague whose card carries the clinic's logo instead of a face.
+ * holds the colleague's own photograph, or the monogram that stands in for the
+ * one whose card carries the clinic's logo rather than a face.
  */
 function portraitNoteText(id: string, fa: boolean): string {
   const portrait = portraitFor(id);
@@ -379,8 +378,8 @@ function portraitNoteText(id: string, fa: boolean): string {
       : 'The colleague’s real photograph is on the centre’s official page and kept in this project; until the centre allows it to be republished, the letters stand in.';
   }
   return fa
-    ? 'عکس واقعی این همکار، همان‌گونه که در صفحهٔ رسمی مرکز آمده است.'
-    : 'The colleague’s real photograph, as the centre’s official page publishes it.';
+    ? 'عکس واقعی این همکار، همان‌گونه که در صفحهٔ رسمی مرکز آمده است و با اجازهٔ مرکز بازنشر شده است.'
+    : 'The colleague’s real photograph, as the centre’s official page publishes it, republished with the centre’s permission.';
 }
 
 /* ------------------------------------------------------------------ directory */
@@ -814,10 +813,10 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
           <li key={therapist.id}>
             <article className="spatial-glass flex h-full flex-col gap-3 rounded-3xl p-4">
               {/*
-                The portrait sits beside the name it belongs to, at a fixed size,
-                so a real photograph the clinic allows fills the same frame the
-                monogram stands in today. No face is ever generated for a real
-                person.
+                The portrait sits beside the name it belongs to, at a fixed size.
+                The clinic's own photograph fills the frame here, served from
+                public/portraits/ with the clinic's permission. No face is ever
+                generated for a real person.
               */}
               <div className="flex items-start gap-3.5">
                 <Portrait name={therapist.nameFa} photoUrl={therapist.photoUrl} variant="card" />

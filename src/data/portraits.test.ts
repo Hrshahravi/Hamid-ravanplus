@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  FACE_PORTRAITS,
   PORTRAITS,
   PORTRAIT_REUSE_PERMISSION,
   portraitFor,
@@ -14,12 +15,14 @@ import { THERAPISTS } from './therapists';
  * The portraits, checked against the records and against the files on disk.
  *
  * The point of these tests is that a portrait can never silently drift onto the
- * wrong colleague, point at a file nobody downloaded, or be published while the
- * clinic has not allowed it. A name in an alt text is compared word for word,
- * because that is the only place the clinic says who an image is.
+ * wrong colleague, point at a file nobody downloaded or published, or be shown
+ * without the clinic's permission. A name in an alt text is compared word for
+ * word, because that is the only place the clinic says who an image is.
  */
 
 const ORIGINALS = join(process.cwd(), 'portraits', 'originals');
+const ENHANCED = join(process.cwd(), 'portraits', 'enhanced');
+const PUBLISHED = join(process.cwd(), 'public', 'portraits');
 
 test('every colleague on the clinic page has one portrait recorded', () => {
   assert.equal(PORTRAITS.length, THERAPISTS.length);
@@ -82,16 +85,47 @@ test('every portrait is held in this repository, downloaded as it is', () => {
   assert.deepEqual(missing, []);
 });
 
-test('an unpublished portrait is never the address a card shows', () => {
-  assert.equal(portraitFor('hatami')?.kind, 'portrait');
-  if (PORTRAIT_REUSE_PERMISSION === 'verified') {
-    assert.ok(portraitUrl('hatami')?.endsWith('portraits/hatami.webp'));
-    // The logo beside one colleague is never used as her portrait.
-    assert.equal(portraitUrl('kashouli'), undefined);
-  } else {
-    for (const therapist of THERAPISTS) {
-      assert.equal(therapist.photoUrl, undefined, therapist.id);
-    }
-    assert.equal(portraitUrl('hatami'), undefined);
+test('the clinic has allowed the photographs, so every face is published', () => {
+  assert.equal(PORTRAIT_REUSE_PERMISSION, 'verified');
+  const slug = (id: string) => id.replace(/\s+/g, '-');
+  const faces = PORTRAITS.filter((portrait) => portrait.kind === 'portrait');
+  assert.equal(faces.length, 45);
+
+  for (const portrait of faces) {
+    const url = portraitUrl(portrait.id);
+    assert.ok(url?.endsWith(`portraits/${slug(portrait.id)}.webp`), portrait.id);
+    // The published copy must be the enhanced file itself, not a stand-in.
+    const published = join(PUBLISHED, `${slug(portrait.id)}.webp`);
+    const enhanced = join(ENHANCED, `${slug(portrait.id)}.webp`);
+    assert.ok(existsSync(published), `${portrait.id} is not in public/portraits`);
+    assert.deepEqual(
+      new Uint8Array(readFileSync(published)),
+      new Uint8Array(readFileSync(enhanced)),
+      `${portrait.id} is not the enhanced file`,
+    );
   }
+
+  // The logo beside one colleague is never used as her portrait.
+  assert.equal(portraitUrl('kashouli'), undefined);
+  assert.equal(portraitFor('kashouli')?.kind, 'logo');
+});
+
+test('every card shows its colleague’s own photograph, but for the one with a logo', () => {
+  const slug = (id: string) => id.replace(/\s+/g, '-');
+  for (const therapist of THERAPISTS) {
+    if (therapist.id === 'kashouli') {
+      assert.equal(therapist.photoUrl, undefined);
+    } else {
+      assert.ok(
+        therapist.photoUrl?.endsWith(`portraits/${slug(therapist.id)}.webp`),
+        therapist.id,
+      );
+    }
+  }
+});
+
+test('no photograph is published for a colleague it does not belong to', () => {
+  const published = readdirSync(PUBLISHED).filter((name) => name.endsWith('.webp'));
+  const expected = FACE_PORTRAITS.map((portrait) => `${portrait.id.replace(/\s+/g, '-')}.webp`);
+  assert.deepEqual(published.sort(), expected.sort());
 });

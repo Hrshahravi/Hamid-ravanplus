@@ -12,9 +12,9 @@
  * them as needing confirmation from the clinic.
  *
  * The page does carry each colleague's photograph. Those are recorded, with the
- * person each one belongs to, in src/data/portraits.ts and kept in
- * portraits/originals/. They are not shown on the site until the clinic
- * confirms they may be republished; see that file.
+ * person each one belongs to, in src/data/portraits.ts and served from
+ * public/portraits/. The clinic has granted permission to use them, so each card
+ * and profile shows its real photograph where the clinic has one.
  */
 
 import { portraitUrl } from './portraits';
@@ -61,9 +61,10 @@ export interface Therapist {
   /** Higher comes first in the directory, whatever the chosen sort. */
   priority?: number;
   /**
-   * The portrait shown on the card, when the clinic's own photograph exists and
-   * the clinic has allowed it to be republished. Until then it is undefined and
-   * the card shows its designed monogram panel. Never a generated face.
+   * The portrait shown on the card: the clinic's own photograph, served from
+   * public/portraits/ with the clinic's permission. One colleague's card carries
+   * the clinic's logo rather than a face, so she keeps the monogram. Never a
+   * generated face.
    */
   photoUrl?: string;
   /** Exactly the credentials the source page lists, as codes. */
@@ -186,8 +187,9 @@ export const DEGREE_FA: Record<DegreeCode, string> = {
  * Everything the source page does not state, listed once so the UI can say so.
  *
  * A photograph is no longer on this list: the page does carry one per colleague,
- * and it is recorded in src/data/portraits.ts. It is left out of the site until
- * the centre allows it to be republished, which the profile says in its own line.
+ * and it is recorded in src/data/portraits.ts and shown with the clinic's
+ * permission. The one colleague whose card carries the clinic's logo instead of
+ * a face keeps her monogram, which the profile says in its own line.
  */
 export const MISSING_FIELDS_FA = [
   'شماره تماس مستقیم',

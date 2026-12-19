@@ -30,20 +30,28 @@
  *
  * PERMISSION TO PUBLISH
  *
- * These photographs belong to the people in them and to the clinic. The
- * clinic's page carries no reuse permission, and none has been obtained, so the
- * portraits are PREPARED and NOT PUBLISHED: `portraitUrl` answers undefined
- * until the clinic confirms in writing that they may be republished, and the
- * directory falls back to its designed monogram panel in the meantime. Turning
- * it on is one edit to PORTRAIT_REUSE_PERMISSION below, on the day the clinic
- * says yes. Nothing here claims a permission that has not been given.
+ * These photographs belong to the people in them and to the clinic. The clinic
+ * has granted permission to use the consultants' photographs; the grant is
+ * recorded in PORTRAIT_PERMISSION below, on 2026-12-17, the day it was recorded
+ * in this repository. The portraits are therefore published: `portraitUrl`
+ * answers the file in public/portraits/, and the directory shows each real
+ * photograph in the frame its monogram stood in. One colleague's card carries
+ * the clinic's logo rather than a face (see above), so her frame keeps the
+ * monogram: no face is put where the clinic has none.
  */
+
+/** What the centre allowed, who allowed it and when it was recorded here. */
+export const PORTRAIT_PERMISSION = {
+  grantedBy: 'مرکز مشاوره بینش نوین',
+  record: 'The clinic has granted permission to use the consultants’ photographs.',
+  recordedOn: '2026-12-17',
+} as const;
 
 /** Whether the centre has allowed these photographs to be republished. */
 export type ReusePermission = 'not-verified' | 'verified';
 
-/** The clinic has not answered yet, so the portraits stay unpublished. */
-export const PORTRAIT_REUSE_PERMISSION: ReusePermission = 'not-verified';
+/** The clinic has granted the permission, so the portraits are published. */
+export const PORTRAIT_REUSE_PERMISSION: ReusePermission = 'verified';
 
 /** How the image was tied to the colleague. */
 export type PortraitMatch = 'alt-name' | 'card-order';
@@ -135,9 +143,10 @@ export function portraitFor(id: string): Portrait | undefined {
 /**
  * The address the directory shows, or undefined while publication is unverified.
  *
- * Nothing is served from the clinic's site either: the file is read from this
- * repository only once it is copied into the built site on the day the clinic
- * gives its permission.
+ * The file is read from public/portraits/ in this repository, so it is served by
+ * the site itself and never from the clinic's address at run time. The base is
+ * relative (`./`), so the same address works at the GitHub Pages path and at
+ * the preview's root. The logo beside one colleague is never used as a portrait.
  */
 export function portraitUrl(id: string): string | undefined {
   if (PORTRAIT_REUSE_PERMISSION !== 'verified') return undefined;
