@@ -253,9 +253,9 @@ test('every card has one portrait frame, and none of them is a broken image', as
   // No card shows a broken photograph while the clinic's permission is pending.
   const broken = await page.evaluate(
     () =>
-      Array.from(document.querySelectorAll('[data-testid="therapist-list"] img')).filter(
-        (image) => !image.complete || image.naturalWidth === 0,
-      ).length,
+      Array.from(
+        document.querySelectorAll<HTMLImageElement>('[data-testid="therapist-list"] img'),
+      ).filter((image) => !image.complete || image.naturalWidth === 0).length,
   );
   expect(broken).toBe(0);
 });
