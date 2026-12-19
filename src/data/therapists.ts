@@ -219,12 +219,17 @@ export const CATEGORY_FA: Record<ProfessionalCategory, string> = {
   legal: 'حقوقی',
 };
 
-/** Only these are presented as therapists. The others are shown as staff. */
+/** Only these are therapists, and the public directory lists them and no one else. */
 export const CLINICAL_THERAPISTS = THERAPISTS.filter(
   (therapist) => therapist.category === 'clinical',
 );
 
-/** The colleagues on the page who are not clinicians, kept and labelled. */
+/**
+ * The colleagues on the page who are not clinicians, kept with their category.
+ *
+ * They are the clinic's own staff, so their records stay here; the public
+ * directory lists the therapists only and offers no group selector for them.
+ */
 export const NON_CLINICAL_STAFF = THERAPISTS.filter(
   (therapist) => therapist.category !== 'clinical',
 );

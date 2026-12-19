@@ -8,16 +8,17 @@
  * "روان‌درمانگر فردی"). Printing one chip per phrase therefore showed two
  * chips that read the same and split one specialty's colleagues across them.
  *
- * This file maps every phrase the clinic states to ONE canonical filter. It is
- * a navigation taxonomy: nothing is renamed on a card or a profile, where the
- * source phrase is still printed as the page writes it. No colleague is moved to
- * a specialty the page does not state for them, and no area is dropped: a test
- * fails if a phrase the records state is unmapped, or if a phrase is mapped
- * twice.
+ * This file maps every phrase the clinic states for a THERAPIST to ONE canonical
+ * filter. It is a navigation taxonomy: nothing is renamed on a card or a profile,
+ * where the source phrase is still printed as the page writes it. No colleague
+ * is moved to a specialty the page does not state for them, and no area is
+ * dropped: a test fails if a phrase the records state is unmapped, or if a
+ * phrase is mapped twice.
  *
- * Adding an area for a colleague at the owner's request (see منیره حاتمی in
- * src/data/therapists.ts) means adding its phrase here too, so the filter
- * exists and finds her.
+ * The public directory lists the therapists only (see src/data/therapists.ts),
+ * so the lawyer's own area, «مشاوره حقوق خانواده», is kept on his record but is
+ * not a filter: a filter has to find a therapist. If the clinic ever lists
+ * another therapist in a new area, add its phrase here too.
  */
 
 import { normalizePhrase } from './specialityGroups';
@@ -152,12 +153,6 @@ export const CANONICAL_SPECIALTIES: CanonicalSpecialty[] = [
     labelFa: 'اضطراب و استرس',
     labelEn: 'Anxiety & stress',
     phrasesFa: ['اضطراب و استرس'],
-  },
-  {
-    id: 'legal-family',
-    labelFa: 'مشاورهٔ حقوق خانواده',
-    labelEn: 'Legal family counselling',
-    phrasesFa: ['مشاوره حقوق خانواده'],
   },
 ];
 

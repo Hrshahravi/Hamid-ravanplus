@@ -20,15 +20,8 @@ import { CLINICAL_THERAPISTS, THERAPIST_LIST, THERAPISTS } from './therapists';
  * this file only says which of the clinic's own phrases name the same filter.
  */
 
-/** Every distinct phrase the records state, the lawyers included, as written. */
+/** Every distinct phrase the therapists' records state, as the page writes it. */
 const statedPhrases = (): string[] => {
-  const all = new Set<string>();
-  THERAPISTS.forEach((therapist) => therapist.specialtiesFa.forEach((item) => all.add(item)));
-  return Array.from(all);
-};
-
-/** The phrases the therapists' own list states. */
-const statedByTherapists = (): string[] => {
   const all = new Set<string>();
   THERAPIST_LIST.forEach((therapist) => therapist.specialtiesFa.forEach((item) => all.add(item)));
   return Array.from(all);
@@ -109,33 +102,47 @@ test('the two spellings, a joiner and Arabic letters do not make a second filter
 test('the therapists have seventeen filters, down from thirty-two written phrases', () => {
   // Before the clean-up the chip row was built from the raw phrases: 32 chips
   // for the therapists, two of which read the same. The canonical filters are
-  // 17 for the therapists and one more for the lawyer.
-  assert.equal(statedByTherapists().length, 32);
-  assert.equal(statedPhrases().length, 33);
+  // 17, every one with a therapist behind it.
+  assert.equal(statedPhrases().length, 32);
   assert.equal(filtersFor(THERAPIST_LIST).length, 17);
-  assert.equal(filtersFor(THERAPISTS).length, 18);
-  assert.equal(CANONICAL_SPECIALTIES.length, 18);
+  assert.equal(CANONICAL_SPECIALTIES.length, 17);
 });
 
-test('every colleague is found under every filter they belong to, and no other', () => {
+test('the lawyer’s area stays on his record but is not a filter', () => {
+  // The public directory is therapists-only, so a filter has to find one. His
+  // record is kept inside the data, and its phrase is unmapped rather than lost.
+  const heydari = THERAPISTS.find((therapist) => therapist.id === 'heydari');
+  assert.ok(heydari);
+  assert.ok(heydari.specialtiesFa.includes('مشاوره حقوق خانواده'));
+  assert.equal(specialtyOf('مشاوره حقوق خانواده'), null);
+  assert.deepEqual(specialtiesFor(heydari), []);
+  assert.ok(!CANONICAL_SPECIALTIES.some((specialty) => specialty.id === 'legal-family'));
+});
+
+test('every therapist is found under every filter they belong to, and no other', () => {
   assert.equal(CLINICAL_THERAPISTS.length, 44);
   for (const specialty of CANONICAL_SPECIALTIES) {
-    const found = THERAPISTS.filter((therapist) =>
+    const found = THERAPIST_LIST.filter((therapist) =>
       specialtiesFor(therapist).includes(specialty.id),
     );
-    assert.ok(found.length > 0, `${specialty.id} has nobody`);
-    // Whoever the filter returns must have stated one of its phrases.
-    for (const therapist of found) {
+    assert.ok(found.length > 0, `${specialty.id} has no therapist`);
+    // Whoever the filter returns must have stated one of its phrases, and every
+    // one who stated it is returned: selecting a filter never misses anyone.
+    for (const therapist of THERAPIST_LIST) {
       const stated = therapist.specialtiesFa.map(normalizePhrase);
       const known = specialty.phrasesFa.map(normalizePhrase);
-      assert.ok(
-        stated.some((phrase) => known.includes(phrase)),
-        `${therapist.id} is not stated for ${specialty.id}`,
+      const belongs = stated.some((phrase) => known.includes(phrase));
+      assert.equal(
+        specialtiesFor(therapist).includes(specialty.id),
+        belongs,
+        `${therapist.id} and ${specialty.id}`,
       );
     }
   }
-  // The two colleagues who both wrote psycho-oncology are in the one filter.
-  const oncology = THERAPISTS.filter((therapist) => specialtiesFor(therapist).includes('oncology'));
+  // The two spellings and the owner's added area: one filter returns all four.
+  const oncology = THERAPIST_LIST.filter((therapist) =>
+    specialtiesFor(therapist).includes('oncology'),
+  );
   assert.deepEqual(
     oncology.map((therapist) => therapist.id),
     ['dehghan', 'shajari', 'dana', 'hatami'],

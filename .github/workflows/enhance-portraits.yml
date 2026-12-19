@@ -1,7 +1,14 @@
 name: Enhance the clinic's portraits
 
-# The portrait enhancement pipeline runs here, not on the phone the site was
-# built on: there is no shell there, and the project's contract says so.
+# The portrait pipeline runs here, not on the phone the site was built on: there
+# is no shell there, and the project's contract says so.
+#
+#   1. scripts/cutoutPortraits.py removes each colleague's background with the
+#      birefnet-portrait segmentation model (rembg 2.0.94, MIT) and finds the
+#      face for the framing (opencv-python-headless 5.1.0.95, Apache 2.0).
+#   2. scripts/enhancePortraits.ts sets the square framing, composites on one
+#      uniform studio gray, and finishes the photograph.
+#
 # It reads portraits/originals/, writes portraits/enhanced/ and public/portraits/
 # and never touches an original. A push made with the workflow's own token does
 # not start another run, so this cannot loop.
@@ -10,7 +17,7 @@ on:
     branches: [main]
     paths:
       - 'portraits/**'
-      - 'scripts/enhancePortraits.ts'
+      - 'scripts/**'
       - 'src/data/portraits.ts'
   workflow_dispatch:
 
@@ -25,8 +32,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the background-removal tool
+        run: pip install "rembg[cpu]==2.0.94" "opencv-python-headless==5.1.0.95"
+      - name: Cut each colleague out of their photograph
+        run: python scripts/cutoutPortraits.py
       - run: npm install --no-audit --no-fund
-      - name: Run the enhancement pipeline
+      - name: Set the portraits on the studio gray
         run: npm run portraits:enhance
       - name: Commit the enhanced portraits
         run: |

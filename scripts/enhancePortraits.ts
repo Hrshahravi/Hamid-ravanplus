@@ -1,35 +1,37 @@
 /*
- * The portrait enhancement pipeline.
+ * The portrait finishing pipeline.
  *
- * Runs on GitHub Actions (see .github/workflows/enhance-portraits.yml), because
- * this repository is built on a phone with no shell. Nothing here is generative:
- * no face is redrawn and no detail is invented. It is a careful image-processing
- * pass over the colleague's own photograph, and every step is written down so the
- * result can be judged:
+ * Runs on GitHub Actions (see .github/workflows/enhance-portraits.yml), after
+ * scripts/cutoutPortraits.py has removed each colleague's background with the
+ * birefnet-portrait segmentation model. A phone has no shell.
  *
- *  1. Square, face-centred crop and resize to 1024×1024 — the same framing for
- *     every colleague (sharp's attention strategy, the same one the published set
- *     was made with).
- *  2. Exposure and levels from the luminance percentiles (0.5% and 99.5%), one
- *     curve on all three channels so the colours do not shift; 75% strength.
- *  3. A gentle gray-world white balance, gain clamped to ±6%, 60% strength — it
- *     takes out a colour cast without recolouring anyone.
- *  4. A soft S-curve contrast of +8%.
- *  5. Skin-tone evening only on pixels in the skin hue band: 4% less saturation
- *     and 2% lift. No smoothing, no reshaping, no beauty effect.
- *  6. The real background is quieted towards one studio tone: outside a soft
- *     ellipse around the head and shoulders it is desaturated by up to 22% and
- *     darkened by up to 10%, with a light vignette. The background is not
- *     replaced, segmented or drawn over.
- *  7. Sharpening: sigma 1.0 for a source at least 400 px on its short side;
- *     a small source gets sigma 0.6 with a lower threshold, so the two small
- *     originals (اسحاق رحیمیان 195×183 and الهام واعظ 190×190) are not haloed
- *     or given false detail.
- *  8. WebP, quality 80, effort 6 — written to portraits/enhanced/ and, published,
- *     to public/portraits/.
+ * What this step does, for each colleague's own photograph:
  *
- * The originals in portraits/originals/ are never touched: they are the backup
- * of what the clinic serves. The workflow commits only the enhanced files.
+ *  1. The square framing is set from the FACE: the face's centre is placed on
+ *     the horizontal centre of the frame at 42% from the top, and the frame is
+ *     2.6 × the face's height. So every portrait has the same head size and
+ *     head-and-shoulders composition, whatever the camera distance was. When no
+ *     face was found, the silhouette is used and the run says so.
+ *  2. The cutout is composited on ONE uniform studio gray (#A6A9AD). This is a
+ *     real background replacement: the old background pixels are gone, not
+ *     desaturated. The edges are the segmentation model's own alpha.
+ *  3. Exposure and levels are computed from the SUBJECT pixels only (the gray
+ *     background never skews them): luminance percentiles 0.5% and 99.5%, one
+ *     curve on all three channels, 75% strength.
+ *  4. A gentle gray-world white balance on the subject: gain bounded to ±6%,
+ *     60% strength.
+ *  5. A soft S-curve contrast of +8%.
+ *  6. Skin-tone evening only inside the skin hue band: 4% less saturation and
+ *     a 2% lift. No smoothing, no reshaping, no beauty effect.
+ *  7. A masked unsharp mask on the subject's interior only (the soft edge and
+ *     the gray background are left alone, so no halo is drawn on the
+ *     silhouette): 0.38 for a normal source, 0.2 for a source under 400 px.
+ *  8. WebP at quality 80, written to portraits/enhanced/ and public/portraits/.
+ *
+ * The cutouts come from scripts/cutoutPortraits.py; if one is missing this
+ * step stops with that name rather than publishing a photograph it did not
+ * replace the background of. Nothing here generates, redraws or reshapes a
+ * face. The originals in portraits/originals/ are never written to.
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -38,14 +40,40 @@ import sharp from 'sharp';
 import { FACE_PORTRAITS } from '../src/data/portraits';
 
 const ROOT = process.cwd();
-const ORIGINALS = path.join(ROOT, 'portraits', 'originals');
+const CUTOUTS = path.join(ROOT, 'portraits', 'cutouts');
 const ENHANCED = path.join(ROOT, 'portraits', 'enhanced');
 const PUBLISHED = path.join(ROOT, 'public', 'portraits');
 
 const SIZE = 1024;
 const QUALITY = 80;
-/** A source whose shorter side is under this is enlarged, so it is sharpened gently. */
+/** A source whose shorter side is under this is enlarged, so it is sharpened lightly. */
 const SMALL_SOURCE = 400;
+/** The one studio gray every portrait is set on: a light-to-medium neutral gray. */
+const STUDIO = { r: 166, g: 169, b: 173 };
+
+interface FaceBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+interface CutoutMeta {
+  id: string;
+  file: string;
+  width: number;
+  height: number;
+  face: FaceBox | null;
+  model: string;
+}
+
+interface Crop {
+  left: number;
+  top: number;
+  side: number;
+  /** True when no face was found and the silhouette set the framing. */
+  fallback: boolean;
+}
 
 const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value));
@@ -68,72 +96,127 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** Every step of the enhancement, on a raw 3-channel square buffer. */
-function enhancePixels(data: Buffer, width: number, height: number): void {
-  const pixels = width * height;
+/** The same head-and-shoulders framing for every colleague, set from the face. */
+function cropForFace(face: FaceBox): Crop {
+  const side = Math.max(256, Math.round(2.6 * face.h));
+  const centreX = face.x + face.w / 2;
+  return {
+    left: Math.round(centreX - side / 2),
+    top: Math.round(face.y + face.h / 2 - side * 0.42),
+    side,
+    fallback: false,
+  };
+}
+
+/** No face found: frame the silhouette, and say that the framing is a fallback. */
+function cropForSilhouette(
+  width: number,
+  height: number,
+  alpha: Uint8Array,
+): Crop {
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (alpha[y * width + x] > 128) {
+        if (x < left) left = x;
+        if (x > right) right = x;
+        if (y < top) top = y;
+        if (y > bottom) bottom = y;
+      }
+    }
+  }
+  if (right < 0) {
+    const side = Math.min(width, height);
+    return { left: Math.round((width - side) / 2), top: Math.round((height - side) / 2), side, fallback: true };
+  }
+  const bodyWidth = right - left + 1;
+  const side = Math.max(256, Math.round(Math.max(bodyWidth * 1.9, (bottom - top + 1) * 0.9)));
+  return {
+    left: Math.round((left + right) / 2 - side / 2),
+    top: Math.round(top - side * 0.14),
+    side,
+    fallback: true,
+  };
+}
+
+/*
+ * The subject-only pixel work, on the 1024 RGB buffer with the gray background
+ * and the alpha coverage beside it. Only pixels the segmentation says are the
+ * person are measured and changed; the background stays exactly STUDIO.
+ */
+function finishSubject(
+  rgb: Buffer,
+  alpha: Uint8Array,
+  smallSource: boolean,
+): void {
+  const pixels = SIZE * SIZE;
   const histogram = new Uint32Array(256);
   let sumR = 0;
   let sumG = 0;
   let sumB = 0;
+  let counted = 0;
   for (let i = 0; i < pixels; i += 1) {
-    const r = data[i * 3];
-    const g = data[i * 3 + 1];
-    const b = data[i * 3 + 2];
+    if (alpha[i] < 160) continue;
+    const r = rgb[i * 3];
+    const g = rgb[i * 3 + 1];
+    const b = rgb[i * 3 + 2];
     histogram[Math.round(luminance(r, g, b))] += 1;
     sumR += r;
     sumG += g;
     sumB += b;
+    counted += 1;
   }
+  if (counted < 1000) return;
 
-  // 2. Exposure and levels: one luminance curve, so no channel loses its colour.
-  const low = percentile(histogram, pixels, 0.005);
-  const high = percentile(histogram, pixels, 0.995);
-  const span = Math.max(high - low, 12);
-  const scale = clamp(247 / span, 0.85, 1.7);
+  // Exposure and levels: one luminance curve, from the subject's own pixels.
+  const low = percentile(histogram, counted, 0.005);
+  const high = percentile(histogram, counted, 0.995);
+  const scale = clamp(247 / Math.max(high - low, 12), 0.85, 1.7);
 
-  // 3. White balance: gray-world, bounded and partial.
-  const meanR = sumR / pixels;
-  const meanG = sumG / pixels;
-  const meanB = sumB / pixels;
+  // White balance: gray-world on the subject, bounded and partial.
+  const meanR = sumR / counted;
+  const meanG = sumG / counted;
+  const meanB = sumB / counted;
   const gray = (meanR + meanG + meanB) / 3;
   const gainR = 1 + 0.6 * (clamp(gray / Math.max(meanR, 1), 0.94, 1.06) - 1);
   const gainG = 1 + 0.6 * (clamp(gray / Math.max(meanG, 1), 0.94, 1.06) - 1);
   const gainB = 1 + 0.6 * (clamp(gray / Math.max(meanB, 1), 0.94, 1.06) - 1);
 
-  const centreX = 0.5 * width;
-  const centreY = 0.44 * height;
-  const radiusX = 0.4 * width;
-  const radiusY = 0.48 * height;
-
   for (let i = 0; i < pixels; i += 1) {
-    const x = i % width;
-    const y = (i - x) / width;
-    let r = data[i * 3];
-    let g = data[i * 3 + 1];
-    let b = data[i * 3 + 2];
+    const coverage = alpha[i];
+    if (coverage < 6) continue;
+    // The soft edge is left out of the curve, so the gray never picks up a halo.
+    const weight = smoothstep(8, 232, coverage);
+    if (weight <= 0) continue;
+    let r = rgb[i * 3];
+    let g = rgb[i * 3 + 1];
+    let b = rgb[i * 3 + 2];
+    const beforeR = r;
+    const beforeG = g;
+    const beforeB = b;
 
-    // 2. Levels, at 75% strength so a dark photograph is lifted, not flattened.
     r += 0.75 * (clamp((r - low) * scale + 4, 0, 255) - r);
     g += 0.75 * (clamp((g - low) * scale + 4, 0, 255) - g);
     b += 0.75 * (clamp((b - low) * scale + 4, 0, 255) - b);
 
-    // 3. White balance.
     r *= gainR;
     g *= gainG;
     b *= gainB;
 
-    // 4. A soft S-curve: +8% contrast around mid-grey.
     r = (r - 127.5) * 1.08 + 127.5;
     g = (g - 127.5) * 1.08 + 127.5;
     b = (b - 127.5) * 1.08 + 127.5;
 
-    // 5. Skin-tone evening, only inside the skin hue band.
+    // Skin-tone evening, only inside the skin hue band.
     const max = Math.max(r, g, b);
     const min = Math.min(r, g, b);
     const delta = max - min;
     if (delta > 8 && max > 60) {
       let hue = 0;
-      if (max === r) hue = 60 * ((((g - b) / delta) % 6) + 6) % 360;
+      if (max === r) hue = 60 * (((((g - b) / delta) % 6) + 6) % 6);
       else if (max === g) hue = 60 * ((b - r) / delta + 2);
       else hue = 60 * ((r - g) / delta + 4);
       const saturation = delta / max;
@@ -145,22 +228,31 @@ function enhancePixels(data: Buffer, width: number, height: number): void {
       }
     }
 
-    // 6. The real background, quieted towards one studio tone.
-    const dx = (x - centreX) / radiusX;
-    const dy = (y - centreY) / radiusY;
-    const weight = smoothstep(0.9, 1.4, Math.sqrt(dx * dx + dy * dy));
-    if (weight > 0) {
-      const grey = luminance(r, g, b);
-      const keep = 1 - 0.22 * weight;
-      const shade = 1 - 0.1 * weight;
-      r = (grey + (r - grey) * keep) * shade;
-      g = (grey + (g - grey) * keep) * shade;
-      b = (grey + (b - grey) * keep) * shade;
-    }
+    rgb[i * 3] = clamp(Math.round(beforeR + weight * (r - beforeR)), 0, 255);
+    rgb[i * 3 + 1] = clamp(Math.round(beforeG + weight * (g - beforeG)), 0, 255);
+    rgb[i * 3 + 2] = clamp(Math.round(beforeB + weight * (b - beforeB)), 0, 255);
+  }
 
-    data[i * 3] = clamp(Math.round(r), 0, 255);
-    data[i * 3 + 1] = clamp(Math.round(g), 0, 255);
-    data[i * 3 + 2] = clamp(Math.round(b), 0, 255);
+  // A masked unsharp mask: the subject's interior only, never the edge or the
+  // gray, so the silhouette keeps no halo.
+  const amount = smallSource ? 0.2 : 0.38;
+  const source = Buffer.from(rgb);
+  for (let y = 1; y < SIZE - 1; y += 1) {
+    for (let x = 1; x < SIZE - 1; x += 1) {
+      const i = y * SIZE + x;
+      if (alpha[i] < 248) continue;
+      for (let c = 0; c < 3; c += 1) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            sum += source[((y + dy) * SIZE + (x + dx)) * 3 + c];
+          }
+        }
+        const blur = sum / 9;
+        const value = source[i * 3 + c];
+        rgb[i * 3 + c] = clamp(Math.round(value + amount * (value - blur)), 0, 255);
+      }
+    }
   }
 }
 
@@ -169,46 +261,90 @@ async function main(): Promise<void> {
   await mkdir(PUBLISHED, { recursive: true });
 
   let done = 0;
+  let fallbacks: string[] = [];
   let failed = 0;
   for (const portrait of FACE_PORTRAITS) {
     const slug = portrait.id.replace(/\s+/g, '-');
-    const source = path.join(ORIGINALS, portrait.file);
-    const target = path.join(ENHANCED, `${slug}.webp`);
-    const published = path.join(PUBLISHED, `${slug}.webp`);
     try {
-      const input = await readFile(source);
-      const meta = await sharp(input).metadata();
-      const shortSide = Math.min(meta.width ?? 0, meta.height ?? 0);
-      const small = shortSide < SMALL_SOURCE;
-
-      const square = await sharp(input)
-        .rotate()
-        .resize({ width: SIZE, height: SIZE, fit: 'cover', position: sharp.strategy.attention })
-        .removeAlpha()
+      const meta: CutoutMeta = JSON.parse(
+        await readFile(path.join(CUTOUTS, `${slug}.json`), 'utf8'),
+      );
+      const cutout = await readFile(path.join(CUTOUTS, `${slug}.png`));
+      const { data: rawRgba, info } = await sharp(cutout)
+        .ensureAlpha()
         .raw()
         .toBuffer({ resolveWithObject: true });
+      if (info.channels !== 4) throw new Error('the cutout has no alpha channel');
 
-      if (square.info.channels !== 3) {
-        throw new Error(`${portrait.file} did not give three channels`);
+      const alphaOf = (channels: number): Uint8Array => {
+        const out = new Uint8Array(info.width * info.height);
+        for (let i = 0; i < out.length; i += 1) out[i] = rawRgba[i * channels + 3];
+        return out;
+      };
+      const cutoutAlpha = alphaOf(4);
+
+      const crop = meta.face
+        ? cropForFace(meta.face)
+        : cropForSilhouette(info.width, info.height, cutoutAlpha);
+      if (crop.fallback) fallbacks.push(portrait.id);
+
+      // Pad the cutout so the square frame can reach past the photograph's
+      // edge; the padding is transparent, so it becomes studio gray.
+      const padTop = Math.max(0, -crop.top);
+      const padLeft = Math.max(0, -crop.left);
+      const padBottom = Math.max(0, crop.top + crop.side - info.height);
+      const padRight = Math.max(0, crop.left + crop.side - info.width);
+      let padded = sharp(cutout).ensureAlpha();
+      if (padTop || padBottom || padLeft || padRight) {
+        padded = padded.extend({
+          top: padTop,
+          bottom: padBottom,
+          left: padLeft,
+          right: padRight,
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        });
       }
-      enhancePixels(square.data, square.info.width, square.info.height);
+      const frame = await padded
+        .extract({
+          left: crop.left + padLeft,
+          top: crop.top + padTop,
+          width: crop.side,
+          height: crop.side,
+        })
+        .png()
+        .toBuffer();
 
-      const output = await sharp(square.data, {
-        raw: { width: square.info.width, height: square.info.height, channels: 3 },
+      // The background is replaced here: the cutout is flattened onto the one
+      // studio gray, so every old background pixel is gone.
+      const rgb = await sharp(frame)
+        .flatten({ background: STUDIO })
+        .resize({ width: SIZE, height: SIZE, fit: 'fill' })
+        .removeAlpha()
+        .raw()
+        .toBuffer();
+      const alpha = await sharp(frame)
+        .ensureAlpha()
+        .extractChannel('alpha')
+        .resize({ width: SIZE, height: SIZE, fit: 'fill' })
+        .raw()
+        .toBuffer();
+
+      const smallSource = Math.min(meta.width, meta.height) < SMALL_SOURCE;
+      finishSubject(rgb, alpha, smallSource);
+
+      const output = await sharp(rgb, {
+        raw: { width: SIZE, height: SIZE, channels: 3 },
       })
-        .sharpen(
-          small
-            ? { sigma: 0.6, m1: 0.25, m2: 0.3 }
-            : { sigma: 1, m1: 0.5, m2: 0.6 },
-        )
         .webp({ quality: QUALITY, effort: 6 })
         .toBuffer();
 
-      await writeFile(target, output);
-      await writeFile(published, output);
+      await writeFile(path.join(ENHANCED, `${slug}.webp`), output);
+      await writeFile(path.join(PUBLISHED, `${slug}.webp`), output);
       done += 1;
       console.log(
-        `${portrait.id}: ${shortSide}px source${small ? ' (gentle sharpen)' : ''}, ${(input.byteLength / 1024).toFixed(0)} KB → ${(output.byteLength / 1024).toFixed(0)} KB`,
+        `${portrait.id}: ${meta.face ? 'framed on the face' : 'framed on the silhouette (fallback)'}, ` +
+          `${smallSource ? 'small source, light sharpen' : 'normal sharpen'}, ` +
+          `${(output.byteLength / 1024).toFixed(0)} KB`,
       );
     } catch (error) {
       failed += 1;
@@ -216,7 +352,10 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log(`${done} portraits enhanced, ${failed} failed, of ${FACE_PORTRAITS.length}`);
+  console.log(`${done} portraits set on the studio gray, ${failed} failed, of ${FACE_PORTRAITS.length}`);
+  if (fallbacks.length > 0) {
+    console.log(`Framed on the silhouette, not the face: ${fallbacks.join(', ')}`);
+  }
   if (failed > 0) process.exitCode = 1;
 }
 

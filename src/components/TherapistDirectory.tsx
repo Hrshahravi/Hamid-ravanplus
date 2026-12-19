@@ -16,16 +16,12 @@ import {
 } from 'lucide-react';
 import { LocaleCode } from '../types/mindsync';
 import {
-  CATEGORY_FA,
   CREDENTIAL_FA,
   DEGREE_FA,
   MISSING_FIELDS_FA,
-  NON_CLINICAL_STAFF,
   SOURCE_URL,
-  THERAPISTS,
   THERAPIST_LIST,
   isPinned,
-  type ProfessionalCategory,
 } from '../data/therapists';
 import { PORTRAIT_REUSE_PERMISSION, portraitFor } from '../data/portraits';
 import { filtersFor, specialtyLabel, specialtiesFor } from '../data/specialties';
@@ -48,6 +44,12 @@ import {
  * the centre's own page. Nothing is invented: a field the page does not state is
  * shown as needing confirmation, and no availability, price or phone number is ever
  * made up.
+ *
+ * The public directory lists THE THERAPISTS ONLY: the colleagues the clinic's page
+ * presents as providing therapeutic or psychological consultation. The two others
+ * on the page — a lawyer and the website and finance colleague — are kept in the
+ * records (they are the clinic's own staff) but are not listed, searched or
+ * filtered here, and no group selector is offered for them.
  *
  * Booking here is a REQUEST. There is no clinic schedule connected to this build
  * and no backend on GitHub Pages, so the form records the request in this browser,
@@ -392,12 +394,6 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   const [query, setQuery] = useState('');
   const [specialty, setSpecialty] = useState('all');
   const [mode, setMode] = useState<'all' | ConsultationMode>('all');
-  /*
-   * Who the directory shows: the clinic's therapists, or its other colleagues —
-   * the lawyer and the staff who are not clinicians. A filter is offered only
-   * for a group that has someone in it.
-   */
-  const [category, setCategory] = useState<ProfessionalCategory>('clinical');
   /* A phone shows the first row of specialities; this opens the rest. */
   const [allSpecialties, setAllSpecialties] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -422,24 +418,18 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   }, []);
 
   /*
-   * The list being browsed: the therapists by default, because they are who the
-   * page is for. A colleague who is not one is never mixed into the therapists'
-   * list; they are shown under their own heading when asked for.
+   * The list being browsed: the clinic's therapists, and only them. The lawyer
+   * and the website colleague stay in src/data/therapists.ts (they are the
+   * clinic's own staff) but are not listed, searched or filtered here.
    *
    * This is declared before the filters below: a filter is built from this
    * list, and reading it before its declaration stopped the whole screen with a
    * temporal-dead-zone error.
    */
-  const base = useMemo(
-    () =>
-      category === 'clinical'
-        ? THERAPIST_LIST
-        : NON_CLINICAL_STAFF.filter((colleague) => colleague.category === category),
-    [category],
-  );
+  const base = THERAPIST_LIST;
 
   /*
-   * The canonical filters, taken from the records through the taxonomy in
+   * The canonical filters, taken from the therapists through the taxonomy in
    * src/data/specialties.ts rather than from the raw phrases. One chip per
    * specialty: «سایکوآنکولوژی» was printed twice, with and without a
    * zero-width joiner, and «زوج درمانی» and «زوج درمانگر» split one
@@ -479,16 +469,6 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   }, []);
   const offersOnline = modeOptions.includes('online');
 
-  /* The groups on offer, built from the records rather than assumed. */
-  const categoryOptions = useMemo(() => {
-    const options: ProfessionalCategory[] = ['clinical'];
-    if (NON_CLINICAL_STAFF.some((colleague) => colleague.category === 'legal')) options.push('legal');
-    if (NON_CLINICAL_STAFF.some((colleague) => colleague.category === 'administrative')) {
-      options.push('administrative');
-    }
-    return options;
-  }, []);
-
   const filtered = useMemo(() => {
     const needle = query.trim();
     /* A filter narrows the list; it never moves the pinned therapist out of the
@@ -508,18 +488,13 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   }, [base, query, specialty, mode, fa]);
 
   /*
-   * The profile is looked up among every colleague on the page, not only the
-   * therapists: the lawyer and the staff have a profile too, and looking them up
-   * in the therapists' list alone left their own button doing nothing.
-   *
-   * The ordered list is asked first, because it is where the pinned priority
-   * lives: a record read from the unordered list lost it, and her profile was
-   * shown without its featured badge.
+   * The profile is looked up in the ordered therapists' list, which is where the
+   * pinned priority lives: a record read from the unordered records lost it,
+   * and her profile was shown without its featured badge. Every card in the
+   * directory is in that list, so every card's own button opens its profile.
    */
   const open = openId
-    ? THERAPIST_LIST.find((therapist) => therapist.id === openId) ??
-      THERAPISTS.find((therapist) => therapist.id === openId) ??
-      null
+    ? THERAPIST_LIST.find((therapist) => therapist.id === openId) ?? null
     : null;
 
   /* Nothing matched: one action takes the reader back to the whole list. */
@@ -527,7 +502,6 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     setQuery('');
     setSpecialty('all');
     setMode('all');
-    setCategory('clinical');
   };
 
   const resetFlow = () => {
@@ -678,8 +652,8 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
         </h2>
         <p className="max-w-2xl text-xs leading-relaxed text-slate-400">
           {fa
-            ? 'فهرست همکاران مرکز مشاوره بینش نوین، همان‌گونه که در صفحهٔ رسمی این مرکز آمده است. اطلاعاتی که آن صفحه ذکر نکرده، در اینجا خالی است و باید از خود کلینیک تأیید شود.'
-            : 'The colleagues of the Binesh Novin centre, as listed on its official page. Anything that page does not state is left empty here and needs confirmation from the clinic.'}
+            ? 'فهرست درمانگران مرکز مشاوره بینش نوین، همان‌گونه که در صفحهٔ رسمی این مرکز آمده است. اطلاعاتی که آن صفحه ذکر نکرده، در اینجا خالی است و باید از خود کلینیک تأیید شود.'
+            : 'The therapists of the Binesh Novin centre, as listed on its official page. Anything that page does not state is left empty here and needs confirmation from the clinic.'}
         </p>
         <a
           href={SOURCE_URL}
@@ -705,37 +679,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
             className="h-11 w-full min-w-0 rounded-2xl border border-white/15 bg-white/5 ps-10 pe-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
           />
         </div>
-        {/*
-          Who the list shows. Two colleagues on the source page are not
-          therapists, so they are kept out of the therapists' list and offered
-          under their own heading instead of being mixed in with them.
-        */}
-        {categoryOptions.length > 1 && (
-          <div
-            role="group"
-            aria-label={fa ? 'گروهٔ همکاران' : 'Colleague group'}
-            className="flex flex-wrap gap-2"
-          >
-            {categoryOptions.map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={category === option}
-                onClick={() => {
-                  setCategory(option);
-                  setSpecialty('all');
-                }}
-                className={`inline-flex min-h-[44px] items-center rounded-xl px-3.5 text-xs font-medium ${category === option ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
-              >
-                {option === 'clinical'
-                  ? fa
-                    ? `درمانگران (${THERAPIST_LIST.length})`
-                    : `Therapists (${THERAPIST_LIST.length})`
-                  : `${CATEGORY_FA[option]} (${NON_CLINICAL_STAFF.filter((colleague) => colleague.category === option).length})`}
-              </button>
-            ))}
-          </div>
-        )}
+        {/* The directory lists the therapists only; there is no group selector. */}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -798,12 +742,12 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
         </div>
         <p className="text-xs leading-relaxed text-slate-400">
           {fa
-            ? `${filtered.length} نفر از ${base.length} همکار.`
-            : `${filtered.length} of ${base.length} colleagues.`}
+            ? `${filtered.length} نفر از ${base.length} درمانگر.`
+            : `${filtered.length} of ${base.length} therapists.`}
           {!offersOnline &&
             (fa
-              ? ' منبع رسمی، مشاورهٔ آنلاین را برای مرکز ذکر کرده است، نه برای هر همکار؛ پس فیلتر «آنلاین» تا زمانی که کلینیک وضعیت هر فرد را اعلام کند نمایش داده نمی‌شود.'
-              : ' The official page states online consultation for the centre, not for each colleague; the online filter appears once the clinic states it per person.')}
+              ? ' منبع رسمی، مشاورهٔ آنلاین را برای مرکز ذکر کرده است، نه برای هر درمانگر؛ پس فیلتر «آنلاین» تا زمانی که کلینیک وضعیت هر فرد را اعلام کند نمایش داده نمی‌شود.'
+              : ' The official page states online consultation for the centre, not for each therapist; the online filter appears once the clinic states it per person.')}
         </p>
       </div>
 
@@ -815,8 +759,8 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
           </p>
           <p className="leading-relaxed">
             {fa
-              ? 'همهٔ همکاران مرکز در فهرست هستند؛ هیچ‌کدام با جست‌وجو و فیلترهای کنونی هم‌خوان نشد.'
-              : 'Every colleague of the centre is in the list; none matches this search and these filters.'}
+              ? 'همهٔ درمانگران مرکز در فهرست هستند؛ هیچ‌کدام با جست‌وجو و فیلترهای کنونی هم‌خوان نشد.'
+              : 'Every therapist of the centre is in the list; none matches this search and these filters.'}
           </p>
           <button
             type="button"
@@ -917,11 +861,6 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   <p className="mt-1 text-xs leading-relaxed text-sky-200/90">
                     {therapist.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
                   </p>
-                  {therapist.category !== 'clinical' && (
-                    <p className="mt-1 inline-flex rounded-lg border border-white/15 bg-white/[0.06] px-2 py-0.5 text-xs text-slate-300">
-                      {CATEGORY_FA[therapist.category]}
-                    </p>
-                  )}
                 </div>
               </div>
 
@@ -957,9 +896,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                 }}
                 className="mt-auto inline-flex min-h-[44px] items-center justify-center rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-200"
               >
-                {therapist.category === 'clinical'
-                  ? fa ? 'مشاهدهٔ پروفایل و درخواست وقت' : 'View profile & request an appointment'
-                  : fa ? 'مشاهدهٔ پروفایل' : 'View profile'}
+                {fa ? 'مشاهدهٔ پروفایل و درخواست وقت' : 'View profile & request an appointment'}
               </button>
             </article>
             )}
@@ -1051,11 +988,6 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   <h3 id="therapist-profile-title" className="font-display text-lg font-semibold text-slate-50">
                     {open.nameFa}
                   </h3>
-                  {open.category !== 'clinical' && (
-                    <p className="mt-1 inline-flex rounded-lg border border-white/15 bg-white/[0.06] px-2 py-0.5 text-xs text-slate-300">
-                      {CATEGORY_FA[open.category]}
-                    </p>
-                  )}
                   <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
                     {open.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
                   </p>
@@ -1144,14 +1076,6 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   {fa ? 'صفحهٔ رسمی این همکار در منبع' : 'This colleague’s official source'}
                 </a>
               </div>
-            )}
-
-            {step === 0 && open.category !== 'clinical' && (
-              <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs leading-relaxed text-slate-300">
-                {fa
-                  ? 'این همکار، درمانگر نیست و وقت مشاوره نمی‌پذیرد؛ نام و نقش او فقط برای شناسایی کارکنان مرکز آمده است.'
-                  : 'This colleague is not a therapist and does not take consultations. Their name and role are listed to identify the centre’s staff.'}
-              </p>
             )}
 
             {step === 0 && open.category === 'clinical' && (

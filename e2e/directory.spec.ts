@@ -399,27 +399,42 @@ test('every card shows its colleague’s own photograph, but for the one with a 
   expect(broken).toBe(0);
 });
 
-test('the group filter keeps the colleagues who are not therapists out of the list', async ({
+test('only the clinic’s therapists are listed, and the other two colleagues are not', async ({
   page,
 }) => {
   await openDirectory(page);
   const directory = page.locator(DIRECTORY);
 
-  // The clinic's two other colleagues are offered under their own heading and
-  // are never mixed into the therapists' list.
+  // The directory lists the 44 therapists only; the group selector that used
+  // to offer the lawyer and the website colleague is gone.
   await expect(cards(page)).toHaveCount(44);
-  await directory.getByRole('button', { name: 'حقوقی (1)' }).click();
-  await expect(cards(page)).toHaveCount(1);
-  await expect(cards(page).first()).toContainText('محمدرضا حیدری');
+  await expect(directory.getByRole('button', { name: /Therapists \(\d+\)|حقوقی|اداری و فنی/ })).toHaveCount(0);
 
-  await cards(page).first().getByRole('button', { name: /View profile/ }).click();
+  // The lawyer and the website colleague cannot be reached by search either.
+  for (const name of ['محمدرضا حیدری', 'ابوالفضل امین زاده']) {
+    await directory.getByRole('searchbox').fill(name);
+    await expect(directory.getByRole('status'), name).toContainText(
+      'No therapist matches this search',
+    );
+    await expect(page.getByTestId('therapist-list'), name).toHaveCount(0);
+  }
+
+  // Nor through a specialty: the lawyer's own area is kept on his record but
+  // is not a filter, because a filter has to find a therapist.
+  await directory.getByRole('searchbox').fill('');
+  await expect(cards(page)).toHaveCount(44);
+  const chips = await directory.locator('button[aria-pressed]').evaluateAll((nodes) =>
+    nodes.map((node) => node.textContent?.replace(/\s+/g, ' ').trim() ?? ''),
+  );
+  expect(chips).not.toContain('مشاورهٔ حقوق خانواده');
+
+  // Every listed profile opens, and every one of them is a therapist.
+  const first = cards(page).first();
+  await expect(first).toContainText('منیره حاتمی');
+  await first.getByRole('button', { name: /View profile/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText(/does not take consultations/i)).toBeVisible();
-
-  await page.keyboard.press('Escape');
-  await directory.getByRole('button', { name: 'Therapists (44)' }).click();
-  await expect(cards(page)).toHaveCount(44);
+  await expect(dialog).not.toContainText('does not take consultations');
 });
 
 test('the profile shows the colleague’s photograph and links the clinic’s own page', async ({
