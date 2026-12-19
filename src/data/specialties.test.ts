@@ -139,13 +139,14 @@ test('every therapist is found under every filter they belong to, and no other',
       );
     }
   }
-  // The two spellings and the owner's added area: one filter returns all four.
+  // The two spellings and the owner's added area: one filter returns all four,
+  // with the pinned colleague leading the list.
   const oncology = THERAPIST_LIST.filter((therapist) =>
     specialtiesFor(therapist).includes('oncology'),
   );
   assert.deepEqual(
     oncology.map((therapist) => therapist.id),
-    ['dehghan', 'shajari', 'dana', 'hatami'],
+    ['hatami', 'dehghan', 'shajari', 'dana'],
   );
 });
 

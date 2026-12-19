@@ -289,12 +289,15 @@ async function main(): Promise<void> {
       if (crop.fallback) fallbacks.push(portrait.id);
 
       // Pad the cutout so the square frame can reach past the photograph's
-      // edge; the padding is transparent, so it becomes studio gray.
+      // edge; the padding is transparent, so it becomes studio gray. The
+      // padding and the extraction are two sharp calls on purpose: sharp runs
+      // the operations of one pipeline in its own fixed order, and an extract
+      // listed before the extend failed with "bad extract area".
       const padTop = Math.max(0, -crop.top);
       const padLeft = Math.max(0, -crop.left);
       const padBottom = Math.max(0, crop.top + crop.side - info.height);
       const padRight = Math.max(0, crop.left + crop.side - info.width);
-      let padded = sharp(cutout).ensureAlpha();
+      let padded = await sharp(cutout).ensureAlpha();
       if (padTop || padBottom || padLeft || padRight) {
         padded = padded.extend({
           top: padTop,
@@ -304,7 +307,8 @@ async function main(): Promise<void> {
           background: { r: 0, g: 0, b: 0, alpha: 0 },
         });
       }
-      const frame = await padded
+      const paddedImage = await padded.png().toBuffer();
+      const frame = await sharp(paddedImage)
         .extract({
           left: crop.left + padLeft,
           top: crop.top + padTop,

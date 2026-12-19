@@ -35,6 +35,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Cache the cutouts and the model
+        uses: actions/cache@v4
+        with:
+          path: |
+            portraits/cutouts
+            ~/.rembg
+          key: portraits-${{ hashFiles('scripts/cutoutPortraits.py', 'src/data/portraits.ts') }}-${{ hashFiles('portraits/originals/*') }}
       - name: Install the background-removal tool
         run: pip install "rembg[cpu]==2.0.94" "opencv-python-headless==5.1.0.95"
       - name: Cut each colleague out of their photograph

@@ -64,21 +64,28 @@ def detect_face(image: Image.Image) -> dict[str, int] | None:
     """The largest frontal face, as a box in this image's pixels."""
     if cv2 is None:
         return None
+    data = getattr(cv2, "data", None)
+    if data is None:
+        print("  face detection unavailable: cv2.data is missing")
+        return None
     try:
-        cascade = cv2.CascadeClassifier(
-            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
-        )
         gray = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2GRAY)
-        faces = cascade.detectMultiScale(
-            gray, scaleFactor=1.08, minNeighbors=5, minSize=(48, 48)
-        )
     except Exception as error:  # noqa: BLE001 - reported, never fatal
         print(f"  face detection failed: {error}")
         return None
-    if len(faces) == 0:
-        return None
-    x, y, w, h = max(faces, key=lambda box: int(box[2]) * int(box[3]))
-    return {"x": int(x), "y": int(y), "w": int(w), "h": int(h)}
+    # The positions are passed positionally: OpenCV's named arguments differ
+    # between releases, and a keyword mismatch silently found no face at all.
+    for name in ("haarcascade_frontalface_default.xml", "haarcascade_frontalface_alt2.xml"):
+        try:
+            cascade = cv2.CascadeClassifier(data.haarcascades + name)
+            faces = cascade.detectMultiScale(gray, 1.08, 5, 0, (48, 48))
+        except Exception as error:  # noqa: BLE001 - reported, never fatal
+            print(f"  face detection failed ({name}): {error}")
+            continue
+        if len(faces) > 0:
+            x, y, w, h = max(faces, key=lambda box: int(box[2]) * int(box[3]))
+            return {"x": int(x), "y": int(y), "w": int(w), "h": int(h)}
+    return None
 
 
 def main() -> int:
