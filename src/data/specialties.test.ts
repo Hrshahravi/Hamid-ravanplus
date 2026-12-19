@@ -70,18 +70,40 @@ test('no two filters carry the same label, in either language', () => {
   assert.equal(specialtyLabel('oncology', true), 'سایکوانکولوژی');
 });
 
-test('the zero-width joiner, an Arabic yeh or kaf, and spaces do not make a second filter', () => {
-  assert.equal(specialtyOf('سایکوانکولوژی')?.id, 'oncology');
-  assert.equal(specialtyOf('سایکوآنکولوژی')?.id, 'oncology');
-  assert.equal(specialtyOf('سایکو\u200cآنکولوژی')?.id, 'oncology');
+test('the two spellings, a joiner and Arabic letters do not make a second filter', () => {
+  /*
+   * The clinic wrote «سایکوانکولوژی» in one card and «سایکوآنکولوژی» (with آ) in
+   * another: two phrases, one specialty. The phrases are taken from the
+   * taxonomy and the joiner is written as an escape, so no invisible character
+   * typed into this file can make the test say something other than what it
+   * checks.
+   */
+  const oncology = CANONICAL_SPECIALTIES.find((specialty) => specialty.id === 'oncology');
+  assert.ok(oncology);
+  const [first, second] = oncology.phrasesFa;
+  assert.equal(specialtyOf(first)?.id, 'oncology');
+  assert.equal(specialtyOf(second)?.id, 'oncology');
+
+  // The two spellings the clinic wrote are different strings, one filter.
+  assert.notEqual(first, second);
+  assert.equal(specialtyOf(first)?.id, specialtyOf(second)?.id);
+
+  // A zero-width joiner is what a Persian keyboard writes in place of a space.
+  const withJoiner = `${first.slice(0, 4)}\u200c${first.slice(4)}`;
+  assert.notEqual(withJoiner, first);
+  assert.equal(specialtyOf(withJoiner)?.id, 'oncology');
+
+  // Spaces around and inside a phrase do not make a second filter.
   assert.equal(specialtyOf('  مشاوره   خانواده  ')?.id, 'family');
-  assert.equal(specialtyOf('مشاوره\u200cفردی')?.id, 'individual');
+  assert.equal(specialtyOf('مشاوره  فردی')?.id, 'individual');
+
+  // Arabic yeh and kaf, as an Arabic keyboard writes them, are the same letters.
+  const arabic = first.replace(/\u06cc/g, '\u064a').replace(/\u06a9/g, '\u0643');
+  assert.notEqual(arabic, first);
+  assert.equal(specialtyOf(arabic)?.id, 'oncology');
+
   // An unknown phrase is never guessed into a filter.
   assert.equal(specialtyOf('حوزه‌ای که در منبع نیست'), null);
-  assert.equal(
-    normalizePhrase('سایکو\u200cآنکولوژی'),
-    normalizePhrase('سایکوانکولوژی'),
-  );
 });
 
 test('the therapists have seventeen filters, down from thirty-two written phrases', () => {
