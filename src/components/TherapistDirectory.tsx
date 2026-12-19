@@ -511,8 +511,16 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
    * The profile is looked up among every colleague on the page, not only the
    * therapists: the lawyer and the staff have a profile too, and looking them up
    * in the therapists' list alone left their own button doing nothing.
+   *
+   * The ordered list is asked first, because it is where the pinned priority
+   * lives: a record read from the unordered list lost it, and her profile was
+   * shown without its featured badge.
    */
-  const open = openId ? THERAPISTS.find((therapist) => therapist.id === openId) ?? null : null;
+  const open = openId
+    ? THERAPIST_LIST.find((therapist) => therapist.id === openId) ??
+      THERAPISTS.find((therapist) => therapist.id === openId) ??
+      null
+    : null;
 
   /* Nothing matched: one action takes the reader back to the whole list. */
   const clearFilters = () => {
