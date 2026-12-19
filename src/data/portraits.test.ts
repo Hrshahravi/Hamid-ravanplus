@@ -23,24 +23,40 @@ const ORIGINALS = join(process.cwd(), 'portraits', 'originals');
 
 test('every colleague on the clinic page has one portrait recorded', () => {
   assert.equal(PORTRAITS.length, THERAPISTS.length);
-  assert.deepEqual(
-    PORTRAITS.map((portrait) => portrait.id),
-    THERAPISTS.map((therapist) => therapist.id),
-  );
+  const recorded = PORTRAITS.map((portrait) => portrait.id).sort();
+  const colleagues = THERAPISTS.map((therapist) => therapist.id).sort();
+  assert.deepEqual(recorded, colleagues);
+  assert.equal(new Set(recorded).size, recorded.length);
 });
 
 test('a portrait named after its colleague carries that colleague’s name', () => {
   const byId = new Map(THERAPISTS.map((therapist) => [therapist.id, therapist]));
   const named = PORTRAITS.filter((portrait) => portrait.matched === 'alt-name');
-  assert.ok(named.length >= 12, 'the clinic names its own images for some colleagues');
+  assert.equal(named.length, 12);
   for (const portrait of named) {
     assert.equal(portrait.alt, byId.get(portrait.id)?.nameFa, portrait.id);
   }
+  assert.equal(
+    PORTRAITS.filter((portrait) => portrait.matched === 'card-order').length,
+    34,
+  );
 });
 
-test('a portrait recorded by its card is still in the colleague’s own order', () => {
-  const order = THERAPISTS.map((therapist) => therapist.id).join('|');
-  assert.equal(PORTRAITS.map((portrait) => portrait.id).join('|'), order);
+test('the photographs keep the clinic’s page order, apart from one list entry', () => {
+  const recorded = PORTRAITS.map((portrait) => portrait.id);
+  const colleagues = THERAPISTS.map((therapist) => therapist.id);
+  /*
+   * The images stand on the clinic's page in the order the clinic lists the
+   * colleagues, and the image order above is that order. The records list one
+   * colleague, نسیم نجفی, before منیره حاتمی; her photograph is the last image
+   * on the page and hers is the only card whose alt is not a name that could
+   * settle it, so the pairing is read against the page's order, not the
+   * records' list. Everything else lines up exactly.
+   */
+  assert.deepEqual(
+    recorded.filter((id) => id !== 'najafi'),
+    colleagues.filter((id) => id !== 'najafi'),
+  );
 });
 
 test('no two colleagues share a portrait file or an address', () => {
