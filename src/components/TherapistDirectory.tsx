@@ -22,6 +22,7 @@ import {
   MISSING_FIELDS_FA,
   NON_CLINICAL_STAFF,
   SOURCE_URL,
+  THERAPISTS,
   THERAPIST_LIST,
   isPinned,
   type ProfessionalCategory,
@@ -460,7 +461,10 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
    * list; they are shown under their own heading when asked for.
    */
   const base = useMemo(
-    () => (category === 'clinical' ? THERAPIST_LIST : NON_CLINICAL_STAFF),
+    () =>
+      category === 'clinical'
+        ? THERAPIST_LIST
+        : NON_CLINICAL_STAFF.filter((colleague) => colleague.category === category),
     [category],
   );
 
@@ -491,7 +495,12 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     });
   }, [base, query, specialty, mode]);
 
-  const open = openId ? THERAPIST_LIST.find((therapist) => therapist.id === openId) ?? null : null;
+  /*
+   * The profile is looked up among every colleague on the page, not only the
+   * therapists: the lawyer and the staff have a profile too, and looking them up
+   * in the therapists' list alone left their own button doing nothing.
+   */
+  const open = openId ? THERAPISTS.find((therapist) => therapist.id === openId) ?? null : null;
 
   /* Nothing matched: one action takes the reader back to the whole list. */
   const clearFilters = () => {
