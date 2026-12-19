@@ -1,11 +1,12 @@
 /*
  * Grouping of the clinic's areas of expertise — a PROPOSAL, not a clinical fact.
  *
- * The 29 phrases below are exactly what the centre's own page writes for each
- * colleague; `src/data/therapists.ts` keeps them untouched. Nothing here renames
- * a speciality, merges two of them into a new one, or adds an area the source
- * does not state. This file only puts the phrases the page already uses into
- * families, so a phone can offer six filters instead of twenty-nine chips.
+ * The phrases below are exactly what the centre's own page writes for each
+ * colleague, plus the three areas added to منیره حاتمی's record at the project
+ * owner's request; `src/data/therapists.ts` keeps them untouched. Nothing here
+ * renames a speciality, merges two of them into a new one, or adds an area the
+ * source does not state. This file only puts the phrases into families, so a
+ * phone can offer six filters instead of the whole list.
  *
  * The families are a navigation aid proposed for review by the clinic's licensed
  * psychologists; see docs/clinical-speciality-review.md. A phrase whose family
@@ -59,6 +60,8 @@ const RAW_MAP: Record<string, SpecialityFamily> = {
   'روان‌درمانگر فردی': 'individual',
   'روان‌درمانی فردی': 'individual',
   'روان‌شناسی سلامت': 'individual',
+  'سوگ و فقدان': 'individual',
+  'اضطراب و استرس': 'individual',
 
   // Work with a relationship.
   'مشاوره خانواده': 'couples-family',
@@ -86,6 +89,7 @@ const RAW_MAP: Record<string, SpecialityFamily> = {
   'سایکوآنکولوژی': 'medical',
   'سایکوانکولوژی': 'medical',
   'سایکوانکولوژیست': 'medical',
+  'سایکوانکولوژی (روان‌شناسی سرطان)': 'medical',
 
   // A named technique or scope.
   'نوروتراپی': 'specialised',

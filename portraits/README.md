@@ -72,20 +72,36 @@ Two of the clinic's originals are small, so their enlarged copies are soft:
 - **اسحاق رحیمیان** — original 195×183 px.
 - **الهام واعظ** — original 190×190 px.
 
-Both are the real photographs of those colleagues, not substitutes.
+Both are the real photographs of those colleagues, not substitutes. They get
+the pipeline's gentle sharpen (sigma 0.6) rather than the normal one, so no
+halo or false detail is added.
 
-## What the normalisation did, and what it did not do
+## The enhancement pipeline
 
-Each face was fetched at its original size and then, by the image service
-(images.weserv.nl), cropped to a square around the face (`fit=cover`,
-`a=attention`), resized to 1024×1024 and written as WebP at quality 82. That is
-a deterministic crop, resize and re-encode: the same person, the same face, the
-same photograph.
+`scripts/enhancePortraits.ts` runs in GitHub Actions
+(`.github/workflows/enhance-portraits.yml`) — a phone has no shell. It reads
+`originals/`, writes `enhanced/` and `public/portraits/`, and never touches an
+original. Every step is image processing over the colleague's own photograph:
 
-No generative or beauty retouching was applied. There is no image-editing model
-reachable from this device, so lighting, exposure and studio-background
-retouching have **not** been done; nothing was redrawn or reconstructed, and no
-face was generated.
+1. Square, face-centred crop and resize to 1024×1024 (`fit=cover`, attention).
+2. Exposure and levels from the luminance percentiles (0.5% and 99.5%), one
+   curve on all three channels so the colours do not shift, at 75% strength.
+3. A gentle gray-world white balance: gain bounded to ±6%, 60% strength.
+4. A soft S-curve contrast of +8%.
+5. Skin-tone evening only inside the skin hue band: 4% less saturation and a
+   2% lift. No smoothing, no reshaping, no beauty effect.
+6. The real background is quieted towards one studio tone: outside a soft
+   ellipse around the head and shoulders it is desaturated by up to 22% and
+   darkened by up to 10%, with a light vignette.
+7. Sharpening: sigma 1.0 for a source at least 400 px on its short side; a
+   small source gets sigma 0.6 with a lower threshold.
+8. WebP at quality 80.
+
+It is not a generative model and nothing is redrawn: no face is reconstructed,
+no detail invented and no background replaced (there is no segmentation step).
+`sharp` 0.35.6 (Apache-2.0) was added as a dev dependency for this pipeline
+only; it is not in the client bundle.
+
 
 ## Changing the published set
 

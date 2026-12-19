@@ -28,6 +28,7 @@ import {
   type ProfessionalCategory,
 } from '../data/therapists';
 import { PORTRAIT_REUSE_PERMISSION, portraitFor } from '../data/portraits';
+import { filtersFor, specialtyLabel, specialtiesFor } from '../data/specialties';
 import {
   JALALI_MONTHS_EN,
   JALALI_MONTHS_FA,
@@ -319,13 +320,15 @@ function Portrait({
 }: {
   name: string;
   photoUrl?: string;
-  variant: 'card' | 'profile';
+  variant: 'card' | 'featured' | 'profile';
 }) {
   const initial = name.trim().charAt(0);
   const frame =
     variant === 'card'
       ? 'h-24 w-24 rounded-2xl text-3xl sm:h-28 sm:w-28'
-      : 'h-28 w-28 rounded-3xl text-4xl';
+      : variant === 'featured'
+        ? 'h-32 w-32 rounded-3xl text-4xl sm:h-36 sm:w-36'
+        : 'h-28 w-28 rounded-3xl text-4xl';
   return (
     <div
       data-testid="portrait"
@@ -418,18 +421,40 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     writeRequests(loaded);
   }, []);
 
-  const specialties = useMemo(() => {
-    const all = new Set<string>();
-    THERAPIST_LIST.forEach((therapist) => therapist.specialtiesFa.forEach((item) => all.add(item)));
-    return Array.from(all).sort((a, b) => a.localeCompare(b, 'fa'));
-  }, []);
+  /*
+   * The list being browsed: the therapists by default, because they are who the
+   * page is for. A colleague who is not one is never mixed into the therapists'
+   * list; they are shown under their own heading when asked for.
+   *
+   * This is declared before the filters below: a filter is built from this
+   * list, and reading it before its declaration stopped the whole screen with a
+   * temporal-dead-zone error.
+   */
+  const base = useMemo(
+    () =>
+      category === 'clinical'
+        ? THERAPIST_LIST
+        : NON_CLINICAL_STAFF.filter((colleague) => colleague.category === category),
+    [category],
+  );
 
-  /* The chips on screen, and how many the source states beyond them. */
+  /*
+   * The canonical filters, taken from the records through the taxonomy in
+   * src/data/specialties.ts rather than from the raw phrases. One chip per
+   * specialty: «سایکوآنکولوژی» was printed twice, with and without a
+   * zero-width joiner, and «زوج درمانی» and «زوج درمانگر» split one
+   * specialty's colleagues across two chips.
+   */
+  const specialties = useMemo(() => filtersFor(base), [base]);
+
+  /* The chips on screen, and how many the records offer beyond them. */
   const visibleSpecialties = useMemo(() => {
     if (allSpecialties) return specialties;
     const head = specialties.slice(0, SPECIALTY_CHIP_LIMIT);
-    /* A chosen speciality stays in the row even when it sits past the first row. */
-    return specialty !== 'all' && !head.includes(specialty) ? [...head, specialty] : head;
+    /* A chosen filter stays in the row even when it sits past the first row. */
+    return specialty !== 'all' && !head.some((item) => item.id === specialty)
+      ? [...head, ...specialties.filter((item) => item.id === specialty)]
+      : head;
   }, [specialties, allSpecialties, specialty]);
   const remainingSpecialties = specialties.length - visibleSpecialties.length;
 
@@ -454,19 +479,6 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   }, []);
   const offersOnline = modeOptions.includes('online');
 
-  /*
-   * The list being browsed: the therapists by default, because they are who the
-   * page is for. A colleague who is not one is never mixed into the therapists'
-   * list; they are shown under their own heading when asked for.
-   */
-  const base = useMemo(
-    () =>
-      category === 'clinical'
-        ? THERAPIST_LIST
-        : NON_CLINICAL_STAFF.filter((colleague) => colleague.category === category),
-    [category],
-  );
-
   /* The groups on offer, built from the records rather than assumed. */
   const categoryOptions = useMemo(() => {
     const options: ProfessionalCategory[] = ['clinical'];
@@ -482,17 +494,18 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     /* A filter narrows the list; it never moves the pinned therapist out of the
        results she belongs in, because the order is preserved by filter(). */
     return base.filter((therapist) => {
-      if (specialty !== 'all' && !therapist.specialtiesFa.includes(specialty)) return false;
+      if (specialty !== 'all' && !specialtiesFor(therapist).includes(specialty)) return false;
       if (mode === 'online' && therapist.online !== 'stated') return false;
       if (mode === 'in-person' && therapist.inPerson !== 'stated') return false;
       if (!needle) return true;
       return (
         therapist.nameFa.includes(needle) ||
         therapist.specialtiesFa.some((item) => item.includes(needle)) ||
+        specialtiesFor(therapist).some((id) => specialtyLabel(id, fa).includes(needle)) ||
         therapist.degrees.some((degree) => DEGREE_FA[degree].includes(needle))
       );
     });
-  }, [base, query, specialty, mode]);
+  }, [base, query, specialty, mode, fa]);
 
   /*
    * The profile is looked up among every colleague on the page, not only the
@@ -726,13 +739,13 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
           </button>
           {visibleSpecialties.map((item) => (
             <button
-              key={item}
+              key={item.id}
               type="button"
-              aria-pressed={specialty === item}
-              onClick={() => setSpecialty(item)}
-              className={`min-h-[44px] rounded-xl px-3.5 text-xs font-medium ${specialty === item ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+              aria-pressed={specialty === item.id}
+              onClick={() => setSpecialty(item.id)}
+              className={`min-h-[44px] rounded-xl px-3.5 text-xs font-medium ${specialty === item.id ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
             >
-              {item}
+              {fa ? item.labelFa : item.labelEn}
             </button>
           ))}
           {remainingSpecialties > 0 && (
@@ -809,8 +822,77 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
 
       {filtered.length > 0 && (
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="therapist-list">
-        {filtered.map((therapist) => (
-          <li key={therapist.id}>
+        {filtered.map((therapist) => {
+          const pinned = isPinned(therapist);
+          const areaIds = specialtiesFor(therapist);
+          return (
+          <li key={therapist.id} className={pinned ? 'sm:col-span-2 xl:col-span-3' : undefined}>
+            {/*
+              The colleague the clinic asked to lead the list has a featured
+              card: wider on a tablet and a desktop, a larger portrait, her
+              areas as a short readable summary, and the verification line the
+              clinic gives. It is the same record, the same pinned order and
+              the same card button as every other card — a promotion of the
+              record, not a claim about her practice.
+            */}
+            {pinned ? (
+              <article className="spatial-glass relative flex h-full flex-col gap-4 overflow-hidden rounded-3xl p-5 ring-1 ring-sky-300/40 shadow-[0_28px_70px_-32px_rgba(56,189,248,0.55)] sm:p-6">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-[radial-gradient(120%_90%_at_50%_0%,rgba(125,211,252,0.18),transparent_70%)]"
+                />
+                <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
+                  <Portrait name={therapist.nameFa} photoUrl={therapist.photoUrl} variant="featured" />
+                  <div className="min-w-0 flex-1">
+                    <p className="inline-flex items-center gap-1.5 rounded-full bg-sky-200/95 px-2.5 py-1 text-xs font-semibold text-slate-950">
+                      <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+                      {fa ? 'پیشنهاد ویژه' : 'Featured'}
+                    </p>
+                    <h3 className="mt-1.5 font-display text-lg font-semibold text-slate-50 sm:text-2xl">
+                      {therapist.nameFa}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-sky-200/90">
+                      {therapist.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
+                    </p>
+                    {therapist.credentials.length > 0 && (
+                      <p className="mt-2 inline-flex items-start gap-1.5 rounded-2xl border border-emerald-300/25 bg-emerald-300/[0.07] p-2.5 text-xs leading-relaxed text-emerald-100">
+                        <ShieldCheck aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>{therapist.credentials.map((code) => CREDENTIAL_FA[code]).join(' · ')}</span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {areaIds.length > 0 && (
+                  <div className="relative space-y-1.5">
+                    <p className="text-xs font-semibold text-slate-100">
+                      {fa ? 'خلاصهٔ حوزه‌های تخصص' : 'Areas of expertise at a glance'}
+                    </p>
+                    <ul className="flex flex-wrap gap-1.5">
+                      {areaIds.map((id) => (
+                        <li
+                          key={id}
+                          className="rounded-lg border border-sky-300/30 bg-sky-300/[0.08] px-2.5 py-1 text-xs text-sky-50"
+                        >
+                          {specialtyLabel(id, fa)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenId(therapist.id);
+                    resetFlow();
+                  }}
+                  className="relative mt-auto inline-flex min-h-[48px] w-full items-center justify-center rounded-xl bg-sky-200 px-4 text-sm font-semibold text-slate-950 hover:bg-sky-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-200 sm:w-auto sm:self-start"
+                >
+                  {fa ? 'مشاهدهٔ پروفایل و درخواست وقت' : 'View profile & request an appointment'}
+                </button>
+              </article>
+            ) : (
             <article className="spatial-glass flex h-full flex-col gap-3 rounded-3xl p-4">
               {/*
                 The portrait sits beside the name it belongs to, at a fixed size.
@@ -821,12 +903,6 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
               <div className="flex items-start gap-3.5">
                 <Portrait name={therapist.nameFa} photoUrl={therapist.photoUrl} variant="card" />
                 <div className="min-w-0 flex-1">
-                  {isPinned(therapist) && (
-                    <p className="mb-1 inline-flex items-center gap-1 rounded-lg bg-sky-200/95 px-2 py-0.5 text-xs font-semibold text-slate-950">
-                      <Sparkles aria-hidden="true" className="h-3 w-3" />
-                      {fa ? 'پیشنهاد ویژه' : 'Featured'}
-                    </p>
-                  )}
                   <h3 className="font-display text-sm font-semibold text-slate-50">
                     {therapist.nameFa}
                   </h3>
@@ -878,8 +954,10 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   : fa ? 'مشاهدهٔ پروفایل' : 'View profile'}
               </button>
             </article>
+            )}
           </li>
-        ))}
+          );
+        })}
       </ul>
       )}
 
@@ -956,6 +1034,12 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   <Portrait name={open.nameFa} photoUrl={open.photoUrl} variant="profile" />
                 )}
                 <div className="min-w-0">
+                  {isPinned(open) && (
+                    <p className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-sky-200/95 px-2.5 py-1 text-xs font-semibold text-slate-950">
+                      <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+                      {fa ? 'پروفایل ویژهٔ مرکز' : 'Featured profile'}
+                    </p>
+                  )}
                   <h3 id="therapist-profile-title" className="font-display text-lg font-semibold text-slate-50">
                     {open.nameFa}
                   </h3>

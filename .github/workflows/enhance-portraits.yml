@@ -1,0 +1,41 @@
+name: Enhance the clinic's portraits
+
+# The portrait enhancement pipeline runs here, not on the phone the site was
+# built on: there is no shell there, and the project's contract says so.
+# It reads portraits/originals/, writes portraits/enhanced/ and public/portraits/
+# and never touches an original. A push made with the workflow's own token does
+# not start another run, so this cannot loop.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'portraits/**'
+      - 'scripts/enhancePortraits.ts'
+      - 'src/data/portraits.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  enhance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Run the enhancement pipeline
+        run: npm run portraits:enhance
+      - name: Commit the enhanced portraits
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add portraits/enhanced public/portraits
+          if git diff --cached --quiet; then
+            echo "The enhanced portraits are already up to date."
+            exit 0
+          fi
+          git commit -m "chore(portraits): re-run the enhancement pipeline"
+          git push

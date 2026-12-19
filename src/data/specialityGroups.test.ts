@@ -19,8 +19,8 @@ const areasOf = (): string[] => {
   return Array.from(all).sort();
 };
 
-test('the clinic states twenty-nine areas of expertise', () => {
-  assert.equal(areasOf().length, 29);
+test('the clinic states thirty-two areas of expertise', () => {
+  assert.equal(areasOf().length, 32);
 });
 
 test('every area of expertise the clinic states has a family', () => {

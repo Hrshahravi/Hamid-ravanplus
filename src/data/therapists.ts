@@ -6,6 +6,12 @@
  * speciality below is what the page states, and everything the page does not
  * state is marked missing further down rather than filled in.
  *
+ * One exception, recorded where it sits: four areas of expertise — سوگ و فقدان,
+ * رواندرمانی فردی, سایکوانکولوژی (روانشناسی سرطان) and اضطراب و استرس — were
+ * added to منیره حاتمی's record at the project owner's request on 2026-12-17.
+ * They are this app's own data, not the clinic's words, and they are never
+ * presented as a qualification or a credential.
+ *
  * What the source page does NOT give, and this file therefore does not contain:
  * a phone number, a licence number, an e-mail, a clinic address per person,
  * working hours, availability, or fees. Those stay empty and the directory shows
@@ -143,7 +149,13 @@ export const THERAPISTS: Therapist[] = [
   entry('madadian', 'علی مددیان پاک', ['licensed'], ['maGeneral'], ['صاحب امتیاز سایت روان‌سنجی طب لینک', 'مشاور دانشگاه', 'مدرس دوره‌های آموزشی ویژه عموم'], ['مشاوره پیش از ازدواج', 'مشاوره خانواده', 'مشاوره فردی']),
   entry('rasouli', 'الهام رسولی', ['licensed'], ['phdGeneral'], ['مدرس دوره‌های ویژه عموم'], ['مشاوره بالینی', 'مشاوره فردی کودک و نوجوان', 'هیپنوتراپی']),
   entry('najafi', 'نسیم نجفی', ['licensed'], ['maGeneral'], ['مدرس دانشگاه', 'گوینده و مجری', 'سخنران انگیزشی'], ['مشاوره کودک و نوجوان']),
-  entry('hatami', 'منیره حاتمی', ['licensed', 'member'], ['phdCandidate'], ['مشاور دانشگاه', 'مدرس دوره‌های آموزشی ویژه عموم'], ['مشاوره کودک و نوجوان']),
+  /*
+   * The four areas after «مشاوره کودک و نوجوان» were added to her record at the
+   * project owner's request on 2026-12-17. The clinic's page does not list them
+   * for her, so they are recorded here as the app's own data (her profile and
+   * the filters show them) and are never called a qualification or a credential.
+   */
+  entry('hatami', 'منیره حاتمی', ['licensed', 'member'], ['phdCandidate'], ['مشاور دانشگاه', 'مدرس دوره‌های آموزشی ویژه عموم'], ['مشاوره کودک و نوجوان', 'سوگ و فقدان', 'روان‌درمانی فردی', 'سایکوانکولوژی (روان‌شناسی سرطان)', 'اضطراب و استرس']),
   entry('valizadeh', 'مریم ولی زاده', ['licensed'], ['phdGeneral'], ['مشاور دانشگاه', 'مدرس دوره‌های عمومی مشاور مدرسه‌های منطقه یک تهران'], ['مشاوره خانواده', 'مشاوره کودک', 'مشاوره نوجوان']),
   entry('mansouri', 'کامیار منصوری', ['member'], ['phdCandidate'], ['مدرس دوره‌های آموزشی ویژه عموم'], ['مشاوره بالینی', 'مشاوره فردی']),
   entry('abbasi', 'سارا عباسی', ['licensed'], ['phdCandidate'], ['مشاور دانشگاه', 'مدرس دوره‌های ویژه عموم'], ['مشاوره کودک']),

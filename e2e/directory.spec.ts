@@ -63,6 +63,113 @@ test('the speciality row shows its first rows and then the rest on request', asy
   await expect(directory.locator('button[aria-pressed]')).toHaveCount(before);
 });
 
+test('the speciality row offers each specialty once, and each chip finds its colleagues', async ({
+  page,
+}) => {
+  await openDirectory(page);
+  const directory = page.locator(DIRECTORY);
+
+  // Every chip reads differently: «سایکوآنکولوژی» used to be printed twice, with
+  // and without a zero-width joiner, and one specialty was split over two chips.
+  const readChips = () =>
+    directory.locator('button[aria-pressed]').evaluateAll((nodes) =>
+      nodes
+        .map((node) => node.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+        .filter(
+          (text) => !text.startsWith('All ') && text !== 'In person' && !/\(\d+\)$/.test(text),
+        ),
+    );
+  const firstRow = await readChips();
+  expect(new Set(firstRow).size).toBe(firstRow.length);
+  expect(firstRow).toHaveLength(8);
+
+  await directory.getByRole('button', { name: /more specialities$/ }).click();
+  const opened = await readChips();
+  // 17 canonical filters for the therapists, each offered once, down from the
+  // 32 different phrases the records are written in.
+  expect(opened).toHaveLength(17);
+  expect(new Set(opened).size).toBe(17);
+
+  // The one psycho-oncology chip finds every colleague who wrote it, both
+  // spellings and the one added to منیره حاتمی.
+  await directory.getByRole('button', { name: 'Psycho-oncology', exact: true }).click();
+  await expect(cards(page)).toHaveCount(4);
+  for (const name of ['مجتبی دهقان', 'عصمت شجری', 'مریم دانا', 'منیره حاتمی']) {
+    await expect(page.getByTestId('therapist-list')).toContainText(name);
+  }
+
+  // A specialty still narrows the list to its own colleagues.
+  await directory.getByRole('button', { name: 'Clinical counselling', exact: true }).click();
+  const clinical = await cards(page).count();
+  expect(clinical).toBeGreaterThan(10);
+  await expect(page.getByTestId('therapist-list')).not.toContainText('منیره حاتمی');
+});
+
+test('منیره حاتمی is found under each of her four areas', async ({ page }) => {
+  await openDirectory(page);
+  const directory = page.locator(DIRECTORY);
+  await directory.getByRole('button', { name: /more specialities$/ }).click();
+
+  for (const label of [
+    'Grief & loss',
+    'Individual counselling & psychotherapy',
+    'Psycho-oncology',
+    'Anxiety & stress',
+  ]) {
+    await directory.getByRole('button', { name: label, exact: true }).click();
+    await expect(cards(page).first(), label).toContainText('منیره حاتمی');
+    // The filters still work together: the method filter narrows the same list.
+    await directory.getByRole('button', { name: 'In person', exact: true }).click();
+    await expect(cards(page).first(), label).toContainText('منیره حاتمی');
+    await directory.getByRole('button', { name: 'All methods', exact: true }).click();
+  }
+
+  // Her card leads with the featured presentation and a summary of her areas.
+  const lead = cards(page).first();
+  await expect(lead).toContainText('Featured');
+  for (const area of [
+    'Individual counselling & psychotherapy',
+    'Child & adolescent',
+    'Psycho-oncology',
+    'Grief & loss',
+    'Anxiety & stress',
+  ]) {
+    await expect(lead).toContainText(area);
+  }
+});
+
+test('her profile shows all five of her areas and still carries the clinic’s verification', async ({
+  page,
+}) => {
+  await openDirectory(page);
+  await openFirstProfile(page);
+  const dialog = page.getByRole('dialog');
+
+  await expect(dialog).toContainText('Featured profile');
+  for (const area of [
+    'مشاوره کودک و نوجوان',
+    'سوگ و فقدان',
+    'روان‌درمانی فردی',
+    'سایکوانکولوژی (روان‌شناسی سرطان)',
+    'اضطراب و استرس',
+  ]) {
+    await expect(dialog, area).toContainText(area);
+  }
+  // The verification line she had is untouched: no new credential was added.
+  await expect(dialog).toContainText('دارای پروانه تخصصی از سازمان نظام روان‌شناسی');
+  await expect(dialog).toContainText('عضو سازمان نظام روان‌شناسی');
+});
+
+test('a Persian search finds a colleague through the filter she was given', async ({ page }) => {
+  await openDirectory(page);
+  const directory = page.locator(DIRECTORY);
+
+  // A phrase with the zero-width joiner is typed; the filter is the same one.
+  await directory.getByRole('searchbox').fill('سوگ و فقدان');
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page).first()).toContainText('منیره حاتمی');
+});
+
 test('a search that matches nobody says so and can be cleared', async ({ page }) => {
   await openDirectory(page);
   const directory = page.locator(DIRECTORY);
