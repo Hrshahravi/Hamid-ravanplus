@@ -20,10 +20,13 @@ import {
   CREDENTIAL_FA,
   DEGREE_FA,
   MISSING_FIELDS_FA,
+  NON_CLINICAL_STAFF,
   SOURCE_URL,
   THERAPIST_LIST,
   isPinned,
+  type ProfessionalCategory,
 } from '../data/therapists';
+import { PORTRAIT_REUSE_PERMISSION, portraitFor } from '../data/portraits';
 import {
   JALALI_MONTHS_EN,
   JALALI_MONTHS_FA,
@@ -225,7 +228,7 @@ function JalaliCalendar({
           type="button"
           onClick={() => shift(-1)}
           disabled={!canGoBack}
-          className="liquid-pill inline-flex min-h-[40px] items-center rounded-xl px-3 text-xs text-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+          className="liquid-pill inline-flex min-h-[44px] items-center rounded-xl px-3 text-xs text-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
           aria-label={fa ? 'ماه پیش' : 'Previous month'}
         >
           {fa ? 'ماه قبل' : 'Previous'}
@@ -236,7 +239,7 @@ function JalaliCalendar({
         <button
           type="button"
           onClick={() => shift(1)}
-          className="liquid-pill inline-flex min-h-[40px] items-center rounded-xl px-3 text-xs text-slate-100"
+          className="liquid-pill inline-flex min-h-[44px] items-center rounded-xl px-3 text-xs text-slate-100"
           aria-label={fa ? 'ماه بعد' : 'Next month'}
         >
           {fa ? 'ماه بعد' : 'Next'}
@@ -251,7 +254,7 @@ function JalaliCalendar({
         className="grid grid-cols-7 gap-1"
       >
         {weekdays.map((weekday) => (
-          <p key={weekday} className="pb-1 text-center text-[10px] text-slate-500">
+          <p key={weekday} className="pb-1 text-center text-xs text-slate-500">
             {weekday.slice(0, fa ? 1 : 2)}
           </p>
         ))}
@@ -274,7 +277,7 @@ function JalaliCalendar({
               aria-current={isToday ? 'date' : undefined}
               aria-label={label}
               onClick={() => onSelect(label)}
-              className={`min-h-[40px] rounded-lg text-xs tabular-nums transition-colors ${
+              className={`min-h-[44px] rounded-lg text-xs tabular-nums transition-colors ${
                 active
                   ? 'bg-sky-200 font-semibold text-slate-950'
                   : past
@@ -290,12 +293,93 @@ function JalaliCalendar({
         })}
       </div>
       {value && (
-        <p className="text-[11px] text-sky-200">
+        <p className="text-xs text-sky-200">
           {readableDate(value, fa)}
         </p>
       )}
     </div>
   );
+}
+
+/* ------------------------------------------------------------------ portrait */
+
+/*
+ * A colleague's frame.
+ *
+ * When the clinic's own photograph is published it fills the frame as it is.
+ * Until then — and for the colleague whose card carries the clinic's logo
+ * instead of a face — a designed monogram stands in, so the layout is finished
+ * and the real photograph drops in without a single change to the card. No face
+ * is ever generated for a real person.
+ */
+function Portrait({
+  name,
+  photoUrl,
+  variant,
+}: {
+  name: string;
+  photoUrl?: string;
+  variant: 'card' | 'profile';
+}) {
+  const initial = name.trim().charAt(0);
+  const frame =
+    variant === 'card'
+      ? 'h-24 w-24 rounded-2xl text-3xl sm:h-28 sm:w-28'
+      : 'h-28 w-28 rounded-3xl text-4xl';
+  return (
+    <div
+      data-testid="portrait"
+      data-portrait={photoUrl ? 'photo' : 'monogram'}
+      className={`relative shrink-0 overflow-hidden ${frame} bg-[linear-gradient(140deg,#1b3b49_0%,#0e1c29_56%,#241f2e_100%)]`}
+    >
+      {photoUrl ? (
+        <img
+          src={photoUrl}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          width={112}
+          height={112}
+          className="h-full w-full object-cover object-center"
+        />
+      ) : (
+        <span aria-hidden="true" className="flex h-full w-full items-center justify-center">
+          <span className="font-display font-semibold text-sky-100/85">{initial}</span>
+        </span>
+      )}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-white/10"
+      />
+    </div>
+  );
+}
+
+/*
+ * What the profile says about the portrait, so a visitor knows whether the frame
+ * holds a real photograph, stands in for one the clinic has not released, or
+ * belongs to a colleague whose card carries the clinic's logo instead of a face.
+ */
+function portraitNoteText(id: string, fa: boolean): string {
+  const portrait = portraitFor(id);
+  if (!portrait) {
+    return fa
+      ? 'عکسی از این همکار در صفحهٔ رسمی مرکز نیامده است؛ قاب حرف‌نویسی نشان داده می‌شود.'
+      : 'The centre’s official page carries no photograph of this colleague; the letters stand in.';
+  }
+  if (portrait.kind === 'logo') {
+    return fa
+      ? 'در صفحهٔ رسمی، به‌جای عکس این همکار، نشان کلینیک آمده است؛ پس قاب حرف‌نویسی نشان داده می‌شود.'
+      : 'The official page sets the clinic’s logo beside this colleague rather than a face, so the letters stand in.';
+  }
+  if (PORTRAIT_REUSE_PERMISSION !== 'verified') {
+    return fa
+      ? 'عکس واقعی این همکار در صفحهٔ رسمی مرکز موجود است و در مخزن پروژه نگه داشته شده است؛ تا دریافت اجازهٔ بازنشر از مرکز، به‌جای عکس قاب حرف‌نویسی نشان داده می‌شود.'
+      : 'The colleague’s real photograph is on the centre’s official page and kept in this project; until the centre allows it to be republished, the letters stand in.';
+  }
+  return fa
+    ? 'عکس واقعی این همکار، همان‌گونه که در صفحهٔ رسمی مرکز آمده است.'
+    : 'The colleague’s real photograph, as the centre’s official page publishes it.';
 }
 
 /* ------------------------------------------------------------------ directory */
@@ -305,6 +389,12 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   const [query, setQuery] = useState('');
   const [specialty, setSpecialty] = useState('all');
   const [mode, setMode] = useState<'all' | ConsultationMode>('all');
+  /*
+   * Who the directory shows: the clinic's therapists, or its other colleagues —
+   * the lawyer and the staff who are not clinicians. A filter is offered only
+   * for a group that has someone in it.
+   */
+  const [category, setCategory] = useState<ProfessionalCategory>('clinical');
   /* A phone shows the first row of specialities; this opens the rest. */
   const [allSpecialties, setAllSpecialties] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -364,8 +454,25 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   }, []);
   const offersOnline = modeOptions.includes('online');
 
-  /* The therapists only. A colleague who is not one is not in this list at all. */
-  const base = THERAPIST_LIST;
+  /*
+   * The list being browsed: the therapists by default, because they are who the
+   * page is for. A colleague who is not one is never mixed into the therapists'
+   * list; they are shown under their own heading when asked for.
+   */
+  const base = useMemo(
+    () => (category === 'clinical' ? THERAPIST_LIST : NON_CLINICAL_STAFF),
+    [category],
+  );
+
+  /* The groups on offer, built from the records rather than assumed. */
+  const categoryOptions = useMemo(() => {
+    const options: ProfessionalCategory[] = ['clinical'];
+    if (NON_CLINICAL_STAFF.some((colleague) => colleague.category === 'legal')) options.push('legal');
+    if (NON_CLINICAL_STAFF.some((colleague) => colleague.category === 'administrative')) {
+      options.push('administrative');
+    }
+    return options;
+  }, []);
 
   const filtered = useMemo(() => {
     const needle = query.trim();
@@ -391,6 +498,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     setQuery('');
     setSpecialty('all');
     setMode('all');
+    setCategory('clinical');
   };
 
   const resetFlow = () => {
@@ -531,7 +639,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
 
   return (
     <section aria-labelledby="therapist-directory-title" className="space-y-5" data-testid="therapist-directory">
-      <div className="space-y-2">
+      <div className="space-y-3">
         <p className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-200/85">
           <Stethoscope aria-hidden="true" className="h-3.5 w-3.5" />
           {fa ? 'پشتیبانی تخصصی' : 'Specialized support'}
@@ -548,7 +656,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
           href={SOURCE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-200 hover:text-sky-100"
+          className="liquid-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-medium text-sky-100 hover:bg-white/15"
         >
           <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
           {fa ? 'منبع رسمی اطلاعات' : 'Official source'}
@@ -568,12 +676,43 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
             className="h-11 w-full min-w-0 rounded-2xl border border-white/15 bg-white/5 ps-10 pe-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
           />
         </div>
+        {/*
+          Who the list shows. Two colleagues on the source page are not
+          therapists, so they are kept out of the therapists' list and offered
+          under their own heading instead of being mixed in with them.
+        */}
+        {categoryOptions.length > 1 && (
+          <div
+            role="group"
+            aria-label={fa ? 'گروهٔ همکاران' : 'Colleague group'}
+            className="flex flex-wrap gap-2"
+          >
+            {categoryOptions.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={category === option}
+                onClick={() => {
+                  setCategory(option);
+                  setSpecialty('all');
+                }}
+                className={`inline-flex min-h-[44px] items-center rounded-xl px-3.5 text-xs font-medium ${category === option ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+              >
+                {option === 'clinical'
+                  ? fa
+                    ? `درمانگران (${THERAPIST_LIST.length})`
+                    : `Therapists (${THERAPIST_LIST.length})`
+                  : `${CATEGORY_FA[option]} (${NON_CLINICAL_STAFF.filter((colleague) => colleague.category === option).length})`}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             aria-pressed={specialty === 'all'}
             onClick={() => setSpecialty('all')}
-            className={`min-h-[36px] rounded-xl px-3 text-xs font-medium ${specialty === 'all' ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+            className={`min-h-[44px] rounded-xl px-3.5 text-xs font-medium ${specialty === 'all' ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
           >
             {fa ? 'همهٔ تخصص‌ها' : 'All specialities'}
           </button>
@@ -583,7 +722,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
               type="button"
               aria-pressed={specialty === item}
               onClick={() => setSpecialty(item)}
-              className={`min-h-[36px] rounded-xl px-3 text-xs font-medium ${specialty === item ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+              className={`min-h-[44px] rounded-xl px-3.5 text-xs font-medium ${specialty === item ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
             >
               {item}
             </button>
@@ -593,7 +732,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
               type="button"
               aria-expanded={allSpecialties}
               onClick={() => setAllSpecialties((prev) => !prev)}
-              className="min-h-[36px] rounded-xl border border-sky-300/40 px-3 text-xs font-medium text-sky-200"
+              className="min-h-[44px] rounded-xl border border-sky-300/40 px-3.5 text-xs font-medium text-sky-200"
             >
               {fa
                 ? `${remainingSpecialties} تخصص دیگر`
@@ -605,7 +744,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
               type="button"
               aria-expanded={allSpecialties}
               onClick={() => setAllSpecialties(false)}
-              className="min-h-[36px] rounded-xl border border-white/15 px-3 text-xs font-medium text-slate-300"
+              className="min-h-[44px] rounded-xl border border-white/15 px-3.5 text-xs font-medium text-slate-300"
             >
               {fa ? 'بستن فهرست تخصص‌ها' : 'Show fewer'}
             </button>
@@ -618,7 +757,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
               type="button"
               aria-pressed={mode === option}
               onClick={() => setMode(option)}
-              className={`min-h-[36px] rounded-xl px-3 text-xs font-medium ${mode === option ? 'bg-emerald-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+              className={`min-h-[44px] rounded-xl px-3.5 text-xs font-medium ${mode === option ? 'bg-emerald-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
             >
               {option === 'all'
                 ? fa ? 'همهٔ روش‌ها' : 'All methods'
@@ -628,10 +767,10 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
             </button>
           ))}
         </div>
-        <p className="text-[11px] leading-relaxed text-slate-400">
+        <p className="text-xs leading-relaxed text-slate-400">
           {fa
-            ? `${filtered.length} نفر از ${base.length} درمانگر.`
-            : `${filtered.length} of ${base.length} therapists.`}
+            ? `${filtered.length} نفر از ${base.length} همکار.`
+            : `${filtered.length} of ${base.length} colleagues.`}
           {!offersOnline &&
             (fa
               ? ' منبع رسمی، مشاورهٔ آنلاین را برای مرکز ذکر کرده است، نه برای هر همکار؛ پس فیلتر «آنلاین» تا زمانی که کلینیک وضعیت هر فرد را اعلام کند نمایش داده نمی‌شود.'
@@ -653,7 +792,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
           <button
             type="button"
             onClick={clearFilters}
-            className="inline-flex min-h-[40px] items-center rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950"
+            className="inline-flex min-h-[44px] items-center rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950"
           >
             {fa ? 'پاک کردن فیلترها' : 'Clear filters'}
           </button>
@@ -661,85 +800,75 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
       )}
 
       {filtered.length > 0 && (
-      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="therapist-list">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="therapist-list">
         {filtered.map((therapist) => (
           <li key={therapist.id}>
-            <article className="spatial-glass flex h-full flex-col overflow-hidden rounded-3xl">
+            <article className="spatial-glass flex h-full flex-col gap-3 rounded-3xl p-4">
               {/*
-                The portrait. A real photograph the clinic supplies is used as it
-                is; until one exists, a designed monogram panel stands in, so the
-                layout is finished and a real photo can drop in without a single
-                change to this card. No face is ever generated for a real person.
+                The portrait sits beside the name it belongs to, at a fixed size,
+                so a real photograph the clinic allows fills the same frame the
+                monogram stands in today. No face is ever generated for a real
+                person.
               */}
-              <div className="relative h-28 w-full bg-[linear-gradient(135deg,#17323f_0%,#0d1a26_58%,#241f2e_100%)] sm:h-32">
-                {therapist.photoUrl ? (
-                  <img
-                    src={therapist.photoUrl}
-                    alt={therapist.nameFa}
-                    loading="lazy"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <span
-                    aria-hidden="true"
-                    className="flex h-full w-full items-center justify-center font-display text-4xl font-semibold text-sky-100/80"
-                  >
-                    {therapist.nameFa.trim().charAt(0)}
-                  </span>
-                )}
-                {isPinned(therapist) && (
-                  <span className="absolute start-2 top-2 inline-flex items-center gap-1 rounded-lg bg-sky-200/95 px-2 py-0.5 text-[10px] font-semibold text-slate-950">
-                    <Sparkles aria-hidden="true" className="h-3 w-3" />
-                    {fa ? 'پیشنهاد ویژه' : 'Featured'}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-1 flex-col gap-2 p-4">
-                <div>
+              <div className="flex items-start gap-3.5">
+                <Portrait name={therapist.nameFa} photoUrl={therapist.photoUrl} variant="card" />
+                <div className="min-w-0 flex-1">
+                  {isPinned(therapist) && (
+                    <p className="mb-1 inline-flex items-center gap-1 rounded-lg bg-sky-200/95 px-2 py-0.5 text-xs font-semibold text-slate-950">
+                      <Sparkles aria-hidden="true" className="h-3 w-3" />
+                      {fa ? 'پیشنهاد ویژه' : 'Featured'}
+                    </p>
+                  )}
                   <h3 className="font-display text-sm font-semibold text-slate-50">
                     {therapist.nameFa}
                   </h3>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-sky-200/90">
+                  <p className="mt-1 text-xs leading-relaxed text-sky-200/90">
                     {therapist.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
                   </p>
+                  {therapist.category !== 'clinical' && (
+                    <p className="mt-1 inline-flex rounded-lg border border-white/15 bg-white/[0.06] px-2 py-0.5 text-xs text-slate-300">
+                      {CATEGORY_FA[therapist.category]}
+                    </p>
+                  )}
                 </div>
-
-                {therapist.specialtiesFa.length > 0 ? (
-                  <ul className="flex flex-wrap gap-1.5">
-                    {therapist.specialtiesFa.map((item) => (
-                      <li
-                        key={item}
-                        className="rounded-lg border border-white/15 bg-white/[0.05] px-2 py-0.5 text-[11px] text-slate-200"
-                      >
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-[11px] text-slate-400">
-                    {fa ? 'تخصص در منبع ذکر نشده است.' : 'No speciality stated in the source.'}
-                  </p>
-                )}
-
-                {therapist.credentials.length > 0 && (
-                  <p className="inline-flex items-start gap-1.5 text-[11px] text-emerald-200">
-                    <ShieldCheck aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>{therapist.credentials.map((code) => CREDENTIAL_FA[code]).join(' · ')}</span>
-                  </p>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenId(therapist.id);
-                    resetFlow();
-                  }}
-                  className="mt-auto inline-flex min-h-[44px] items-center justify-center rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100"
-                >
-                  {fa ? 'مشاهدهٔ پروفایل و درخواست وقت' : 'View profile & request an appointment'}
-                </button>
               </div>
+
+              {therapist.credentials.length > 0 && (
+                <p className="inline-flex items-start gap-1.5 rounded-2xl border border-emerald-300/25 bg-emerald-300/[0.07] p-2.5 text-xs leading-relaxed text-emerald-100">
+                  <ShieldCheck aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>{therapist.credentials.map((code) => CREDENTIAL_FA[code]).join(' · ')}</span>
+                </p>
+              )}
+
+              {therapist.specialtiesFa.length > 0 ? (
+                <ul className="flex flex-wrap gap-1.5">
+                  {therapist.specialtiesFa.map((item) => (
+                    <li
+                      key={item}
+                      className="rounded-lg border border-white/15 bg-white/[0.05] px-2 py-1 text-xs text-slate-200"
+                    >
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-slate-400">
+                  {fa ? 'تخصص در منبع ذکر نشده است.' : 'No speciality stated in the source.'}
+                </p>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenId(therapist.id);
+                  resetFlow();
+                }}
+                className="mt-auto inline-flex min-h-[44px] items-center justify-center rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-200"
+              >
+                {therapist.category === 'clinical'
+                  ? fa ? 'مشاهدهٔ پروفایل و درخواست وقت' : 'View profile & request an appointment'
+                  : fa ? 'مشاهدهٔ پروفایل' : 'View profile'}
+              </button>
             </article>
           </li>
         ))}
@@ -752,7 +881,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
           <h3 className="font-display text-sm font-semibold text-slate-50">
             {fa ? 'درخواست‌های من' : 'My requests'}
           </h3>
-          <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-[11px] leading-relaxed text-amber-100">
+          <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-xs leading-relaxed text-amber-100">
             {fa
               ? 'این فهرست فقط در همین مرورگر ذخیره شده است و برای کلینیک ارسال نمی‌شود. هر درخواست تا زمانی که مرکز مشاوره بینش نوین آن را تأیید نکند، «در انتظار تأیید» است.'
               : 'This list is stored in this browser only and is not sent to the clinic. Every request stays “awaiting confirmation” until the Binesh Novin centre confirms it.'}
@@ -763,7 +892,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                 key={request.reference}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-xs"
               >
-                <span className="font-mono text-[11px] text-sky-200">{request.reference}</span>
+                <span className="font-mono text-xs text-sky-200">{request.reference}</span>
                 <span className="text-slate-200">{request.therapistNameFa}</span>
                 <span className="text-slate-400">
                   {request.date} · {windowLabel(request.window, fa)}
@@ -781,7 +910,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   <button
                     type="button"
                     onClick={() => cancel(request.reference)}
-                    className="min-h-[32px] rounded-lg border border-rose-300/40 px-2 text-[11px] text-rose-100"
+                    className="inline-flex min-h-[44px] items-center rounded-lg border border-rose-300/40 px-3 text-xs text-rose-100"
                   >
                     {fa ? 'لغو' : 'Cancel'}
                   </button>
@@ -812,18 +941,25 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
             className="spatial-glass max-h-[92vh] max-h-[92dvh] w-full max-w-2xl touch-pan-y overflow-y-auto overscroll-contain rounded-t-3xl p-5 [-webkit-overflow-scrolling:touch] focus:outline-none sm:max-h-[88vh] sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 id="therapist-profile-title" className="font-display text-lg font-semibold text-slate-50">
-                  {open.nameFa}
-                </h3>
-                {open.category !== 'clinical' && (
-                  <p className="mt-1 inline-flex rounded-lg border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[10px] text-slate-300">
-                    {CATEGORY_FA[open.category]}
-                  </p>
+              <div className="flex min-w-0 items-start gap-3">
+                {/* The large portrait belongs to the profile step only: the
+                    booking steps need the calendar on screen without scrolling. */}
+                {step === 0 && (
+                  <Portrait name={open.nameFa} photoUrl={open.photoUrl} variant="profile" />
                 )}
-                <p className="text-xs text-slate-400">
-                  {open.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
-                </p>
+                <div className="min-w-0">
+                  <h3 id="therapist-profile-title" className="font-display text-lg font-semibold text-slate-50">
+                    {open.nameFa}
+                  </h3>
+                  {open.category !== 'clinical' && (
+                    <p className="mt-1 inline-flex rounded-lg border border-white/15 bg-white/[0.06] px-2 py-0.5 text-xs text-slate-300">
+                      {CATEGORY_FA[open.category]}
+                    </p>
+                  )}
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
+                    {open.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
@@ -832,7 +968,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   resetFlow();
                 }}
                 aria-label={fa ? 'بستن پروفایل' : 'Close profile'}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
               >
                 <X aria-hidden="true" className="h-4 w-4 text-slate-200" />
               </button>
@@ -851,34 +987,67 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
             {step === 0 && (
               <div className="mt-4 space-y-3 text-xs leading-relaxed text-slate-300">
                 {open.rolesFa.length > 0 && (
-                  <div>
+                  <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
                     <p className="font-semibold text-slate-100">{fa ? 'نقش‌های حرفه‌ای' : 'Professional roles'}</p>
-                    <ul className="mt-1 list-disc space-y-1 ps-5">
+                    <ul className="mt-1.5 list-disc space-y-1 ps-5">
                       {open.rolesFa.map((role) => (
                         <li key={role}>{role}</li>
                       ))}
                     </ul>
-                  </div>
+                  </section>
                 )}
-                {open.specialtiesFa.length > 0 && (
-                  <div>
-                    <p className="font-semibold text-slate-100">{fa ? 'حوزهٔ تخصص' : 'Areas of expertise'}</p>
-                    <p>{open.specialtiesFa.join(' · ')}</p>
-                  </div>
-                )}
-                <div>
-                  <p className="font-semibold text-emerald-200">{fa ? 'مجوزهای ذکرشده در منبع' : 'Credentials stated in the source'}</p>
-                  <p>{open.credentials.length > 0 ? open.credentials.map((code) => CREDENTIAL_FA[code]).join(' · ') : fa ? 'در منبع ذکر نشده است.' : 'Not stated in the source.'}</p>
-                </div>
-                <div className="rounded-2xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-amber-100">
+                <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
+                  <p className="font-semibold text-slate-100">{fa ? 'حوزهٔ تخصص' : 'Areas of expertise'}</p>
+                  {open.specialtiesFa.length > 0 ? (
+                    <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                      {open.specialtiesFa.map((item) => (
+                        <li
+                          key={item}
+                          className="rounded-lg border border-white/15 bg-white/[0.05] px-2 py-1 text-xs text-slate-200"
+                        >
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1.5">
+                      {fa ? 'تخصص در منبع ذکر نشده است.' : 'No speciality stated in the source.'}
+                    </p>
+                  )}
+                </section>
+                <section className="rounded-2xl border border-emerald-300/25 bg-emerald-300/[0.07] p-3.5 text-emerald-50/90">
+                  <p className="inline-flex items-center gap-1.5 font-semibold text-emerald-100">
+                    <ShieldCheck aria-hidden="true" className="h-4 w-4" />
+                    {fa ? 'مجوزهای ذکرشده در منبع' : 'Credentials stated in the source'}
+                  </p>
+                  <p className="mt-1.5">
+                    {open.credentials.length > 0
+                      ? open.credentials.map((code) => CREDENTIAL_FA[code]).join(' · ')
+                      : fa ? 'در منبع ذکر نشده است.' : 'Not stated in the source.'}
+                  </p>
+                </section>
+                {/* The photograph itself: recorded, and shown once the centre allows it. */}
+                <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
+                  {portraitNoteText(open.id, fa)}
+                </p>
+                <div className="rounded-2xl border border-amber-300/30 bg-amber-300/[0.08] p-3.5 text-amber-100">
                   <p className="font-semibold">{fa ? 'نیازمند تأیید از کلینیک' : 'Needs confirmation from the clinic'}</p>
                   <p className="mt-1">{MISSING_FIELDS_FA.join(' · ')}</p>
                 </div>
+                <a
+                  href={open.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="liquid-pill inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium text-sky-100 hover:bg-white/15"
+                >
+                  <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                  {fa ? 'صفحهٔ رسمی این همکار در منبع' : 'This colleague’s official source'}
+                </a>
               </div>
             )}
 
             {step === 0 && open.category !== 'clinical' && (
-              <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] leading-relaxed text-slate-300">
+              <p className="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs leading-relaxed text-slate-300">
                 {fa
                   ? 'این همکار، درمانگر نیست و وقت مشاوره نمی‌پذیرد؛ نام و نقش او فقط برای شناسایی کارکنان مرکز آمده است.'
                   : 'This colleague is not a therapist and does not take consultations. Their name and role are listed to identify the centre’s staff.'}
@@ -906,7 +1075,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                       type="button"
                       aria-pressed={bookingMode === option}
                       onClick={() => setBookingMode(option)}
-                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium ${bookingMode === option ? 'bg-emerald-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+                      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium ${bookingMode === option ? 'bg-emerald-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
                     >
                       {option === 'in-person' ? (
                         <MapPin aria-hidden="true" className="h-3.5 w-3.5" />
@@ -917,7 +1086,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                     </button>
                   ))}
                 </div>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-xs text-slate-400">
                   {fa
                     ? 'مرکز در صفحهٔ رسمی خود مشاورهٔ حضوری، تلفنی و آنلاین را اعلام کرده است. پذیرش نهایی نوع مشاوره با کلینیک است.'
                     : 'The centre states in-person, telephone and online consultation on its official page. The final mode is confirmed by the clinic.'}
@@ -932,14 +1101,14 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                       type="button"
                       aria-pressed={windowSlot === option.fa}
                       onClick={() => setWindowSlot(option.fa)}
-                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 text-xs ${windowSlot === option.fa ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
+                      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs ${windowSlot === option.fa ? 'bg-sky-200 text-slate-950' : 'liquid-pill text-slate-200'}`}
                     >
                       <Clock aria-hidden="true" className="h-3.5 w-3.5" />
                       {windowLabel(option.fa, fa)}
                     </button>
                   ))}
                 </div>
-                <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-[11px] leading-relaxed text-amber-100">
+                <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-xs leading-relaxed text-amber-100">
                   {fa
                     ? 'این بازه‌ها «زمان آزاد تأییدشده» نیستند؛ فقط بازهٔ دلخواه شما را ثبت می‌کنند تا کلینیک آن را تأیید کند.'
                     : 'These windows are not confirmed free slots. They record the window you prefer, for the clinic to confirm.'}
@@ -979,12 +1148,12 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   placeholder={fa ? '۰۹xxxxxxxxx' : '09xxxxxxxxx'}
                   className="h-11 w-full min-w-0 rounded-2xl border border-white/15 bg-white/5 px-3 text-sm text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
                 />
-                <p className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] text-slate-300">
+                <p className="rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-300">
                   {open.nameFa} · {bookingMode === 'in-person' ? (fa ? 'حضوری' : 'In person') : fa ? 'آنلاین' : 'Online'}
                   {' · '}
                   {date} · {windowLabel(windowSlot, fa)}
                 </p>
-                <p className="text-[11px] leading-relaxed text-slate-400">
+                <p className="text-xs leading-relaxed text-slate-400">
                   {fa
                     ? 'فقط همین چند مورد پرسیده می‌شود: هیچ اطلاعات سلامت روان در این فرم ذخیره نمی‌شود.'
                     : 'Only these fields are asked: no mental-health information is stored in this form.'}
@@ -1021,7 +1190,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   {fa ? 'درخواست شما ثبت شد' : 'Your request was recorded'}
                 </p>
                 <p className="font-mono text-sm text-sky-100">{receipt.reference}</p>
-                <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-[11px] leading-relaxed text-amber-100">
+                <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-xs leading-relaxed text-amber-100">
                   {fa
                     ? 'این یک «درخواست» است، نه وقت تأییدشده. سامانهٔ نوبت‌دهی کلینیک به این نسخه متصل نیست؛ برای تأیید نهایی با مرکز مشاوره بینش نوین تماس بگیرید.'
                     : 'This is a request, not a confirmed appointment. The clinic’s scheduling system is not connected to this build; contact the Binesh Novin centre to confirm.'}

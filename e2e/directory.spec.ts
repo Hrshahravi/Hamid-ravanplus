@@ -211,6 +211,97 @@ test('every control keeps a 44px target and no text drops below 12px', async ({ 
   expect(booking.short).toEqual([]);
 });
 
+test('every card has one portrait frame, and none of them is a broken image', async ({
+  page,
+}) => {
+  await openDirectory(page);
+
+  const list = page.getByTestId('therapist-list');
+  await expect(list.getByTestId('portrait')).toHaveCount(44);
+
+  const frames = await list.getByTestId('portrait').evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const card = node.closest('li');
+      const name = card?.querySelector('h3')?.textContent?.trim() ?? '';
+      const image = node.querySelector('img');
+      return {
+        name,
+        kind: node.getAttribute('data-portrait'),
+        hasImage: Boolean(image),
+        loaded: image ? image.complete && image.naturalWidth > 0 : false,
+        alt: image?.getAttribute('alt') ?? null,
+      };
+    }),
+  );
+
+  expect(frames).toHaveLength(44);
+  for (const frame of frames) {
+    // Every frame belongs to the colleague whose name is on the card.
+    expect(frame.name.length).toBeGreaterThan(2);
+    // A published photograph must load and name the person it belongs to; a
+    // frame without one shows the monogram and carries no image at all.
+    if (frame.kind === 'photo') {
+      expect(frame.hasImage, frame.name).toBe(true);
+      expect(frame.loaded, frame.name).toBe(true);
+      expect(frame.alt, frame.name).toBe(frame.name);
+    } else {
+      expect(frame.kind, frame.name).toBe('monogram');
+      expect(frame.hasImage, frame.name).toBe(false);
+    }
+  }
+
+  // No card shows a broken photograph while the clinic's permission is pending.
+  const broken = await page.evaluate(
+    () =>
+      Array.from(document.querySelectorAll('[data-testid="therapist-list"] img')).filter(
+        (image) => !image.complete || image.naturalWidth === 0,
+      ).length,
+  );
+  expect(broken).toBe(0);
+});
+
+test('the group filter keeps the colleagues who are not therapists out of the list', async ({
+  page,
+}) => {
+  await openDirectory(page);
+  const directory = page.locator(DIRECTORY);
+
+  // The clinic's two other colleagues are offered under their own heading and
+  // are never mixed into the therapists' list.
+  await expect(cards(page)).toHaveCount(44);
+  await directory.getByRole('button', { name: 'حقوقی (1)' }).click();
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page).first()).toContainText('محمدرضا حیدری');
+
+  await cards(page).first().getByRole('button', { name: /View profile/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(/does not take consultations/i)).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await directory.getByRole('button', { name: 'Therapists (44)' }).click();
+  await expect(cards(page)).toHaveCount(44);
+});
+
+test('the profile says what its portrait is and links the clinic’s own page', async ({
+  page,
+}) => {
+  await openDirectory(page);
+  await openFirstProfile(page);
+  const dialog = page.getByRole('dialog');
+
+  // The frame belongs to the profile: the clinic's own photograph is recorded
+  // and kept here, and the profile says it is not shown until the centre allows
+  // it to be republished.
+  await expect(dialog.getByTestId('portrait')).toHaveCount(1);
+  await expect(dialog.getByText(/kept in this project/i)).toBeVisible();
+
+  const source = dialog.getByRole('link', { name: /official source/i });
+  await expect(source).toBeVisible();
+  await expect(source).toHaveAttribute('href', /bineshnovin\.com/);
+  await expect(source).toHaveAttribute('rel', 'noopener noreferrer');
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 393, height: 852 } });
 

@@ -7,10 +7,17 @@
  * state is marked missing further down rather than filled in.
  *
  * What the source page does NOT give, and this file therefore does not contain:
- * a photograph, a phone number, a licence number, an e-mail, a clinic address per
- * person, working hours, availability, or fees. Those stay empty and the
- * directory shows them as needing confirmation from the clinic.
+ * a phone number, a licence number, an e-mail, a clinic address per person,
+ * working hours, availability, or fees. Those stay empty and the directory shows
+ * them as needing confirmation from the clinic.
+ *
+ * The page does carry each colleague's photograph. Those are recorded, with the
+ * person each one belongs to, in src/data/portraits.ts and kept in
+ * portraits/originals/. They are not shown on the site until the clinic
+ * confirms they may be republished; see that file.
  */
+
+import { portraitUrl } from './portraits';
 
 export type CredentialCode =
   | 'licensed' // دارای پروانه تخصصی از سازمان نظام روان شناسی
@@ -53,7 +60,11 @@ export interface Therapist {
   category: ProfessionalCategory;
   /** Higher comes first in the directory, whatever the chosen sort. */
   priority?: number;
-  /** A real portrait, when the clinic supplies one. Never a generated face. */
+  /**
+   * The portrait shown on the card, when the clinic's own photograph exists and
+   * the clinic has allowed it to be republished. Until then it is undefined and
+   * the card shows its designed monogram panel. Never a generated face.
+   */
   photoUrl?: string;
   /** Exactly the credentials the source page lists, as codes. */
   credentials: CredentialCode[];
@@ -84,6 +95,7 @@ const entry = (
   id,
   nameFa,
   category,
+  photoUrl: portraitUrl(id),
   credentials,
   degrees,
   rolesFa,
@@ -170,9 +182,14 @@ export const DEGREE_FA: Record<DegreeCode, string> = {
   mdSupportive: 'پزشک طب حمایتی و تسکینی',
 };
 
-/** Everything the source page does not state, listed once so the UI can say so. */
+/**
+ * Everything the source page does not state, listed once so the UI can say so.
+ *
+ * A photograph is no longer on this list: the page does carry one per colleague,
+ * and it is recorded in src/data/portraits.ts. It is left out of the site until
+ * the centre allows it to be republished, which the profile says in its own line.
+ */
 export const MISSING_FIELDS_FA = [
-  'عکس حرفه‌ای',
   'شماره تماس مستقیم',
   'شماره پروانه',
   'نشانی دقیق مطب',
