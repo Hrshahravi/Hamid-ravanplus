@@ -302,6 +302,13 @@ interface Tile {
   image: Buffer;
 }
 
+/** One piece of a contact sheet: an image with the corner it is set at. */
+interface Layer {
+  input: Buffer;
+  left: number;
+  top: number;
+}
+
 /**
  * Every portrait of the run in a single image, so the whole collection can be
  * looked at beside its originals before anything is published. The tiles are
@@ -314,7 +321,7 @@ async function contactSheet(tiles: Tile[], columns: number): Promise<Buffer> {
   const rows = Math.ceil(tiles.length / columns);
   const width = GAP + columns * (CELL + GAP);
   const height = GAP + rows * (CELL + LABEL + GAP);
-  const layers: sharp.OverlayOptions[] = [];
+  const layers: Layer[] = [];
   tiles.forEach((tile, index) => {
     const left = GAP + (index % columns) * (CELL + GAP);
     const top = GAP + Math.floor(index / columns) * (CELL + LABEL + GAP);
