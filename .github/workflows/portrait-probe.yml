@@ -1,0 +1,47 @@
+name: Probe the portrait tools
+
+# A short diagnostic run: which face detector the installed OpenCV actually
+# offers, so scripts/cutoutPortraits.py can call it correctly instead of
+# silently falling back to the silhouette framing. Not a release gate.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/portrait-probe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the background-removal tool
+        run: pip install "rembg[cpu]==2.0.94" "opencv-python-headless==5.1.0.95"
+      - name: What the face detector offers
+        run: |
+          python - <<'PY'
+          import os
+          import cv2
+          print("cv2 version:", cv2.__version__)
+          print("cv2 file:", cv2.__file__)
+          print("has cv2.CascadeClassifier:", hasattr(cv2, "CascadeClassifier"))
+          objdetect = getattr(cv2, "objdetect", None)
+          print("has cv2.objdetect:", objdetect is not None)
+          if objdetect is not None:
+              print("has cv2.objdetect.CascadeClassifier:", hasattr(objdetect, "CascadeClassifier"))
+          data = getattr(cv2, "data", None)
+          print("has cv2.data:", data is not None)
+          if data is not None:
+              print("haarcascades:", getattr(data, "haarcascades", None))
+              folder = getattr(data, "haarcascades", None)
+              if folder and os.path.isdir(folder):
+                  print("cascades:", sorted(os.listdir(folder))[:12])
+          print("names with cascade/Face:", [n for n in dir(cv2) if "ascade" in n or "Face" in n][:40])
+          print("has FaceDetectorYN:", hasattr(cv2, "FaceDetectorYN"))
+          print("submodules:", [n for n in dir(cv2) if n in ("objdetect", "imgproc", "dnn")])
+          PY
