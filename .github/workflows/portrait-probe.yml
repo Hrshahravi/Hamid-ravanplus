@@ -1,13 +1,16 @@
 name: Probe the portrait tools
 
-# A short diagnostic run: which face detector the installed OpenCV actually
-# offers, so scripts/cutoutPortraits.py can call it correctly instead of
-# silently falling back to the silhouette framing. Not a release gate.
+# A short diagnostic run: the OpenCV the pipeline installs has no Haar
+# CascadeClassifier, so scripts/cutoutPortraits.py frames portraits from a face
+# found by cv2.FaceDetectorYN (YuNet, the ONNX model committed beside this
+# file). This run checks that detector against a few real portraits before the
+# pipeline depends on it. Not a release gate.
 on:
   push:
     branches: [main]
     paths:
       - '.github/workflows/portrait-probe.yml'
+      - '.github/models/*'
 
 permissions:
   contents: read
@@ -22,26 +25,51 @@ jobs:
           python-version: '3.12'
       - name: Install the background-removal tool
         run: pip install "rembg[cpu]==2.0.94" "opencv-python-headless==5.1.0.95"
-      - name: What the face detector offers
+      - name: Try the YuNet face detector on real portraits
         run: |
           python - <<'PY'
-          import os
           import cv2
-          print("cv2 version:", cv2.__version__)
-          print("cv2 file:", cv2.__file__)
-          print("has cv2.CascadeClassifier:", hasattr(cv2, "CascadeClassifier"))
-          objdetect = getattr(cv2, "objdetect", None)
-          print("has cv2.objdetect:", objdetect is not None)
-          if objdetect is not None:
-              print("has cv2.objdetect.CascadeClassifier:", hasattr(objdetect, "CascadeClassifier"))
-          data = getattr(cv2, "data", None)
-          print("has cv2.data:", data is not None)
-          if data is not None:
-              print("haarcascades:", getattr(data, "haarcascades", None))
-              folder = getattr(data, "haarcascades", None)
-              if folder and os.path.isdir(folder):
-                  print("cascades:", sorted(os.listdir(folder))[:12])
-          print("names with cascade/Face:", [n for n in dir(cv2) if "ascade" in n or "Face" in n][:40])
-          print("has FaceDetectorYN:", hasattr(cv2, "FaceDetectorYN"))
-          print("submodules:", [n for n in dir(cv2) if n in ("objdetect", "imgproc", "dnn")])
+          import numpy as np
+          from PIL import Image, ImageOps
+
+          MODEL = ".github/models/face_detection_yunet_2023mar.onnx"
+          print("create doc:", (cv2.FaceDetectorYN.create.__doc__ or "").strip()[:300])
+
+          def make(width, height):
+              error = None
+              for attempt in (
+                  lambda: cv2.FaceDetectorYN.create(MODEL, "", (width, height), 0.6, 0.3, 5000),
+                  lambda: cv2.FaceDetectorYN.create(MODEL, "", (width, height)),
+                  lambda: cv2.FaceDetectorYN.create(MODEL, ""),
+              ):
+                  try:
+                      detector = attempt()
+                      detector.setInputSize((width, height))
+                      return detector
+                  except Exception as caught:  # noqa: BLE001 - reported below
+                      error = caught
+              raise error
+
+          for name in (
+              "hatami.jpg",
+              "shah-safi.jpg",
+              "najafi.jpg",
+              "rahimi.jpg",
+              "dana.jpg",
+              "rahimian.jpg",
+              "vaez.jpg",
+          ):
+              image = ImageOps.exif_transpose(Image.open(f"portraits/originals/{name}")).convert("RGB")
+              bgr = np.ascontiguousarray(np.asarray(image)[:, :, ::-1])
+              detector = make(image.width, image.height)
+              retval, faces = detector.detect(bgr)
+              found = 0 if faces is None else len(faces)
+              best = ""
+              if found:
+                  box = max(faces, key=lambda row: float(row[2]) * float(row[3]))
+                  best = (
+                      f"x={box[0]:.0f} y={box[1]:.0f} w={box[2]:.0f} h={box[3]:.0f} "
+                      f"score={box[-1]:.2f}"
+                  )
+              print(f"{name} {image.width}x{image.height}: {found} face(s) {best}")
           PY
