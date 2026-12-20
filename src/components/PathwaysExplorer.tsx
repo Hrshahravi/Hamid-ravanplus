@@ -28,7 +28,7 @@ import { EXTRA_STRINGS } from '../i18n/extra';
 import { localizePathway, UI_STRINGS } from '../i18n/translations';
 import { ClinicalPathway, LocaleCode, PathwayCategoryGroup } from '../types/mindsync';
 import { filterPathways } from '../utils/companionEngine';
-import { CareLevels, ClinicalSupportCard, SupportDistinction, UrgentHelpBanner } from './ProfessionalSupport';
+import { CareLevels, ClinicalSupportCard, SupportDistinction } from './ProfessionalSupport';
 import { TherapistDirectory } from './TherapistDirectory';
 
 interface PathwaysExplorerProps {
@@ -98,7 +98,6 @@ export function PathwaysExplorer({
 
   return (
     <div className="space-y-6">
-      <UrgentHelpBanner lang={lang} />
       <SupportDistinction lang={lang} />
       {/* Specialized support: the clinic's own therapists, with the real
           names, degrees and specialities read from its public page. */}

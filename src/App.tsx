@@ -183,11 +183,6 @@ export default function App() {
     }, 60);
   }, []);
 
-  const openUrgentHelp = useCallback(() => {
-    navigate(hashFor('pathways'));
-    focusSection('urgent-help');
-  }, [focusSection, navigate]);
-
   const openCheckIn = useCallback(() => {
     navigate(hashFor('today'));
     focusSection('daily-check-in');
@@ -624,7 +619,6 @@ export default function App() {
         activeScreen={activeScreen}
         onSelectScreen={handleSelectScreen}
         onOpenStoryboard={() => setStoryboardOpen(true)}
-        onOpenUrgent={openUrgentHelp}
       />
 
       <ReminderBanner
@@ -665,7 +659,6 @@ export default function App() {
               chatPending={chatPending}
               canRetry={failedTurn !== null}
               onRetryChat={handleRetryChat}
-              onOpenUrgent={openUrgentHelp}
               hasLiveChat={hasLiveChat()}
               onAddScheduleItem={(item) =>
                 setScheduleItems((prev) => applyScheduleAction(prev, { type: 'add', ...item }))
@@ -688,7 +681,6 @@ export default function App() {
           <CalmHub
             lang={lang}
             checkIn={checkIn}
-            onOpenUrgent={openUrgentHelp}
             onOpenChat={handleOpenGeneralChat}
             muted={muted}
             onToggleMute={() => setMuted((prev) => !prev)}

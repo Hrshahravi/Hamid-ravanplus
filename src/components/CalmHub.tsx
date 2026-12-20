@@ -56,7 +56,6 @@ import { DailyCheckIn } from './DailyCheckIn';
 interface CalmHubProps {
   lang: LocaleCode;
   checkIn: CheckInApi;
-  onOpenUrgent: () => void;
   muted: boolean;
   onToggleMute: () => void;
   selectedMood: MoodId;
@@ -119,7 +118,6 @@ const QUICK_SCHEDULE_ICONS = [Wind, Moon, Sun];
 export function CalmHub({
   lang,
   checkIn,
-  onOpenUrgent,
   muted,
   onToggleMute,
   selectedMood,

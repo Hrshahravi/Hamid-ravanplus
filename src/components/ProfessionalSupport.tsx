@@ -1,54 +1,13 @@
 import {
   CheckCircle2,
   ClipboardCopy,
-  ExternalLink,
   LifeBuoy,
-  Phone,
   Sparkles,
   Stethoscope,
 } from 'lucide-react';
 import { useState } from 'react';
 import { EXTRA_STRINGS } from '../i18n/extra';
 import { ClinicalPathway, LocaleCode } from '../types/mindsync';
-
-export function UrgentHelpBanner({ lang }: { lang: LocaleCode }) {
-  const t = EXTRA_STRINGS[lang].support;
-  return (
-    <section
-      id="urgent-help"
-      tabIndex={-1}
-      aria-labelledby="urgent-help-title"
-      data-testid="urgent-help"
-      className="rounded-3xl border border-rose-300/40 bg-rose-400/[0.10] p-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-200"
-    >
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-300/40 bg-rose-300/20 text-rose-100">
-          <Phone aria-hidden="true" className="h-5 w-5" />
-        </span>
-        <div className="space-y-2">
-          <h2 id="urgent-help-title" className="font-display text-base font-semibold text-rose-50">
-            {t.urgentTitle}
-          </h2>
-          <p className="text-sm text-rose-50/90">{t.urgentBody}</p>
-          <ol className="list-decimal space-y-1 ps-5 text-xs leading-relaxed text-rose-50/90">
-            {t.urgentSteps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          <a
-            href="https://findahelpline.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-rose-100 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-white"
-          >
-            <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-            <span>{t.urgentFind}</span>
-          </a>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 /** Side-by-side explanation of wellness guidance versus clinical care. */
 export function SupportDistinction({ lang }: { lang: LocaleCode }) {

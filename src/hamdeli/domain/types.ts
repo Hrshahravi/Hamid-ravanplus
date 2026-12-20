@@ -183,15 +183,27 @@ export interface MeditationWorld {
   transcript: string[];
 }
 
+export interface ArticleReference {
+  /** The organisation and page the statement comes from, as they name it. */
+  label: string;
+  /** The organisation's own address for it. */
+  url: string;
+}
+
 export interface AcademyArticle {
   id: string;
   domain: string;
   title: string;
   summary: string;
   readMinutes: number;
+  /** The day this article was published, as the academy shows it. */
+  publishedAt: string;
   authorName: string;
   authorCredential: string;
+  /** Carried over from the first articles; shown as printed. */
   citations: string[];
+  /** The organisations' own pages a reader can open for themselves. */
+  references: ArticleReference[];
   body: string[];
   quizQuestion: {
     prompt: string;
@@ -329,6 +341,8 @@ export interface MindverseAppState {
   };
   reports: SafetyReport[];
   companionHistory: CompanionMessage[];
+  /** The articles the reader kept, as article ids, in this browser only. */
+  bookmarkedArticleIds: string[];
   featureFlags: {
     threeDWorldsEnabled: boolean;
     e2eeBadgeEnabled: boolean;

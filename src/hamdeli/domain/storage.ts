@@ -33,6 +33,13 @@ export function loadMindverseState(): MindverseAppState {
         parsed.incomingFriendRequestIds ?? INITIAL_APP_STATE.incomingFriendRequestIds,
       clubInvites: parsed.clubInvites ?? INITIAL_APP_STATE.clubInvites,
       notifications: parsed.notifications ?? INITIAL_APP_STATE.notifications,
+      // Validated as it is read: anything in storage that is not an article id
+      // is dropped, and the known articles are looked up by the academy itself.
+      bookmarkedArticleIds: Array.isArray(parsed.bookmarkedArticleIds)
+        ? parsed.bookmarkedArticleIds.filter(
+            (id): id is string => typeof id === 'string' && id.length <= 80,
+          )
+        : INITIAL_APP_STATE.bookmarkedArticleIds,
       wellness: {
         ...INITIAL_APP_STATE.wellness,
         ...(parsed.wellness ?? {}),

@@ -1,5 +1,4 @@
-import { Compass, DoorOpen, Languages, Layers, LifeBuoy, Orbit, Users, Wind } from 'lucide-react';
-import { EXTRA_STRINGS } from '../i18n/extra';
+import { Compass, DoorOpen, Languages, Layers, Orbit, Users, Wind } from 'lucide-react';
 import { UI_STRINGS } from '../i18n/translations';
 import { LocaleCode, ScreenId } from '../types/mindsync';
 
@@ -9,7 +8,6 @@ interface TopNavProps {
   activeScreen: Exclude<ScreenId, 'storyboard' | 'companion'>;
   onSelectScreen: (screen: Exclude<ScreenId, 'storyboard' | 'companion'>) => void;
   onOpenStoryboard: () => void;
-  onOpenUrgent: () => void;
 }
 
 export function TopNav({
@@ -18,10 +16,8 @@ export function TopNav({
   activeScreen,
   onSelectScreen,
   onOpenStoryboard,
-  onOpenUrgent,
 }: TopNavProps) {
   const t = UI_STRINGS[lang];
-  const ex = EXTRA_STRINGS[lang];
 
   const navItems: {
     id: Exclude<ScreenId, 'storyboard' | 'companion'>;
@@ -80,19 +76,8 @@ export function TopNav({
             })}
           </nav>
 
-          {/* Zone 3: Urgent help + Language Switcher (EN / فارسی) + Storyboard trigger */}
+          {/* Zone 3: Language Switcher (EN / فارسی) + Storyboard trigger */}
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenUrgent}
-              aria-label={ex.nav.urgentHelp}
-              data-testid="urgent-help-button"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-300/40 bg-rose-300/15 px-3 py-2 text-xs font-semibold text-rose-100 transition-all hover:bg-rose-300/25 whitespace-nowrap shrink-0"
-            >
-              <LifeBuoy aria-hidden="true" className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{ex.nav.urgentHelp}</span>
-            </button>
-
             <button
               type="button"
               onClick={onToggleLang}

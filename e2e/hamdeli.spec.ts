@@ -306,14 +306,47 @@ test('Academy: Persian articles, the quiz, the educational companion and its cri
     page.getByRole('heading', { name: 'آموزش و راهنمایی مبتنی بر شواهد' }),
   ).toBeVisible();
 
-  // Domain filters and the article's knowledge check.
-  await page.getByRole('button', { name: 'هر ۱۸ حوزه' }).click();
+  // Search opens the matching article, with its date and its real source link.
+  const search = page.getByLabel('جست‌وجو در مقاله‌های آکادمی');
+  await search.fill('سوگ');
+  await page
+    .getByRole('button', { name: /تروما و سوگ: نشانه‌ها و زمان کمک خواستن/ })
+    .first()
+    .click();
+  await expect(page.getByText(/انتشار: ۲۹ آذر ۱۴۰۵/).first()).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'سازمان جهانی بهداشت — خودکشی' }).first(),
+  ).toHaveAttribute('href', 'https://www.who.int/news-room/fact-sheets/detail/suicide');
+
+  // A search that matches nothing says so, instead of showing a stale article.
+  await search.fill('واژه‌ای که در هیچ مقاله‌ای نیست');
+  await expect(page.getByText('مقاله‌ای با این جست‌وجو و فیلترها یافت نشد.')).toBeVisible();
+
+  // Domain filters and the knowledge check.
+  await search.fill('');
+  await page.getByRole('button', { name: /همهٔ حوزه‌ها/ }).click();
   const domainChips = page.getByRole('button', { name: 'آموزش خواب', exact: true });
   await expect(domainChips).toBeVisible();
   await domainChips.click();
   await expect(
     page.getByRole('heading', { name: 'لنگرهای شبانه‌روزی و معماری خواب موج‌آهسته' }).first(),
   ).toBeVisible();
+
+  // Saving an article is kept in this browser and shows under the saved filter.
+  await page
+    .getByRole('button', { name: 'نشان‌کردن «لنگرهای شبانه‌روزی و معماری خواب موج‌آهسته»' })
+    .click();
+  const stored = await page.evaluate(() => window.localStorage.getItem('mindverse_client_state_v2'));
+  expect(stored).toContain('art-sleep-architecture');
+  await page.getByRole('button', { name: /نشان‌شده‌ها/ }).click();
+  await expect(
+    page.getByRole('heading', { name: 'لنگرهای شبانه‌روزی و معماری خواب موج‌آهسته' }).first(),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'برداشتن نشان «لنگرهای شبانه‌روزی و معماری خواب موج‌آهسته»' })
+    .click();
+  await expect(page.getByText('مقاله‌ای با این جست‌وجو و فیلترها یافت نشد.')).toBeVisible();
+  await page.getByRole('button', { name: /همهٔ حوزه‌ها/ }).click();
 
   // AI Companion tab: an on-device Persian educational answer and a crisis escalation.
   await page.getByRole('tab', { name: 'همراه هوشمند' }).click();

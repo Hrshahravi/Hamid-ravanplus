@@ -2,13 +2,18 @@ import React, { useMemo, useState } from 'react';
 import { mvAsset } from '../../media';
 import {
   AlertTriangle,
+  Bookmark,
+  BookmarkCheck,
   BookOpen,
   Calendar,
   CheckCircle2,
+  ExternalLink,
   MapPin,
+  Search,
   Send,
   Sparkles,
   UserCheck,
+  X,
 } from 'lucide-react';
 import {
   faCompanionMode,
@@ -25,6 +30,13 @@ import {
   canJoinClub,
 } from '../../domain/rules';
 import { ACADEMY_DOMAINS, SEED_ARTICLES, VERIFIED_EXPERTS } from '../../domain/seedData';
+import {
+  domainsWithArticles,
+  isBookmarked,
+  safeReferences,
+  searchArticles,
+  toggleBookmark,
+} from '../../domain/articles';
 import type { CompanionMode, MindverseAppState, UserPersona } from '../../domain/types';
 
 export const AcademyCareView: React.FC<{
@@ -35,6 +47,8 @@ export const AcademyCareView: React.FC<{
 }> = ({ state, currentUser, onUpdateState, onOpenCrisis }) => {
   const [tab, setTab] = useState<'academy' | 'companion' | 'experts' | 'events'>('academy');
   const [selectedDomain, setSelectedDomain] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [savedOnly, setSavedOnly] = useState(false);
   const [activeArticleId, setActiveArticleId] = useState<string>(SEED_ARTICLES[0].id);
   const [quizChoice, setQuizChoice] = useState<number | null>(null);
 
@@ -47,13 +61,32 @@ export const AcademyCareView: React.FC<{
   const [newEventTitle, setNewEventTitle] = useState('');
   const [newEventDate, setNewEventDate] = useState('سه‌شنبهٔ آینده · ۱۹:۰۰');
 
-  const filteredArticles = useMemo(() => {
-    if (selectedDomain === 'All') return SEED_ARTICLES;
-    return SEED_ARTICLES.filter((a) => a.domain === selectedDomain);
-  }, [selectedDomain]);
+  /* A chip is offered only for a domain that has an article to open. */
+  const offeredDomains = useMemo(
+    () => domainsWithArticles(ACADEMY_DOMAINS, SEED_ARTICLES),
+    [],
+  );
+  const bookmarkedIds = state.bookmarkedArticleIds ?? [];
 
+  const filteredArticles = useMemo(() => {
+    const inDomain =
+      selectedDomain === 'All'
+        ? SEED_ARTICLES
+        : SEED_ARTICLES.filter((a) => a.domain === selectedDomain);
+    const searched = searchArticles(inDomain, searchQuery);
+    return savedOnly ? searched.filter((a) => isBookmarked(bookmarkedIds, a.id)) : searched;
+  }, [selectedDomain, searchQuery, savedOnly, bookmarkedIds]);
+
+  /* No article is shown under a filter that matched none: never a stale one. */
   const activeArticle =
-    filteredArticles.find((a) => a.id === activeArticleId) ?? filteredArticles[0] ?? SEED_ARTICLES[0];
+    filteredArticles.find((a) => a.id === activeArticleId) ?? filteredArticles[0] ?? null;
+
+  const handleToggleBookmark = (articleId: string) => {
+    onUpdateState((prev) => ({
+      ...prev,
+      bookmarkedArticleIds: toggleBookmark(prev.bookmarkedArticleIds ?? [], articleId),
+    }));
+  };
 
   const handleAskCompanion = () => {
     const q = aiInput.trim();
@@ -173,23 +206,72 @@ export const AcademyCareView: React.FC<{
 
       {tab === 'academy' && (
         <div className="space-y-6">
+          {/* Search, and the articles this reader saved on this device. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--mv-ink-secondary)]"
+              />
+              <GlassInput
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="جست‌وجو در مقاله‌ها (مثلاً خواب، اضطراب، سوگ)..."
+                aria-label="جست‌وجو در مقاله‌های آکادمی"
+                className="ps-9 pe-9"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="پاک کردن جست‌وجو"
+                  className="absolute end-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[var(--mv-ink-secondary)] hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  <X aria-hidden="true" className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSavedOnly((v) => !v)}
+              aria-pressed={savedOnly}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 py-2 text-xs whitespace-nowrap cursor-pointer transition ${
+                savedOnly
+                  ? 'bg-[#1a5b92] text-white dark:bg-[#d6f1ff] dark:text-[#030407] font-medium'
+                  : 'mv-glass-thin text-[var(--mv-ink-secondary)]'
+              }`}
+            >
+              {savedOnly ? (
+                <BookmarkCheck aria-hidden="true" className="w-3.5 h-3.5" />
+              ) : (
+                <Bookmark aria-hidden="true" className="w-3.5 h-3.5" />
+              )}
+              <span>نشان‌شده‌ها ({faCount(bookmarkedIds.length)})</span>
+            </button>
+          </div>
+
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 mv-scroll-clean">
             <button
               type="button"
-              onClick={() => setSelectedDomain('All')}
+              onClick={() => {
+                setSelectedDomain('All');
+                setSavedOnly(false);
+              }}
+              aria-pressed={selectedDomain === 'All'}
               className={`px-3.5 py-2 rounded-full text-xs whitespace-nowrap shrink-0 cursor-pointer transition ${
                 selectedDomain === 'All'
                   ? 'bg-[#1a5b92] text-white dark:bg-[#d6f1ff] dark:text-[#030407] font-medium'
                   : 'mv-glass-thin text-[var(--mv-ink-secondary)]'
               }`}
             >
-              هر ۱۸ حوزه
+              همهٔ حوزه‌ها ({faCount(offeredDomains.length)})
             </button>
-            {ACADEMY_DOMAINS.map((d) => (
+            {offeredDomains.map((d) => (
               <button
                 key={d}
                 type="button"
                 onClick={() => setSelectedDomain(d)}
+                aria-pressed={selectedDomain === d}
                 className={`px-3.5 py-2 rounded-full text-xs whitespace-nowrap shrink-0 cursor-pointer transition ${
                   selectedDomain === d
                     ? 'bg-[#1a5b92] text-white dark:bg-[#d6f1ff] dark:text-[#030407] font-medium'
@@ -203,95 +285,155 @@ export const AcademyCareView: React.FC<{
 
           <div className="grid lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 space-y-3">
-              {filteredArticles.map((art) => (
-                <button
-                  key={art.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveArticleId(art.id);
-                    setQuizChoice(null);
-                  }}
-                  className="w-full text-start cursor-pointer block"
-                >
-                  <GlassCard
-                    holographic={activeArticle.id === art.id}
-                    className="p-5 space-y-1.5"
+              {filteredArticles.length === 0 ? (
+                <GlassCard className="p-5 space-y-2 text-xs text-[var(--mv-ink-secondary)]">
+                  <p>مقاله‌ای با این جست‌وجو و فیلترها یافت نشد.</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedDomain('All');
+                      setSavedOnly(false);
+                    }}
+                    className="text-[#1a5b92] dark:text-[#7cc6ee] font-medium hover:underline cursor-pointer"
                   >
-                    <div className="text-xs text-[#1a5b92] dark:text-[#7cc6ee] font-medium">
-                      {art.domain} · {faCount(art.readMinutes)} دقیقه مطالعه
-                    </div>
-                    <h2 className="text-sm sm:text-base font-semibold">{art.title}</h2>
-                    <p className="text-xs text-[var(--mv-ink-secondary)] line-clamp-2">
-                      {art.summary}
-                    </p>
-                  </GlassCard>
-                </button>
-              ))}
+                    نمایش همهٔ مقاله‌ها
+                  </button>
+                </GlassCard>
+              ) : (
+                filteredArticles.map((art) => (
+                  <div key={art.id} className="flex items-start gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveArticleId(art.id);
+                        setQuizChoice(null);
+                      }}
+                      aria-pressed={activeArticle?.id === art.id}
+                      className="flex-1 min-w-0 text-start cursor-pointer block"
+                    >
+                      <GlassCard
+                        holographic={activeArticle?.id === art.id}
+                        className="p-5 space-y-1.5"
+                      >
+                        <div className="text-xs text-[#1a5b92] dark:text-[#7cc6ee] font-medium">
+                          {art.domain} · {faCount(art.readMinutes)} دقیقه مطالعه
+                        </div>
+                        <h2 className="text-sm sm:text-base font-semibold">{art.title}</h2>
+                        <p className="text-xs text-[var(--mv-ink-secondary)] line-clamp-2">
+                          {art.summary}
+                        </p>
+                      </GlassCard>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleBookmark(art.id)}
+                      aria-pressed={isBookmarked(bookmarkedIds, art.id)}
+                      aria-label={
+                        isBookmarked(bookmarkedIds, art.id)
+                          ? `برداشتن نشان «${art.title}»`
+                          : `نشان‌کردن «${art.title}»`
+                      }
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl mv-glass-thin text-[#1a5b92] dark:text-[#7cc6ee] cursor-pointer"
+                    >
+                      {isBookmarked(bookmarkedIds, art.id) ? (
+                        <BookmarkCheck aria-hidden="true" className="w-4 h-4" />
+                      ) : (
+                        <Bookmark aria-hidden="true" className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
 
-            <GlassCard className="lg:col-span-7 p-6 space-y-5">
-              <div className="rounded-2xl overflow-hidden h-48">
-                <SafeMediaImage
-                  src={mvAsset('/src/assets/images/academy_mind_architecture_1796747813518.jpg')}
-                  alt={activeArticle.title}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div className="space-y-1">
-                <div className="text-xs text-[#248763] dark:text-[#6cc4a1] font-medium">
-                  {activeArticle.domain} · {activeArticle.authorName} ({activeArticle.authorCredential})
+            {activeArticle ? (
+              <GlassCard className="lg:col-span-7 p-6 space-y-5">
+                <div className="rounded-2xl overflow-hidden h-48">
+                  <SafeMediaImage
+                    src={mvAsset('/src/assets/images/academy_mind_architecture_1796747813518.jpg')}
+                    alt={activeArticle.title}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
-                <h2 className="font-display text-xl sm:text-2xl font-semibold">{activeArticle.title}</h2>
-              </div>
-
-              <div className="space-y-3 text-sm text-[var(--mv-ink-secondary)] leading-relaxed">
-                {activeArticle.body.map((para, i) => (
-                  <p key={i}>{para}</p>
-                ))}
-              </div>
-
-              <div className="pt-3 space-y-1">
-                <div className="text-xs font-semibold">منابع علمی</div>
-                {activeArticle.citations.map((c, idx) => (
-                  <div key={idx} dir="ltr" className="text-xs text-[var(--mv-ink-secondary)] text-start">
-                    {faNum(idx + 1)}. {c}
+                <div className="space-y-1">
+                  <div className="text-xs text-[#248763] dark:text-[#6cc4a1] font-medium">
+                    {activeArticle.domain} · {activeArticle.authorName} ({activeArticle.authorCredential})
                   </div>
-                ))}
-              </div>
-
-              <div className="rounded-2xl p-4 bg-black/[0.04] dark:bg-white/[0.05] space-y-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#1a5b92] dark:text-[#7cc6ee]">
-                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>آزمون کوتاه دانش</span>
+                  <h2 className="font-display text-xl sm:text-2xl font-semibold">
+                    {activeArticle.title}
+                  </h2>
+                  <p className="text-[11px] text-[var(--mv-ink-secondary)]">
+                    انتشار: {activeArticle.publishedAt} · {faCount(activeArticle.readMinutes)} دقیقه مطالعه
+                  </p>
                 </div>
-                <p className="text-sm font-medium">{activeArticle.quizQuestion.prompt}</p>
-                <div className="space-y-2">
-                  {activeArticle.quizQuestion.options.map((opt, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setQuizChoice(idx)}
-                      aria-pressed={quizChoice === idx}
-                      className={`w-full text-start px-3.5 py-2.5 rounded-2xl text-xs transition cursor-pointer ${
-                        quizChoice === idx
-                          ? idx === activeArticle.quizQuestion.correctIndex
-                            ? 'bg-[#6cc4a1]/25 text-[var(--mv-ink-primary)]'
-                            : 'bg-amber-500/20 text-[var(--mv-ink-primary)]'
-                          : 'bg-black/[0.04] dark:bg-white/[0.05] hover:bg-[#7cc6ee]/15'
-                      }`}
-                    >
-                      {opt}
-                    </button>
+
+                <div className="space-y-3 text-sm text-[var(--mv-ink-secondary)] leading-relaxed">
+                  {activeArticle.body.map((para, i) => (
+                    <p key={i}>{para}</p>
                   ))}
                 </div>
-                {quizChoice !== null && (
-                  <p className="text-xs text-[var(--mv-ink-secondary)]">
-                    {quizChoice === activeArticle.quizQuestion.correctIndex ? 'درست: ' : 'نکته: '}
-                    {activeArticle.quizQuestion.explanation}
-                  </p>
-                )}
-              </div>
-            </GlassCard>
+
+                <div className="pt-3 space-y-2">
+                  <div className="text-xs font-semibold">منابع برای مطالعهٔ بیشتر</div>
+                  {activeArticle.citations.map((c, idx) => (
+                    <div key={idx} dir="ltr" className="text-xs text-[var(--mv-ink-secondary)] text-start">
+                      {faNum(idx + 1)}. {c}
+                    </div>
+                  ))}
+                  {safeReferences(activeArticle).map((reference) => (
+                    <a
+                      key={reference.url}
+                      href={reference.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1.5 text-xs text-[#1a5b92] dark:text-[#7cc6ee] hover:underline"
+                    >
+                      <ExternalLink aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
+                      <span>{reference.label}</span>
+                    </a>
+                  ))}
+                </div>
+
+                <div className="rounded-2xl p-4 bg-black/[0.04] dark:bg-white/[0.05] space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#1a5b92] dark:text-[#7cc6ee]">
+                    <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>آزمون کوتاه دانش</span>
+                  </div>
+                  <p className="text-sm font-medium">{activeArticle.quizQuestion.prompt}</p>
+                  <div className="space-y-2">
+                    {activeArticle.quizQuestion.options.map((opt, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setQuizChoice(idx)}
+                        aria-pressed={quizChoice === idx}
+                        className={`w-full text-start px-3.5 py-2.5 rounded-2xl text-xs transition cursor-pointer ${
+                          quizChoice === idx
+                            ? idx === activeArticle.quizQuestion.correctIndex
+                              ? 'bg-[#6cc4a1]/25 text-[var(--mv-ink-primary)]'
+                              : 'bg-amber-500/20 text-[var(--mv-ink-primary)]'
+                            : 'bg-black/[0.04] dark:bg-white/[0.05] hover:bg-[#7cc6ee]/15'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                  {quizChoice !== null && (
+                    <p className="text-xs text-[var(--mv-ink-secondary)]">
+                      {quizChoice === activeArticle.quizQuestion.correctIndex ? 'درست: ' : 'نکته: '}
+                      {activeArticle.quizQuestion.explanation}
+                    </p>
+                  )}
+                </div>
+              </GlassCard>
+            ) : (
+              <GlassCard className="lg:col-span-7 p-6 text-sm text-[var(--mv-ink-secondary)]">
+                جست‌وجو را پاک کنید یا «همهٔ حوزه‌ها» را برگزینید تا مقاله‌ای برای خواندن باز
+                شود.
+              </GlassCard>
+            )}
           </div>
         </div>
       )}

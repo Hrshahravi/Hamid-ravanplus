@@ -4,7 +4,6 @@ import {
   Brain,
   CalendarPlus,
   Feather,
-  LifeBuoy,
   MessageCircleHeart,
   Mic,
   MicOff,
@@ -23,7 +22,6 @@ import {
   consultantSpecialty,
   consultantStarters,
 } from '../data/consultants';
-import { EXTRA_STRINGS } from '../i18n/extra';
 import { UI_STRINGS } from '../i18n/translations';
 import type { ChatMessage, LocaleCode } from '../types/mindsync';
 import { DoctorHologram, type HologramState } from '../three/doctor/DoctorHologram';
@@ -63,7 +61,6 @@ interface CompanionChatPageProps {
   chatPending: boolean;
   canRetry: boolean;
   onRetryChat: () => void;
-  onOpenUrgent: () => void;
   /** True when a chat API is configured; the local engine answers otherwise. */
   hasLiveChat: boolean;
   onAddScheduleItem?: (item: {
@@ -91,14 +88,12 @@ export function CompanionChatPage({
   chatPending,
   canRetry,
   onRetryChat,
-  onOpenUrgent,
   hasLiveChat,
   onAddScheduleItem,
 }: CompanionChatPageProps) {
   const fa = lang === 'fa';
   const dict = UI_STRINGS[lang];
   const t = dict.calmHub;
-  const x = EXTRA_STRINGS[lang].hub;
 
   const roomDef = room ? roomById(room) : null;
   const consultant = room ? consultantForRoom(room) : null;
@@ -574,17 +569,6 @@ export function CompanionChatPage({
                       >
                         {sourceLabel}
                       </p>
-                    )}
-                    {msg.urgent && (
-                      <button
-                        type="button"
-                        onClick={onOpenUrgent}
-                        data-testid="companion-urgent-help"
-                        className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-rose-100 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-white"
-                      >
-                        <LifeBuoy aria-hidden="true" className="h-3.5 w-3.5" />
-                        <span>{x.openUrgentHelp}</span>
-                      </button>
                     )}
                     {msg.source === 'error' && canRetry && (
                       <button
