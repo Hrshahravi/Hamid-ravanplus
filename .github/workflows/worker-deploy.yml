@@ -62,35 +62,58 @@ jobs:
           fi
           npx --yes wrangler@4 whoami || true
       # The account database: created once, its id written into wrangler.toml,
-      # and its idempotent schema applied. Without the two Cloudflare secrets
-      # the Worker still deploys and the account endpoints answer 503.
+      # and its idempotent schema applied. If the Cloudflare token cannot use
+      # D1 (the current token answers "Authentication error code 10000" for
+      # /d1/database) the binding is left out and the Worker still deploys:
+      # /health then says db:false and the account endpoints answer 503.
       - name: Prepare the account database
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: |
+          ready=false
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "Cloudflare secrets are missing; the account database is not prepared."
-            exit 0
+          else
+            npx --yes wrangler@4 d1 create ravanplus-auth > d1-create.log 2>&1 || true
+            if npx --yes wrangler@4 d1 list --json > d1-list.json 2> d1-error.log; then
+              if node -e "
+                const fs = require('fs');
+                let list = JSON.parse(fs.readFileSync('d1-list.json', 'utf8').trim() || '[]');
+                if (!Array.isArray(list)) list = list.result || list.databases || [];
+                const db = list.find((item) => item.name === 'ravanplus-auth');
+                if (!db) process.exit(1);
+                const id = db.uuid || db.database_id;
+                if (!id) process.exit(1);
+                const text = fs.readFileSync('wrangler.toml', 'utf8')
+                  .replace(/database_id = \"[^\"]*\"/, 'database_id = \"' + id + '\"');
+                fs.writeFileSync('wrangler.toml', text);
+                console.log('The account database id was written to wrangler.toml.');
+              "; then
+                if npx --yes wrangler@4 d1 execute ravanplus-auth --remote --file=worker/schema.sql --yes; then
+                  ready=true
+                else
+                  echo "The account schema could not be applied."
+                fi
+              else
+                echo "The ravanplus-auth database was not in the account's list."
+              fi
+            else
+              echo "The Cloudflare token cannot list D1 databases (D1:Edit is not granted):"
+              tail -n 12 d1-error.log || true
+              tail -n 8 d1-create.log || true
+            fi
           fi
-          npx --yes wrangler@4 d1 create ravanplus-auth || true
-          npx --yes wrangler@4 d1 list --json > d1-list.json
-          node -e "
-            const fs = require('fs');
-            let raw = fs.readFileSync('d1-list.json', 'utf8').trim();
-            let list = JSON.parse(raw);
-            if (!Array.isArray(list)) list = list.result || list.databases || [];
-            const db = list.find((item) => item.name === 'ravanplus-auth');
-            if (!db) { console.error('The ravanplus-auth database was not listed.'); process.exit(1); }
-            const id = db.uuid || db.database_id;
-            if (!id) { console.error('The database id was not in the listing.'); process.exit(1); }
-            const text = fs.readFileSync('wrangler.toml', 'utf8')
-              .replace(/database_id = \"[^\"]*\"/, 'database_id = \"' + id + '\"');
-            fs.writeFileSync('wrangler.toml', text);
-            console.log('The account database id was written to wrangler.toml.');
-          "
-          npx --yes wrangler@4 d1 execute ravanplus-auth --remote --file=worker/schema.sql --yes
+          if [ "$ready" != "true" ]; then
+            node -e "
+              const fs = require('fs');
+              let text = fs.readFileSync('wrangler.toml', 'utf8');
+              text = text.replace(/\n\[\[d1_databases\]\][\s\S]*?(?=\n\[|\n\[\[|$)/, '\n');
+              fs.writeFileSync('wrangler.toml', text);
+              console.log('The D1 binding is left out of this deploy; account endpoints answer 503.');
+            "
+          fi
       # Optional: if the repository holds the Google OAuth client as secrets,
       # they become Worker secrets here (never printed, never committed).
       - name: Sync the optional Google sign-in secrets
