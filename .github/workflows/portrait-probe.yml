@@ -3,8 +3,9 @@ name: Probe the portrait tools
 # A short diagnostic run: the OpenCV the pipeline installs has no Haar
 # CascadeClassifier, so scripts/cutoutPortraits.py frames portraits from a face
 # found by cv2.FaceDetectorYN (YuNet, the ONNX model committed beside this
-# file). This run checks that detector against a few real portraits before the
-# pipeline depends on it. Not a release gate.
+# file). This run prints, for every colleague's photograph, the face YuNet finds
+# and the geometry the framing rule needs, so the rule can be checked against
+# all of them before the pipeline uses it. Not a release gate.
 on:
   push:
     branches: [main]
@@ -25,51 +26,46 @@ jobs:
           python-version: '3.12'
       - name: Install the background-removal tool
         run: pip install "rembg[cpu]==2.0.94" "opencv-python-headless==5.1.0.95"
-      - name: Try the YuNet face detector on real portraits
+      - name: Measure the faces YuNet finds in every original
         run: |
           python - <<'PY'
+          import math
+          import re
+          from pathlib import Path
+
           import cv2
           import numpy as np
           from PIL import Image, ImageOps
 
           MODEL = ".github/models/face_detection_yunet_2023mar.onnx"
-          print("create doc:", (cv2.FaceDetectorYN.create.__doc__ or "").strip()[:300])
+          manifest = Path("src/data/portraits.ts").read_text(encoding="utf-8").splitlines()
+          who = re.compile(r"id:\s*'([^']+)'")
+          where = re.compile(r"file:\s*'([^']+)'")
+          kind = re.compile(r"kind:\s*'(portrait|logo)'")
+          rows = []
+          for line in manifest:
+              a, b, c = who.search(line), where.search(line), kind.search(line)
+              if a and b and c and c.group(1) == "portrait":
+                  rows.append((a.group(1), b.group(1)))
 
-          def make(width, height):
-              error = None
-              for attempt in (
-                  lambda: cv2.FaceDetectorYN.create(MODEL, "", (width, height), 0.6, 0.3, 5000),
-                  lambda: cv2.FaceDetectorYN.create(MODEL, "", (width, height)),
-                  lambda: cv2.FaceDetectorYN.create(MODEL, ""),
-              ):
-                  try:
-                      detector = attempt()
-                      detector.setInputSize((width, height))
-                      return detector
-                  except Exception as caught:  # noqa: BLE001 - reported below
-                      error = caught
-              raise error
-
-          for name in (
-              "hatami.jpg",
-              "shah-safi.jpg",
-              "najafi.jpg",
-              "rahimi.jpg",
-              "dana.jpg",
-              "rahimian.jpg",
-              "vaez.jpg",
-          ):
-              image = ImageOps.exif_transpose(Image.open(f"portraits/originals/{name}")).convert("RGB")
+          print(f"{len(rows)} portraits in the manifest")
+          for person, file in rows:
+              image = ImageOps.exif_transpose(Image.open(f"portraits/originals/{file}")).convert("RGB")
               bgr = np.ascontiguousarray(np.asarray(image)[:, :, ::-1])
-              detector = make(image.width, image.height)
-              retval, faces = detector.detect(bgr)
-              found = 0 if faces is None else len(faces)
-              best = ""
-              if found:
-                  box = max(faces, key=lambda row: float(row[2]) * float(row[3]))
-                  best = (
-                      f"x={box[0]:.0f} y={box[1]:.0f} w={box[2]:.0f} h={box[3]:.0f} "
-                      f"score={box[-1]:.2f}"
-                  )
-              print(f"{name} {image.width}x{image.height}: {found} face(s) {best}")
+              detector = cv2.FaceDetectorYN.create(MODEL, "", (image.width, image.height), 0.6, 0.3, 5000)
+              _, faces = detector.detect(bgr)
+              if faces is None or len(faces) == 0:
+                  print(f"{person} {image.width}x{image.height}: no face")
+                  continue
+              box = max(faces, key=lambda row: float(row[2]) * float(row[3]))
+              x, y, w, h = (float(box[0]), float(box[1]), float(box[2]), float(box[3]))
+              eye1 = (float(box[4]), float(box[5]))
+              eye2 = (float(box[6]), float(box[7]))
+              d = math.dist(eye1, eye2)
+              print(
+                  f"{person} {image.width}x{image.height}: faces={len(faces)} "
+                  f"box=({x:.0f},{y:.0f},{w:.0f},{h:.0f}) score={float(box[-1]):.2f} "
+                  f"eyes={d:.0f} boxH/eyes={h / max(d, 1):.2f} "
+                  f"sideBox={2.6 * h:.0f} sideEyes={4.2 * d:.0f}"
+              )
           PY
