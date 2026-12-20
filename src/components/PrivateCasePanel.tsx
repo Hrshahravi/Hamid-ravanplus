@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Check, KeyRound, Link2, Loader2, LogIn, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
 import {
+  accountProblem,
   correctCaseRecord,
   createShare,
   deleteCaseRecord,
@@ -32,6 +33,10 @@ import type { LocaleCode } from '../types/mindsync';
 
 function therapistName(id: string, fallback?: string): string {
   return THERAPIST_LIST.find((entry) => entry.id === id)?.nameFa ?? fallback ?? id;
+}
+
+function digits(value: number, fa: boolean): string {
+  return fa ? value.toLocaleString('fa-IR') : String(value);
 }
 
 function when(stamp: number, fa: boolean): string {
@@ -71,12 +76,12 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       setVersions((loaded.versions ?? []).map((entry) => entry.version));
       setCorrection(loaded.record?.corrections ?? '');
     } else {
-      setNote(loaded.problem);
+      setNote(accountProblem(loaded.problem, fa));
     }
     if (listed.ok) {
       setShares(listed.shares ?? []);
     } else {
-      setNote(listed.problem);
+      setNote(accountProblem(listed.problem, fa));
     }
   };
 
@@ -94,7 +99,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       const generated = await generateCaseSummary();
       setBusy(false);
       if (!generated.ok) {
-        setNote(generated.problem);
+        setNote(accountProblem(generated.problem, fa));
         return;
       }
       await reload();
@@ -109,7 +114,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       const result = await correctCaseRecord(record.id, correction);
       setBusy(false);
       if (!result.ok) {
-        setNote(result.problem);
+        setNote(accountProblem(result.problem, fa));
         return;
       }
       await reload();
@@ -125,7 +130,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       const result = await deleteCaseRecord();
       setBusy(false);
       if (!result.ok) {
-        setNote(result.problem);
+        setNote(accountProblem(result.problem, fa));
         return;
       }
       setRecord(null);
@@ -153,7 +158,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       });
       setBusy(false);
       if (!created.ok) {
-        setNote(created.problem);
+        setNote(accountProblem(created.problem, fa));
         return;
       }
       setTherapistId('');
@@ -176,7 +181,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       const result = await revokeShare(id);
       setBusy(false);
       if (!result.ok) {
-        setNote(result.problem);
+        setNote(accountProblem(result.problem, fa));
         return;
       }
       await reload();
@@ -193,7 +198,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       const signed = await therapistLogin(code.trim());
       if (!signed.ok) {
         setPortalBusy(false);
-        setPortalNote(signed.problem);
+        setPortalNote(accountProblem(signed.problem, fa));
         return;
       }
       setTherapistNameSignedIn(signed.name);
@@ -201,7 +206,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       const cases = await listTherapistCases();
       setPortalBusy(false);
       if (!cases.ok) {
-        setPortalNote(cases.problem);
+        setPortalNote(accountProblem(cases.problem, fa));
         return;
       }
       setTherapistCases(cases.cases ?? []);
@@ -260,11 +265,13 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       ) : (
         <>
           <p className="text-[11px] text-slate-400" data-testid="case-version">
-            {fa ? `نسخهٔ ${record.version}` : `Version ${record.version}`}
+            {fa
+              ? `نسخهٔ ${digits(record.version, fa)}`
+              : `Version ${digits(record.version, fa)}`}
             {versions.length > 1
               ? fa
-                ? ` · ${versions.length} نسخه نگه داشته شده`
-                : ` · ${versions.length} versions kept`
+                ? ` · ${digits(versions.length, fa)} نسخه نگه داشته شده`
+                : ` · ${digits(versions.length, fa)} versions kept`
               : ''}
           </p>
 
@@ -392,8 +399,8 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
               />
               <span>
                 {fa
-                  ? `رضایت می‌دهم که خلاصهٔ نسخهٔ ${record.version} با این درمانگر به اشتراک گذاشته شود و می‌توانم بعداً دسترسی او را لغو کنم.`
-                  : `I consent to sharing version ${record.version}’s summary with this therapist; I can revoke their access later.`}
+                  ? `رضایت می‌دهم که خلاصهٔ نسخهٔ ${digits(record.version, fa)} با این درمانگر به اشتراک گذاشته شود و می‌توانم بعداً دسترسی او را لغو کنم.`
+                  : `I consent to sharing version ${digits(record.version, fa)}’s summary with this therapist; I can revoke their access later.`}
               </span>
             </label>
 
@@ -581,8 +588,8 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
                       >
                         <p className="text-xs font-semibold text-slate-100">
                           {fa
-                            ? `پروندهٔ به اشتراک‌گذاشته‌شده — نسخهٔ ${entry.record.version}`
-                            : `Shared case — version ${entry.record.version}`}
+                            ? `پروندهٔ به اشتراک‌گذاشته‌شده — نسخهٔ ${digits(entry.record.version, fa)}`
+                            : `Shared case — version ${digits(entry.record.version, fa)}`}
                         </p>
                         <div>
                           <p className="font-semibold text-slate-200">

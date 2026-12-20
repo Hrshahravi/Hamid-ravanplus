@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  accountProblem,
   deleteConversation,
   ensureAnonymousSession,
   listConversations,
@@ -251,7 +252,7 @@ export function ConsultationPage({
       const deleted = await deleteConversation(conversation.id);
       setConversationBusy(null);
       if (!deleted.ok) {
-        setHistoryNote(deleted.problem);
+        setHistoryNote(accountProblem(deleted.problem, fa));
         return;
       }
       setConversations((prev) => prev.filter((entry) => entry.id !== conversation.id));

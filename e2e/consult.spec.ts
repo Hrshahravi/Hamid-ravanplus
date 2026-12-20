@@ -58,7 +58,14 @@ test('the consultation page opens anonymously with the assistant, a mic and a te
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+    // The account service is intentionally 503 in this test; the browser logs
+    // that resource failure while the page itself stays usable.
+    if (
+      message.type() === 'error' &&
+      !/Failed to load resource: the server responded with a status of 503/.test(message.text())
+    ) {
+      errors.push(message.text());
+    }
   });
 
   await openConsult(page);

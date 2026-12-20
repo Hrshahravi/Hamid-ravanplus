@@ -29,6 +29,34 @@ export type AccountResult<T> = ({ ok: true } & T) | { ok: false; problem: string
 
 const NETWORK = 'سرویس حساب در دسترس نیست.';
 
+/**
+ * The Worker's problem sentences are developer text; the Persian screen shows
+ * a Persian sentence for the cases it knows, and a plain failure otherwise.
+ */
+export function accountProblem(problem: string, fa: boolean): string {
+  if (!fa) return problem;
+  if (/[\u0600-\u06FF]/.test(problem)) return problem;
+  const known: [RegExp, string][] = [
+    [/database is not configured/i, 'پایگاه دادهٔ حساب هنوز روی این نسخه تنظیم نشده است.'],
+    [/Workers AI binding is not configured/i, 'سرویس هوش مصنوعی روی این نسخه تنظیم نشده است.'],
+    [/No anonymous session/i, 'نشست بی‌نام این صفحه پیدا نشد؛ صفحه را تازه کنید.'],
+    [/No such conversation/i, 'این گفت‌وگو برای این نشست پیدا نشد.'],
+    [/Explicit consent is required/i, 'رضایت صریح شما برای اشتراک‌گذاری لازم است.'],
+    [/A therapist and a case record are required/i, 'انتخاب درمانگر و خلاصهٔ پرونده لازم است.'],
+    [/No such therapist/i, 'این درمانگر در سامانهٔ درمانگران ثبت نشده است.'],
+    [/access code/i, 'کد دسترسی درمانگر پذیرفته نشد.'],
+    [/therapist session is required/i, 'ورود درمانگر لازم است.'],
+    [/Too many requests/i, 'درخواست‌ها زیاد بود؛ کمی بعد دوباره تلاش کنید.'],
+    [/no messages of the visitor/i, 'هنوز پیام نوشته‌شده‌ای برای ساختن خلاصه نیست.'],
+    [/model (could not be reached|answered with nothing)/i, 'مدل در این لحظه پاسخ نداد؛ دوباره تلاش کنید.'],
+    [/No such endpoint/i, 'این سرویس در این نسخه در دسترس نیست.'],
+  ];
+  for (const [pattern, message] of known) {
+    if (pattern.test(problem)) return message;
+  }
+  return 'درخواست انجام نشد؛ لطفاً دوباره تلاش کنید.';
+}
+
 async function call<T>(
   path: string,
   init: RequestInit = {},
