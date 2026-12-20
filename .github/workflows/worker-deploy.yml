@@ -28,6 +28,8 @@ on:
       - 'server/conversation.ts'
       - 'server/protocols.ts'
       - 'server/rooms.ts'
+      - 'server/anonymous.ts'
+      - 'server/caseRecord.ts'
       - '.github/workflows/worker-deploy.yml'
 
 permissions:
@@ -59,6 +61,57 @@ jobs:
             echo "a secret is missing: CLOUDFLARE_ACCOUNT_ID or CLOUDFLARE_API_TOKEN"
           fi
           npx --yes wrangler@4 whoami || true
+      # The account database: created once, its id written into wrangler.toml,
+      # and its idempotent schema applied. Without the two Cloudflare secrets
+      # the Worker still deploys and the account endpoints answer 503.
+      - name: Prepare the account database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets are missing; the account database is not prepared."
+            exit 0
+          fi
+          npx --yes wrangler@4 d1 create ravanplus-auth || true
+          npx --yes wrangler@4 d1 list --json > d1-list.json
+          node -e "
+            const fs = require('fs');
+            let raw = fs.readFileSync('d1-list.json', 'utf8').trim();
+            let list = JSON.parse(raw);
+            if (!Array.isArray(list)) list = list.result || list.databases || [];
+            const db = list.find((item) => item.name === 'ravanplus-auth');
+            if (!db) { console.error('The ravanplus-auth database was not listed.'); process.exit(1); }
+            const id = db.uuid || db.database_id;
+            if (!id) { console.error('The database id was not in the listing.'); process.exit(1); }
+            const text = fs.readFileSync('wrangler.toml', 'utf8')
+              .replace(/database_id = \"[^\"]*\"/, 'database_id = \"' + id + '\"');
+            fs.writeFileSync('wrangler.toml', text);
+            console.log('The account database id was written to wrangler.toml.');
+          "
+          npx --yes wrangler@4 d1 execute ravanplus-auth --remote --file=worker/schema.sql --yes
+      # Optional: if the repository holds the Google OAuth client as secrets,
+      # they become Worker secrets here (never printed, never committed).
+      - name: Sync the optional Google sign-in secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        shell: bash
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            exit 0
+          fi
+          if [ -n "$GOOGLE_CLIENT_ID" ]; then
+            printf '%s' "$GOOGLE_CLIENT_ID" | npx --yes wrangler@4 secret put GOOGLE_CLIENT_ID
+          else
+            echo "GOOGLE_CLIENT_ID is not configured; Google sign-in stays unavailable."
+          fi
+          if [ -n "$GOOGLE_CLIENT_SECRET" ]; then
+            printf '%s' "$GOOGLE_CLIENT_SECRET" | npx --yes wrangler@4 secret put GOOGLE_CLIENT_SECRET
+          fi
       - name: Deploy the Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

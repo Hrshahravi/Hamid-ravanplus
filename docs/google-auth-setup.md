@@ -1,62 +1,77 @@
-# Google sign-in, profiles and case records — what is still required
+# Anonymous-first accounts: what works now, and what still needs credentials
 
-This note lists the exact configuration the account work needs. **Nothing here
-is configured yet in this repository, and no Google sign-in, profile, stored
-conversation, case record or therapist sharing is claimed to work live.** The
-published site today is still the static build with the chat Worker; the only
-persistence for the Hamdeli Network is `localStorage`.
+**Anonymous by default.** A visitor starts a conversation with no name, e-mail,
+phone or Google account. The Worker makes an opaque id and an HttpOnly, Secure
+session cookie (`rp_session`, `SameSite=None` for the github.io → workers.dev
+cross-site call); the database stores only the token's SHA-256. No identity is
+derived from an IP address, a browser fingerprint or a device characteristic,
+and no session token is kept in `localStorage`.
 
-## What is still to build
+## Implemented in this repository
 
-1. **Database** — a Cloudflare D1 database (free plan) bound to the Worker as
-   `DB`, with migrations for:
-   - `users` (Google `sub` as the key, e-mail, display name, created at);
-   - `profiles` (the optional fields, changed only by the signed-in user);
-   - `conversations` and `messages` (owner id, room id, text, timestamps);
-   - `case_summaries` (versions, each marked user-reported or AI-written,
-     with timestamps and source message ids, corrected only by the owner);
-   - `therapist_accounts`, `case_shares`, `share_access_log` (role-based
-     access, revoked or expired shares, one patient at a time).
-2. **Sessions** — an opaque session cookie (`HttpOnly`, `Secure`, `SameSite=Lax`)
-   signed or stored server-side; never a token in `localStorage`.
-3. **Worker endpoints** — `GET /auth/google`, `GET /auth/google/callback`,
-   `POST /auth/logout`, `GET /me`, `PATCH /me/profile`, `GET/POST /me/chats`,
-   `GET /me/case`, `POST /me/shares`, `GET /therapist/cases`.
-   Each checks the session's owner before returning a row.
-4. **Clinical rules** — the existing crisis text, the diagnosis filter and the
-   redaction in `server/companion.ts` stay in front of the model, unchanged.
+- `worker/schema.sql` — idempotent D1 tables: `users`, `sessions`,
+  `therapist_sessions`, `profiles`, `conversations`, `messages`,
+  `case_summaries`, `therapists`, `case_shares`, `share_access_log`,
+  `account_merges`.
+- `worker/index.ts` — endpoints on the existing Worker:
+  - `POST /session` (new anonymous id + cookie), `GET /session`,
+  - `GET/PATCH /me/profile` (optional fields, validated server-side),
+  - `GET/POST /me/conversations`, `GET/DELETE /me/conversations/:id/messages`,
+  - `POST /chat` (unchanged safety order; stores the exchange when a session
+    cookie is present, with `conversationId` in the body and reply),
+  - `GET /me/case`, `POST /me/case/summary` (Workers AI summary of the
+    visitor's own words, a new version; user statements and the AI
+    interpretation are stored apart), `PATCH /me/case/:id/correction`,
+  - `GET/POST /me/shares` (`consent: true` required), `DELETE /me/shares/:id`
+    (revocation), each access logged in `share_access_log`,
+  - `POST/DELETE /therapist/session` (access code, hashed), `GET
+    /therapist/cases` (only active, consented shares assigned to that
+    therapist; logs `viewed`; transcripts only when the share includes them),
+  - `GET /auth/google` and `/auth/google/callback` (code flow, state cookie,
+    Google userinfo) and `POST /auth/google/merge` (an anonymous record and a
+    Google account that already exists are merged only after the visitor's
+    explicit confirmation; the Google account's own records are never
+    overwritten).
+- `src/api/accountClient.ts` — the browser's calls, always with credentials.
+- `src/App.tsx` — creates the anonymous session when the companion page opens,
+  restores this room's latest stored conversation (messages labelled by
+  source), continues the same conversation, and clears it on reset.
 
-## Exact configuration needed
+## Deployment
 
-### Google Cloud Console (OAuth 2.0 Client ID, type "Web application")
+`.github/workflows/worker-deploy.yml` creates the D1 database
+`ravanplus-auth` when it does not exist (with the existing
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets), writes its real
+id into `wrangler.toml` before `wrangler deploy`, and applies
+`worker/schema.sql`. Without the Cloudflare secrets the Worker still deploys
+and the account endpoints answer 503 honestly.
+
+No new Cloudflare secret is needed for anonymous sessions: the token is random
+and only its hash is stored, so there is no signing secret.
+
+## Google sign-in — still blocked on credentials
+
+The OAuth code is prepared; it answers 503 «ورود با گوگل هنوز تنظیم نشده است»
+until a Google Cloud OAuth client exists.
 
 | Setting | Value |
 | --- | --- |
-| Authorized JavaScript origins | `https://hrshahravi.github.io` |
+| Client type | Web application |
+| Authorized JavaScript origin | `https://hrshahravi.github.io` |
 | Authorized redirect URI | `https://ravanplus-chat.hrshahravi.workers.dev/auth/google/callback` |
 | Scopes | `openid`, `email`, `profile` |
 
-The client ID and client secret are created in Google Cloud Console, then set
-as Cloudflare Worker secrets (never in this repository, never in the bundle):
+Create it in Google Cloud Console, then add `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` as **GitHub repository secrets**; the Worker deploy
+workflow copies them to the Worker with `wrangler secret put` (never printed,
+never committed, never in the bundle). A Google identity is only an optional
+link, never a requirement to talk.
 
-```bash
-npx wrangler secret put GOOGLE_CLIENT_ID
-npx wrangler secret put GOOGLE_CLIENT_SECRET
-npx wrangler secret put SESSION_SECRET
-```
+## Not yet
 
-### Cloudflare
-
-- D1: `npx wrangler d1 create ravanplus-auth` then put the printed
-  `database_id` under `[[d1_databases]]` in `wrangler.toml`, and apply the
-  migrations in the deploy workflow (`wrangler d1 migrations apply --remote`).
-- The existing secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in
-  the repository already deploy the Worker; they do not contain the Google
-  client credentials.
-
-### Until then
-
-- The "Sign in with Google" button must say the account service is not
-  configured; it must never show a fake signed-in state.
-- Hamdeli Network data stays in this browser and says so.
-- No case summary is generated or shared; nothing claims a therapist viewed it.
+- No profile, case-file or therapist-sharing screen is wired into the published
+  UI yet; the endpoints exist and are tested only indirectly (unit tests cover
+  the pure helpers; the live API is checked through `/health` and `/session`).
+- No therapist account has been created yet: `therapists` is empty until the
+  clinic records one (with its own access code hash).
+- No paid service or external voice provider is used by this account work.

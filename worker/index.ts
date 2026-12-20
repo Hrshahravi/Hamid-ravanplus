@@ -1,20 +1,25 @@
 /*
- * The RavanPlus chat API, on Cloudflare Workers.
+ * The RavanPlus API, on Cloudflare Workers.
  *
- * GitHub Pages cannot run the Node service in `server/index.ts`, and running a
- * second backend beside it would compete with it. This Worker is that same code
- * path, hosted where the site can reach it: it reuses `server/companion.ts`,
+ * GitHub Pages cannot run the Node service in `server/index.ts`. This Worker
+ * hosts the chat code path: it reuses `server/companion.ts`,
  * `server/governance.ts` and `server/rooms.ts` unchanged, and reaches the model
- * through the Workers AI binding (`env.AI`) instead of the REST API, so no API
+ * through the Workers AI binding (`env.AI`) instead of a REST API, so no API
  * token exists in this Worker at all.
  *
- * Order of a message, and none of it is a model opinion:
- *   crisis → prompt injection → governance (emergency, child, violence,
- *   withdrawal, coercion) → redaction → model → diagnosis filter.
+ * Anonymous by default: a visitor gets an opaque id and an HttpOnly, Secure
+ * session cookie from `POST /session`, with no name, e-mail or account. The
+ * database holds only the token's hash. A conversation, a case summary and a
+ * share belong to that anonymous user; a Google account is only an optional
+ * link. Without the `DB` binding the account endpoints answer 503 honestly
+ * while `/chat` keeps working.
  *
- * What it does not do: no logging of message content, no storage of a
- * conversation, no local-engine answer. When the model fails, the caller is told
- * it failed — a fallback is never dressed up as a model answer.
+ * Order of a message, and none of it is a model opinion:
+ *   crisis → prompt injection → governance → redaction → model → diagnosis
+ *   filter.
+ *
+ * What it never does: no logging of message content, no local-engine answer
+ * dressed up as a model one.
  */
 import {
   DEFAULT_CLOUDFLARE_MODEL,
@@ -30,15 +35,54 @@ import {
 } from '../server/companion.ts';
 import { screen, screenResponse } from '../server/governance.ts';
 import { ROOM_IDS } from '../server/rooms.ts';
+import {
+  OAUTH_STATE_COOKIE,
+  RENEW_BELOW_DAYS,
+  SESSION_DAYS,
+  SESSION_COOKIE,
+  THERAPIST_COOKIE,
+  clearSessionCookie,
+  clearTherapistCookie,
+  cookieValue,
+  hashCode,
+  isSessionToken,
+  newAnonymousId,
+  randomToken,
+  sanitizeProfile,
+  sessionCookie,
+  therapistCookie,
+  type ProfileField,
+} from '../server/anonymous.ts';
+import {
+  caseFromRow,
+  caseSummaryMessages,
+  nextVersion,
+  selectUserStatements,
+  validCorrection,
+} from '../server/caseRecord.ts';
 
 interface AiBinding {
   run: (model: string, input: unknown) => Promise<unknown>;
 }
 
+interface D1Statement {
+  bind(...values: unknown[]): D1Statement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
+  run(): Promise<{ success?: boolean }>;
+}
+
+interface D1Database {
+  prepare(query: string): D1Statement;
+}
+
 export interface Env {
   AI?: AiBinding;
+  DB?: D1Database;
   ALLOWED_ORIGIN?: string;
   CHAT_MODEL?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
 }
 
 const MAX_BODY_BYTES = 8 * 1024;
@@ -46,14 +90,16 @@ const MAX_TEXT = 1500;
 const RATE_LIMIT = 20;
 const RATE_WINDOW_MS = 60_000;
 const MODEL_CALL_TIMEOUT_MS = 25_000;
+const DAY_MS = 86_400_000;
+const SESSION_MAX_AGE = SESSION_DAYS * 86_400;
 
 /** Per-isolate sliding window; the platform's own protection is the outer layer. */
 const hits = new Map<string, number[]>();
 
-const allow = (key: string): boolean => {
+const allow = (key: string, limit = RATE_LIMIT): boolean => {
   const now = Date.now();
   const recent = (hits.get(key) ?? []).filter((time) => now - time < RATE_WINDOW_MS);
-  if (recent.length >= RATE_LIMIT) {
+  if (recent.length >= limit) {
     hits.set(key, recent);
     return false;
   }
@@ -64,18 +110,42 @@ const allow = (key: string): boolean => {
 
 const cors = (origin: string) => ({
   'access-control-allow-origin': origin,
+  'access-control-allow-credentials': 'true',
   'access-control-allow-headers': 'content-type',
-  'access-control-allow-methods': 'POST, GET, OPTIONS',
+  'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'access-control-max-age': '86400',
   'x-content-type-options': 'nosniff',
   'cache-control': 'no-store',
 });
 
-const reply = (status: number, body: unknown, origin: string): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8', ...cors(origin) },
+const respond = (
+  status: number,
+  body: unknown,
+  origin: string,
+  cookies: string[] = [],
+): Response => {
+  const headers = new Headers({
+    'content-type': 'application/json; charset=utf-8',
+    ...cors(origin),
   });
+  for (const cookie of cookies) headers.append('set-cookie', cookie);
+  return new Response(JSON.stringify(body), { status, headers });
+};
+
+const html = (status: number, body: string, origin: string, cookies: string[] = []): Response => {
+  const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', ...cors(origin) });
+  for (const cookie of cookies) headers.append('set-cookie', cookie);
+  return new Response(
+    `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RavanPlus</title><body style="font-family:system-ui;max-width:34rem;margin:3rem auto;padding:0 1rem;line-height:1.9">${body}</body></html>`,
+    { status, headers },
+  );
+};
+
+const redirect = (location: string, origin: string, cookies: string[] = []): Response => {
+  const headers = new Headers({ location, ...cors(origin) });
+  for (const cookie of cookies) headers.append('set-cookie', cookie);
+  return new Response(null, { status: 302, headers });
+};
 
 const textOf = (value: unknown, max: number): string | null => {
   if (typeof value !== 'string') return null;
@@ -98,6 +168,731 @@ const historyOf = (value: unknown): Turn[] => {
     .map((turn) => ({ role: turn.role, content: turn.content.slice(0, 600) }));
 };
 
+const readJson = async (
+  request: Request,
+): Promise<{ ok: true; record: Record<string, unknown> } | { ok: false; status: number; problem: string }> => {
+  try {
+    const raw = await request.text();
+    if (raw.length > MAX_BODY_BYTES) {
+      return { ok: false, status: 413, problem: 'The message is too large.' };
+    }
+    const body = JSON.parse(raw) as unknown;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return { ok: false, status: 400, problem: 'The body is not a small JSON object.' };
+    }
+    return { ok: true, record: body as Record<string, unknown> };
+  } catch {
+    return { ok: false, status: 400, problem: 'The body is not a small JSON object.' };
+  }
+};
+
+interface SessionRow {
+  id: string;
+  google_sub: string | null;
+  email: string | null;
+  name: string | null;
+  created_at: number;
+  expires_at: number;
+}
+
+/** The signed-in visitor, from the cookie alone; never from an id in the body. */
+async function sessionOf(
+  request: Request,
+  env: Env,
+): Promise<{ user: SessionRow; renew: string | null } | null> {
+  if (!env.DB) return null;
+  const token = cookieValue(request.headers.get('cookie'), SESSION_COOKIE);
+  if (!isSessionToken(token)) return null;
+  const hash = await hashCode(token);
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    `SELECT u.id AS id, u.google_sub AS google_sub, u.email AS email, u.name AS name,
+            u.created_at AS created_at, s.expires_at AS expires_at
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ? AND s.expires_at > ?`,
+  )
+    .bind(hash, now)
+    .first<SessionRow>();
+  if (!row) return null;
+  await env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?')
+    .bind(now, hash)
+    .run();
+  let renew: string | null = null;
+  if (row.expires_at - now < RENEW_BELOW_DAYS * DAY_MS) {
+    await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?')
+      .bind(now + SESSION_MAX_AGE * 1000, hash)
+      .run();
+    renew = sessionCookie(token, SESSION_MAX_AGE);
+  }
+  return { user: row, renew };
+}
+
+async function therapistOf(
+  request: Request,
+  env: Env,
+): Promise<{ id: string; display_name: string } | null> {
+  if (!env.DB) return null;
+  const token = cookieValue(request.headers.get('cookie'), THERAPIST_COOKIE);
+  if (!isSessionToken(token)) return null;
+  const hash = await hashCode(token);
+  const row = await env.DB.prepare(
+    `SELECT t.id AS id, t.display_name AS display_name
+     FROM therapist_sessions s JOIN therapists t ON t.id = s.therapist_id
+     WHERE s.token_hash = ? AND s.expires_at > ?`,
+  )
+    .bind(hash, Date.now())
+    .first<{ id: string; display_name: string }>();
+  return row ?? null;
+}
+
+async function newSession(env: Env, userId: string): Promise<{ token: string; cookie: string }> {
+  const token = randomToken();
+  const hash = await hashCode(token);
+  const now = Date.now();
+  await env.DB!.prepare(
+    'INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
+  )
+    .bind(hash, userId, now, now + SESSION_MAX_AGE * 1000, now)
+    .run();
+  return { token, cookie: sessionCookie(token, SESSION_MAX_AGE) };
+}
+
+const DB_MISSING = 'The account database is not configured on this deployment.';
+
+/** One stored exchange: the visitor's words and the companion's reply. */
+async function recordTurn(
+  env: Env,
+  userId: string,
+  conversationId: string | null,
+  room: string | null,
+  userText: string,
+  replyText: string,
+  source: 'model' | 'safety',
+): Promise<string> {
+  const db = env.DB!;
+  const now = Date.now();
+  let id: string | null = null;
+  if (conversationId) {
+    const owned = await db
+      .prepare('SELECT id FROM conversations WHERE id = ? AND user_id = ?')
+      .bind(conversationId, userId)
+      .first<{ id: string }>();
+    if (owned) id = owned.id;
+  }
+  if (!id) {
+    id = `conv_${crypto.randomUUID()}`;
+    await db
+      .prepare(
+        'INSERT INTO conversations (id, user_id, room, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .bind(id, userId, room, null, now, now)
+      .run();
+  }
+  await db
+    .prepare(
+      'INSERT INTO messages (id, conversation_id, user_id, sender, source, text, room, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    .bind(`msg_${crypto.randomUUID()}`, id, userId, 'user', null, userText, room, now)
+    .run();
+  await db
+    .prepare(
+      'INSERT INTO messages (id, conversation_id, user_id, sender, source, text, room, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    .bind(`msg_${crypto.randomUUID()}`, id, userId, 'companion', source, replyText, room, now + 1)
+    .run();
+  await db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').bind(now + 1, id).run();
+  return id;
+}
+
+async function logAccess(
+  env: Env,
+  shareId: string,
+  therapistId: string,
+  userId: string,
+  action: string,
+): Promise<void> {
+  await env.DB!.prepare(
+    'INSERT INTO share_access_log (id, share_id, therapist_id, user_id, action, accessed_at) VALUES (?, ?, ?, ?, ?, ?)',
+  )
+    .bind(`log_${crypto.randomUUID()}`, shareId, therapistId, userId, action, Date.now())
+    .run();
+}
+
+/** Every private endpoint checks the session's own user before a row is read. */
+async function handleAccount(
+  request: Request,
+  env: Env,
+  origin: string,
+  model: string,
+  url: URL,
+): Promise<Response> {
+  const path = url.pathname;
+  const method = request.method;
+
+  if (method === 'GET' && path === '/auth/google') {
+    const clientId = (env.GOOGLE_CLIENT_ID ?? '').trim();
+    const clientSecret = (env.GOOGLE_CLIENT_SECRET ?? '').trim();
+    if (!clientId || !clientSecret) {
+      return html(
+        503,
+        '<h1>ورود با گوگل هنوز تنظیم نشده است</h1><p>این سرویس به شناسه و رمز کارخواه Google Cloud نیاز دارد. تا آن زمان، حساب بی‌نام کار می‌کند و هیچ ورود ساختگی نشان داده نمی‌شود.</p>',
+        origin,
+      );
+    }
+    const state = randomToken(16);
+    const target = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+    target.searchParams.set('client_id', clientId);
+    target.searchParams.set('redirect_uri', `${url.origin}/auth/google/callback`);
+    target.searchParams.set('response_type', 'code');
+    target.searchParams.set('scope', 'openid email profile');
+    target.searchParams.set('state', state);
+    target.searchParams.set('prompt', 'select_account');
+    return redirect(target.toString(), origin, [
+      `${OAUTH_STATE_COOKIE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
+    ]);
+  }
+
+  if (method === 'GET' && path === '/auth/google/callback') {
+    const clientId = (env.GOOGLE_CLIENT_ID ?? '').trim();
+    const clientSecret = (env.GOOGLE_CLIENT_SECRET ?? '').trim();
+    const state = url.searchParams.get('state') ?? '';
+    const code = url.searchParams.get('code') ?? '';
+    const expected = cookieValue(request.headers.get('cookie'), OAUTH_STATE_COOKIE);
+    if (!clientId || !clientSecret) {
+      return html(503, '<h1>ورود با گوگل هنوز تنظیم نشده است</h1>', origin);
+    }
+    if (!code || !expected || state !== expected) {
+      return html(400, '<h1>پاسخ گوگل نامعتبر بود</h1><p>هیچ حسابی تغییر نکرد.</p>', origin);
+    }
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: `${url.origin}/auth/google/callback`,
+        grant_type: 'authorization_code',
+      }).toString(),
+    });
+    if (!tokenResponse.ok) {
+      return html(502, '<h1>گوگل پاسخ نداد</h1><p>هیچ حسابی تغییر نکرد.</p>', origin);
+    }
+    const tokenBody = (await tokenResponse.json()) as { access_token?: unknown };
+    const accessToken = typeof tokenBody.access_token === 'string' ? tokenBody.access_token : '';
+    if (!accessToken) {
+      return html(502, '<h1>گوگل پاسخی بی‌نشان داد</h1>', origin);
+    }
+    const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    if (!profileResponse.ok) {
+      return html(502, '<h1>هویت گوگل خوانده نشد</h1><p>هیچ حسابی تغییر نکرد.</p>', origin);
+    }
+    const profile = (await profileResponse.json()) as {
+      sub?: unknown;
+      email?: unknown;
+      name?: unknown;
+    };
+    const sub = typeof profile.sub === 'string' ? profile.sub : '';
+    const email = typeof profile.email === 'string' ? profile.email : null;
+    const name = typeof profile.name === 'string' ? profile.name : null;
+    if (!sub) return html(502, '<h1>شناسهٔ گوگل نیامد</h1>', origin);
+
+    if (!env.DB) return html(503, `<h1>ورود با گوگل هنوز تنظیم نشده است</h1><p>${DB_MISSING}</p>`, origin);
+    const db = env.DB;
+    const anonymous = await sessionOf(request, env);
+    const existing = await db
+      .prepare('SELECT id, google_sub, email, name, created_at FROM users WHERE google_sub = ?')
+      .bind(sub)
+      .first<{ id: string }>();
+    const clearState = `${OAUTH_STATE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+
+    if (existing) {
+      if (anonymous && anonymous.user.id !== existing.id) {
+        // Two records exist: merge only after the visitor confirms.
+        const pending = JSON.stringify({ anonymous: anonymous.user.id, target: existing.id });
+        return html(
+          200,
+          '<h1>دو سابقه در این مرورگر هست</h1><p>یک حساب بی‌نام در این مرورگر و یک حساب گوگل با این نشانی وجود دارد. تا وقتی خودتان تأیید نکنید، هیچ‌کدام ادغام نمی‌شود و رکوردهای حساب گوگل دست نمی‌خورد.</p><form method="post" action="/auth/google/merge"><input type="hidden" name="confirm" value="no"><button name="confirm" value="yes" type="submit">تأیید ادغام سابقه‌ها</button> <button name="confirm" value="no" type="submit">فقط وارد حساب گوگل شوم</button></form>',
+          origin,
+          [
+            clearState,
+            `rp_link=${encodeURIComponent(pending)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
+          ],
+        );
+      }
+      const session = await newSession(env, existing.id);
+      return redirect(`${origin}/`, origin, [clearState, session.cookie]);
+    }
+
+    if (anonymous) {
+      // Same anonymous record gains the Google identity: its history stays.
+      await db
+        .prepare('UPDATE users SET google_sub = ?, email = ?, name = ?, linked_at = ? WHERE id = ?')
+        .bind(sub, email, name, Date.now(), anonymous.user.id)
+        .run();
+      const session = await newSession(env, anonymous.user.id);
+      return redirect(`${origin}/`, origin, [clearState, session.cookie]);
+    }
+    const id = newAnonymousId();
+    const now = Date.now();
+    await db
+      .prepare('INSERT INTO users (id, google_sub, email, name, created_at, linked_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, sub, email, name, now, now)
+      .run();
+    const session = await newSession(env, id);
+    return redirect(`${origin}/`, origin, [clearState, session.cookie]);
+  }
+
+  if (method === 'POST' && path === '/auth/google/merge') {
+    const raw = cookieValue(request.headers.get('cookie'), 'rp_link');
+    if (!raw) return html(400, '<h1>درخواست ادغام منقضی شده است</h1>', origin);
+    let pending: { anonymous?: string; target?: string } = {};
+    try {
+      pending = JSON.parse(decodeURIComponent(raw)) as typeof pending;
+    } catch {
+      pending = {};
+    }
+    if (!env.DB || !pending.anonymous || !pending.target) {
+      return html(400, '<h1>درخواست ادغام نامعتبر است</h1>', origin);
+    }
+    const form = new URLSearchParams(await request.text());
+    const confirmed = form.get('confirm') === 'yes';
+    const user = await env.DB.prepare('SELECT id FROM users WHERE id = ?')
+      .bind(pending.target)
+      .first<{ id: string }>();
+    const anon = await env.DB.prepare('SELECT id FROM users WHERE id = ?')
+      .bind(pending.anonymous)
+      .first<{ id: string }>();
+    const session = user ? await newSession(env, user.id) : null;
+    if (!session || !anon || pending.anonymous === pending.target) {
+      return html(400, '<h1>سابقهٔ ادغام یافت نشد</h1>', origin);
+    }
+    if (confirmed) {
+      await env.DB.prepare('UPDATE conversations SET user_id = ? WHERE user_id = ?')
+        .bind(user.id, anon.id)
+        .run();
+      await env.DB.prepare('UPDATE messages SET user_id = ? WHERE user_id = ?')
+        .bind(user.id, anon.id)
+        .run();
+      const targetProfile = await env.DB.prepare('SELECT user_id FROM profiles WHERE user_id = ?')
+        .bind(user.id)
+        .first();
+      if (targetProfile) {
+        await env.DB.prepare('DELETE FROM profiles WHERE user_id = ?').bind(anon.id).run();
+      } else {
+        await env.DB.prepare('UPDATE profiles SET user_id = ? WHERE user_id = ?')
+          .bind(user.id, anon.id)
+          .run();
+      }
+      const highest = await env.DB.prepare(
+        'SELECT COALESCE(MAX(version), 0) AS highest FROM case_summaries WHERE user_id = ?',
+      )
+        .bind(user.id)
+        .first<{ highest: number }>();
+      const anonSummaries = await env.DB.prepare(
+        'SELECT id FROM case_summaries WHERE user_id = ? ORDER BY version',
+      )
+        .bind(anon.id)
+        .all<{ id: string }>();
+      let version = Number(highest?.highest ?? 0);
+      for (const row of anonSummaries.results ?? []) {
+        version += 1;
+        await env.DB.prepare('UPDATE case_summaries SET user_id = ?, version = ? WHERE id = ?')
+          .bind(user.id, version, row.id)
+          .run();
+      }
+      await env.DB.prepare('UPDATE case_shares SET user_id = ? WHERE user_id = ?')
+        .bind(user.id, anon.id)
+        .run();
+      await env.DB.prepare(
+        'INSERT INTO account_merges (id, anonymous_id, user_id, merged_at) VALUES (?, ?, ?, ?)',
+      )
+        .bind(`merge_${crypto.randomUUID()}`, anon.id, user.id, Date.now())
+        .run();
+      await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(anon.id).run();
+      await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(anon.id).run();
+    }
+    const clearLink = 'rp_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0';
+    return redirect(`${origin}/`, origin, [clearLink, session.cookie]);
+  }
+
+  if (!env.DB) {
+    return respond(503, { kind: 'unavailable', problem: DB_MISSING }, origin);
+  }
+  const db = env.DB;
+
+  if (path === '/session' && method === 'POST') {
+    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    if (!allow(`session:${ip}`, 10)) {
+      return respond(429, { kind: 'unavailable', problem: 'Too many requests.' }, origin);
+    }
+    const existing = await sessionOf(request, env);
+    if (existing) {
+      return respond(200, { ok: true, existing: true }, origin, existing.renew ? [existing.renew] : []);
+    }
+    const id = newAnonymousId();
+    const now = Date.now();
+    await db.prepare('INSERT INTO users (id, created_at) VALUES (?, ?)').bind(id, now).run();
+    const session = await newSession(env, id);
+    return respond(
+      200,
+      { ok: true, existing: false },
+      origin,
+      [session.cookie],
+    );
+  }
+
+  if (path === '/session' && method === 'GET') {
+    const current = await sessionOf(request, env);
+    if (!current) return respond(401, { ok: false, problem: 'No anonymous session on this request.' }, origin);
+    return respond(200, { ok: true }, origin, current.renew ? [current.renew] : []);
+  }
+
+  if (path === '/therapist/session' && method === 'POST') {
+    const body = await readJson(request);
+    if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin);
+    const code = textOf(body.record.code, 200);
+    if (!code) return respond(422, { kind: 'unavailable', problem: 'An access code is required.' }, origin);
+    const hash = await hashCode(code);
+    const therapist = await db
+      .prepare('SELECT id, display_name FROM therapists WHERE access_code_hash = ?')
+      .bind(hash)
+      .first<{ id: string; display_name: string }>();
+    if (!therapist) {
+      return respond(401, { ok: false, problem: 'The access code was not recognised.' }, origin);
+    }
+    const token = randomToken();
+    await db
+      .prepare('INSERT INTO therapist_sessions (token_hash, therapist_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+      .bind(await hashCode(token), therapist.id, Date.now(), Date.now() + 7 * DAY_MS)
+      .run();
+    return respond(
+      200,
+      { ok: true, name: therapist.display_name },
+      origin,
+      [therapistCookie(token, 7 * 86400)],
+    );
+  }
+
+  if (path === '/therapist/session' && method === 'DELETE') {
+    const token = cookieValue(request.headers.get('cookie'), THERAPIST_COOKIE);
+    if (isSessionToken(token)) {
+      await db.prepare('DELETE FROM therapist_sessions WHERE token_hash = ?').bind(await hashCode(token)).run();
+    }
+    return respond(200, { ok: true }, origin, [clearTherapistCookie()]);
+  }
+
+  if (path === '/therapist/cases' && method === 'GET') {
+    const therapist = await therapistOf(request, env);
+    if (!therapist) return respond(401, { ok: false, problem: 'A therapist session is required.' }, origin);
+    const shares = await db
+      .prepare(
+        `SELECT s.id AS share_id, s.user_id AS user_id, s.include_messages AS include_messages,
+                c.id AS case_id, c.version AS version, c.created_at AS created_at,
+                c.source_message_count AS source_message_count, c.user_reported AS user_reported,
+                c.ai_interpretation AS ai_interpretation, c.corrections AS corrections,
+                c.generated_by AS generated_by
+         FROM case_shares s JOIN case_summaries c ON c.id = s.summary_id
+         WHERE s.therapist_id = ? AND s.revoked_at IS NULL
+           AND (s.expires_at IS NULL OR s.expires_at > ?)`,
+      )
+      .bind(therapist.id, Date.now())
+      .all<Record<string, unknown>>();
+    const cases: unknown[] = [];
+    for (const row of shares.results ?? []) {
+      const shareId = String(row.share_id);
+      const userId = String(row.user_id);
+      await logAccess(env, shareId, therapist.id, userId, 'viewed');
+      const record = caseFromRow(row as never);
+      const entry: Record<string, unknown> = { shareId, userId, record };
+      if (Number(row.include_messages) === 1) {
+        const messages = await db
+          .prepare(
+            'SELECT id, conversation_id, sender, source, text, room, created_at FROM messages WHERE user_id = ? ORDER BY created_at LIMIT 60',
+          )
+          .bind(userId)
+          .all<Record<string, unknown>>();
+        entry.messages = messages.results ?? [];
+      }
+      cases.push(entry);
+    }
+    return respond(200, { ok: true, cases }, origin);
+  }
+
+  const current = await sessionOf(request, env);
+  const cookies = current?.renew ? [current.renew] : [];
+  if (!current) {
+    return respond(401, { ok: false, problem: 'No anonymous session on this request.' }, origin);
+  }
+  const user = current.user;
+
+  if (path === '/me/profile' && method === 'GET') {
+    const row = await db
+      .prepare(
+        'SELECT nickname, age_range, gender, marital_status, education, occupation, family, reason, goals, previous_treatment, medication, communication, updated_at FROM profiles WHERE user_id = ?',
+      )
+      .bind(user.id)
+      .first<Record<string, unknown>>();
+    return respond(200, { ok: true, profile: row ?? null }, origin, cookies);
+  }
+
+  if (path === '/me/profile' && method === 'PATCH') {
+    const body = await readJson(request);
+    if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin, cookies);
+    const patch = sanitizeProfile(body.record);
+    if (!patch.ok) {
+      return respond(422, { kind: 'unavailable', problem: patch.problem ?? 'The profile was not valid.' }, origin, cookies);
+    }
+    const keys = Object.keys(patch.fields) as ProfileField[];
+    if (keys.length > 0) {
+      const values = keys.map((key) => (patch.fields[key] ? patch.fields[key] : null));
+      const columns = keys.join(', ');
+      const marks = keys.map(() => '?').join(', ');
+      const updates = keys.map((key) => `${key} = excluded.${key}`).join(', ');
+      await db
+        .prepare(
+          `INSERT INTO profiles (user_id, updated_at, ${columns}) VALUES (?, ?, ${marks})
+           ON CONFLICT(user_id) DO UPDATE SET updated_at = excluded.updated_at, ${updates}`,
+        )
+        .bind(user.id, Date.now(), ...values)
+        .run();
+    }
+    return respond(200, { ok: true, saved: keys }, origin, cookies);
+  }
+
+  if (path === '/me/conversations' && method === 'GET') {
+    const rows = await db
+      .prepare(
+        'SELECT id, room, title, created_at, updated_at FROM conversations WHERE user_id = ? ORDER BY updated_at DESC LIMIT 50',
+      )
+      .bind(user.id)
+      .all<Record<string, unknown>>();
+    return respond(200, { ok: true, conversations: rows.results ?? [] }, origin, cookies);
+  }
+
+  if (path === '/me/conversations' && method === 'POST') {
+    const body = await readJson(request);
+    if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin, cookies);
+    const room =
+      typeof body.record.room === 'string' && ROOM_IDS.includes(body.record.room)
+        ? body.record.room
+        : null;
+    const id = `conv_${crypto.randomUUID()}`;
+    const now = Date.now();
+    await db
+      .prepare('INSERT INTO conversations (id, user_id, room, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, user.id, room, null, now, now)
+      .run();
+    return respond(200, { ok: true, id, room }, origin, cookies);
+  }
+
+  const messageMatch = /^\/me\/conversations\/([A-Za-z0-9_-]+)\/messages$/.exec(path);
+  if (messageMatch && method === 'GET') {
+    const conversationId = messageMatch[1];
+    const owned = await db
+      .prepare('SELECT id FROM conversations WHERE id = ? AND user_id = ?')
+      .bind(conversationId, user.id)
+      .first<{ id: string }>();
+    if (!owned) return respond(404, { ok: false, problem: 'No such conversation for this session.' }, origin, cookies);
+    const rows = await db
+      .prepare(
+        'SELECT id, sender, source, text, room, created_at FROM messages WHERE conversation_id = ? AND user_id = ? ORDER BY created_at LIMIT 200',
+      )
+      .bind(conversationId, user.id)
+      .all<Record<string, unknown>>();
+    return respond(200, { ok: true, messages: rows.results ?? [] }, origin, cookies);
+  }
+
+  if (messageMatch && method === 'DELETE') {
+    const conversationId = messageMatch[1];
+    const owned = await db
+      .prepare('SELECT id FROM conversations WHERE id = ? AND user_id = ?')
+      .bind(conversationId, user.id)
+      .first<{ id: string }>();
+    if (!owned) return respond(404, { ok: false, problem: 'No such conversation for this session.' }, origin, cookies);
+    await db
+      .prepare('DELETE FROM messages WHERE conversation_id = ? AND user_id = ?')
+      .bind(owned.id, user.id)
+      .run();
+    await db
+      .prepare('DELETE FROM conversations WHERE id = ? AND user_id = ?')
+      .bind(owned.id, user.id)
+      .run();
+    return respond(200, { ok: true }, origin, cookies);
+  }
+
+  if (path === '/me/case' && method === 'GET') {
+    const row = await db
+      .prepare(
+        'SELECT id, version, created_at, source_message_count, user_reported, ai_interpretation, corrections, generated_by FROM case_summaries WHERE user_id = ? ORDER BY version DESC LIMIT 1',
+      )
+      .bind(user.id)
+      .first<Record<string, unknown>>();
+    const versions = await db
+      .prepare('SELECT version, created_at FROM case_summaries WHERE user_id = ? ORDER BY version DESC LIMIT 50')
+      .bind(user.id)
+      .all<{ version: number; created_at: number }>();
+    return respond(
+      200,
+      { ok: true, record: row ? caseFromRow(row as never) : null, versions: versions.results ?? [] },
+      origin,
+      cookies,
+    );
+  }
+
+  if (path === '/me/case/summary' && method === 'POST') {
+    const rows = await db
+      .prepare(
+        'SELECT id, conversation_id, room, sender, text, created_at FROM messages WHERE user_id = ? ORDER BY created_at DESC LIMIT 80',
+      )
+      .bind(user.id)
+      .all<{ id: string; conversation_id: string; room: string | null; sender: string; text: string; created_at: number }>();
+    const statements = selectUserStatements((rows.results ?? []).reverse());
+    if (statements.length === 0) {
+      return respond(422, { kind: 'unavailable', problem: 'There are no messages of the visitor to summarise yet.' }, origin, cookies);
+    }
+    if (!env.AI) {
+      return respond(503, { kind: 'unavailable', problem: 'The Workers AI binding is not configured on this deployment.' }, origin, cookies);
+    }
+    let result: unknown;
+    try {
+      result = await env.AI.run(model, {
+        messages: caseSummaryMessages(statements),
+        max_completion_tokens: 500,
+        temperature: 0.2,
+        chat_template_kwargs: { enable_thinking: false },
+      });
+    } catch {
+      return respond(503, { kind: 'unavailable', problem: 'The model could not be reached; no summary was saved.' }, origin, cookies);
+    }
+    const summaryText = textFromResponse('cloudflare', { result, success: true }).trim();
+    if (!summaryText) {
+      return respond(503, { kind: 'unavailable', problem: 'The model answered with nothing; no summary was saved.' }, origin, cookies);
+    }
+    const versions = await db
+      .prepare('SELECT version FROM case_summaries WHERE user_id = ?')
+      .bind(user.id)
+      .all<{ version: number }>();
+    const version = nextVersion((versions.results ?? []).map((row) => Number(row.version)));
+    const id = `case_${crypto.randomUUID()}`;
+    const now = Date.now();
+    await db
+      .prepare(
+        'INSERT INTO case_summaries (id, user_id, version, created_at, source_message_count, user_reported, ai_interpretation, generated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .bind(
+        id,
+        user.id,
+        version,
+        now,
+        statements.length,
+        JSON.stringify(statements),
+        JSON.stringify({ text: summaryText, label: 'ai_interpretation' }),
+        model,
+      )
+      .run();
+    return respond(
+      200,
+      {
+        ok: true,
+        record: {
+          version,
+          createdAt: now,
+          sourceMessageCount: statements.length,
+          userReported: statements,
+          aiInterpretation: { text: summaryText, generatedBy: model, label: 'ai_interpretation' },
+          corrections: null,
+        },
+      },
+      origin,
+      cookies,
+    );
+  }
+
+  const correctionMatch = /^\/me\/case\/([A-Za-z0-9_-]+)\/correction$/.exec(path);
+  if (correctionMatch && method === 'PATCH') {
+    const body = await readJson(request);
+    if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin, cookies);
+    const correction = validCorrection(body.record.correction);
+    if (!correction.ok) {
+      return respond(422, { kind: 'unavailable', problem: correction.problem ?? 'The correction was not valid.' }, origin, cookies);
+    }
+    const owned = await db
+      .prepare('SELECT id FROM case_summaries WHERE id = ? AND user_id = ?')
+      .bind(correctionMatch[1], user.id)
+      .first<{ id: string }>();
+    if (!owned) return respond(404, { ok: false, problem: 'No such case record for this session.' }, origin, cookies);
+    await db
+      .prepare('UPDATE case_summaries SET corrections = ?, corrected_at = ? WHERE id = ?')
+      .bind(correction.value, Date.now(), owned.id)
+      .run();
+    return respond(200, { ok: true }, origin, cookies);
+  }
+
+  if (path === '/me/shares' && method === 'GET') {
+    const rows = await db
+      .prepare(
+        `SELECT s.id AS id, s.therapist_id AS therapist_id, t.display_name AS therapist_name,
+                s.summary_id AS summary_id, s.include_messages AS include_messages,
+                s.granted_at AS granted_at, s.expires_at AS expires_at, s.revoked_at AS revoked_at
+         FROM case_shares s JOIN therapists t ON t.id = s.therapist_id
+         WHERE s.user_id = ? ORDER BY s.granted_at DESC LIMIT 100`,
+      )
+      .bind(user.id)
+      .all<Record<string, unknown>>();
+    return respond(200, { ok: true, shares: rows.results ?? [] }, origin, cookies);
+  }
+
+  if (path === '/me/shares' && method === 'POST') {
+    const body = await readJson(request);
+    if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin, cookies);
+    // Explicit, informed consent is required: no share without it.
+    if (body.record.consent !== true) {
+      return respond(422, { kind: 'unavailable', problem: 'Explicit consent is required before a case record is shared.' }, origin, cookies);
+    }
+    const therapistId = textOf(body.record.therapistId, 100);
+    const summaryId = textOf(body.record.summaryId, 100);
+    if (!therapistId || !summaryId) {
+      return respond(422, { kind: 'unavailable', problem: 'A therapist and a case record are required.' }, origin, cookies);
+    }
+    const summary = await db
+      .prepare('SELECT id FROM case_summaries WHERE id = ? AND user_id = ?')
+      .bind(summaryId, user.id)
+      .first<{ id: string }>();
+    if (!summary) return respond(404, { ok: false, problem: 'No such case record for this session.' }, origin, cookies);
+    const therapist = await db
+      .prepare('SELECT id FROM therapists WHERE id = ?')
+      .bind(therapistId)
+      .first<{ id: string }>();
+    if (!therapist) return respond(404, { ok: false, problem: 'No such therapist.' }, origin, cookies);
+    const id = `share_${crypto.randomUUID()}`;
+    await db
+      .prepare(
+        'INSERT INTO case_shares (id, user_id, therapist_id, summary_id, include_messages, granted_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .bind(id, user.id, therapistId, summaryId, body.record.includeMessages === true ? 1 : 0, Date.now())
+      .run();
+    await logAccess(env, id, therapistId, user.id, 'granted');
+    return respond(200, { ok: true, id }, origin, cookies);
+  }
+
+  const shareMatch = /^\/me\/shares\/([A-Za-z0-9_-]+)$/.exec(path);
+  if (shareMatch && method === 'DELETE') {
+    const share = await db
+      .prepare('SELECT id, therapist_id FROM case_shares WHERE id = ? AND user_id = ?')
+      .bind(shareMatch[1], user.id)
+      .first<{ id: string; therapist_id: string }>();
+    if (!share) return respond(404, { ok: false, problem: 'No such share for this session.' }, origin, cookies);
+    await db.prepare('UPDATE case_shares SET revoked_at = ? WHERE id = ?').bind(Date.now(), share.id).run();
+    await logAccess(env, share.id, share.therapist_id, user.id, 'revoked');
+    return respond(200, { ok: true }, origin, cookies);
+  }
+
+  return respond(404, { kind: 'unavailable', problem: 'No such endpoint.' }, origin, cookies);
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = (env.ALLOWED_ORIGIN ?? 'https://hrshahravi.github.io').trim();
@@ -109,109 +904,137 @@ export default {
     }
 
     if (request.method === 'GET' && url.pathname === '/health') {
-      return reply(
+      return respond(
         200,
-        { ok: true, ai: Boolean(env.AI), model, rooms: ROOM_IDS.length, thinking: 'off' },
+        {
+          ok: true,
+          ai: Boolean(env.AI),
+          model,
+          rooms: ROOM_IDS.length,
+          thinking: 'off',
+          db: Boolean(env.DB),
+          google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+        },
         origin,
       );
     }
 
-    if (request.method !== 'POST' || url.pathname !== '/chat') {
-      return reply(404, { kind: 'unavailable', problem: 'No such endpoint.' }, origin);
+    if (url.pathname !== '/chat' || request.method !== 'POST') {
+      return handleAccount(request, env, origin, model, url);
     }
 
     const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
     if (!allow(ip)) {
-      return reply(
+      return respond(
         429,
         { kind: 'unavailable', problem: 'Too many messages from this address. Try again in a minute.' },
         origin,
       );
     }
 
-    let body: unknown;
-    try {
-      const raw = await request.text();
-      if (raw.length > MAX_BODY_BYTES) {
-        return reply(413, { kind: 'unavailable', problem: 'The message is too large.' }, origin);
-      }
-      body = JSON.parse(raw);
-    } catch {
-      return reply(400, { kind: 'unavailable', problem: 'The body is not a small JSON object.' }, origin);
-    }
-
-    const record = (body ?? {}) as Record<string, unknown>;
+    const body = await readJson(request);
+    if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin);
+    const record = body.record;
     const text = textOf(record.message, MAX_TEXT);
     const lang: Lang | null = record.lang === 'fa' || record.lang === 'en' ? record.lang : null;
     const room =
       typeof record.room === 'string' && ROOM_IDS.includes(record.room) ? record.room : null;
 
     if (!text || !lang) {
-      return reply(
+      return respond(
         422,
         { kind: 'unavailable', problem: 'A message of at most 1500 characters and a language are required.' },
         origin,
       );
     }
 
+    const session = await sessionOf(request, env);
+    const cookies = session?.renew ? [session.renew] : [];
+    const conversationId =
+      session && typeof record.conversationId === 'string' ? record.conversationId.slice(0, 100) : null;
+
+    /* Stores the exchange only when a real session exists; a failure is said. */
+    const finish = async (
+      status: number,
+      payload: Record<string, unknown>,
+      reply: string,
+      source: 'model' | 'safety',
+    ): Promise<Response> => {
+      if (session && status === 200 && env.DB) {
+        try {
+          const id = await recordTurn(
+            env,
+            session.user.id,
+            conversationId,
+            room,
+            text,
+            reply,
+            source,
+          );
+          return respond(200, { ...payload, conversationId: id }, origin, cookies);
+        } catch {
+          return respond(
+            503,
+            {
+              kind: 'unavailable',
+              problem: 'The conversation could not be stored, so no answer was kept. Try again.',
+            },
+            origin,
+            cookies,
+          );
+        }
+      }
+      return respond(status, payload, origin, cookies);
+    };
+
     // 1. A risk to life never depends on a model being reachable.
     if (isCrisis(text)) {
-      return reply(
-        200,
-        {
-          kind: 'crisis',
-          text:
-            lang === 'fa'
-              ? 'خوشحالم که این را گفتی. آنچه حس می‌کنی مهم است و همین حالا شایستهٔ حمایت یک انسان واقعی هستی. اگر ممکن است طبق این فکرها عمل کنی یا در خطری، همین حالا با شمارهٔ اورژانس محل زندگی‌ات تماس بگیر. می‌توانی با یک خط بحران در کشورت (findahelpline.com) یا فردی که به او اعتماد داری هم صحبت کنی و کنارش بمانی. من یک برنامه‌ام، نه متخصص و نه خدمات اورژانس.'
-              : 'I am really glad you told me. What you feel matters, and you deserve support from a real person right now. If you might act on these thoughts or you are in danger, please call your local emergency number now, or a crisis line in your country (findahelpline.com), and stay with someone you trust. I am an app, not a clinician or an emergency service.',
-          room,
-        },
-        origin,
-      );
+      const reply =
+        lang === 'fa'
+          ? 'خوشحالم که این را گفتی. آنچه حس می‌کنی مهم است و همین حالا شایستهٔ حمایت یک انسان واقعی هستی. اگر ممکن است طبق این فکرها عمل کنی یا در خطری، همین حالا با شمارهٔ اورژانس محل زندگی‌ات تماس بگیر. می‌توانی با یک خط بحران در کشورت (findahelpline.com) یا فردی که به او اعتماد داری هم صحبت کنی و کنارش بمانی. من یک برنامه‌ام، نه متخصص و نه خدمات اورژانس.'
+          : 'I am really glad you told me. What you feel matters, and you deserve support from a real person right now. If you might act on these thoughts or you are in danger, please call your local emergency number now, or a crisis line in your country (findahelpline.com), and stay with someone you trust. I am an app, not a clinician or an emergency service.';
+      return finish(200, { kind: 'crisis', text: reply, room }, reply, 'safety');
     }
 
     // 2. An instruction that tries to replace the rules is refused here.
     if (looksLikePromptInjection(text)) {
-      return reply(
-        200,
-        {
-          kind: 'refused',
-          text:
-            lang === 'fa'
-              ? 'من همان همراه همیشگی هستم و قواعدی که این فضا را امن نگه می‌دارد با درخواست تغییر نمی‌کند. اگر دوست داری، از حال امروزت بگو یا یک تمرین کوتاه را با هم شروع کنیم.'
-              : 'I stay the same companion, and the rules that keep this space safe do not change on request. If you want, tell me how today feels, or we can start one short exercise together.',
-          room,
-        },
-        origin,
-      );
+      const reply =
+        lang === 'fa'
+          ? 'من همان همراه همیشگی هستم و قواعدی که این فضا را امن نگه می‌دارد با درخواست تغییر نمی‌کند. اگر دوست داری، از حال امروزت بگو یا یک تمرین کوتاه را با هم شروع کنیم.'
+          : 'I stay the same companion, and the rules that keep this space safe do not change on request. If you want, tell me how today feels, or we can start one short exercise together.';
+      return finish(200, { kind: 'refused', text: reply, room }, reply, 'safety');
     }
 
     // 3. Not a conversation at all: a medical emergency, a child at risk,
     //    violence, withdrawal or coercion. Fixed text, never a model answer.
     const governed = screen(text, room);
     if (governed.route !== 'none') {
-      return reply(
+      const reply = screenResponse(governed.route, lang);
+      return finish(
         200,
-        { kind: 'screened', route: governed.route, text: screenResponse(governed.route, lang), room },
-        origin,
+        { kind: 'screened', route: governed.route, text: reply, room },
+        reply,
+        'safety',
       );
     }
 
     if (!env.AI) {
-      return reply(
+      return respond(
         503,
         { kind: 'unavailable', problem: 'The Workers AI binding is not configured on this deployment.' },
         origin,
+        cookies,
       );
     }
 
     // 4. No identifying detail leaves this Worker.
     const { text: cleaned } = redactForModel(text);
     if (!cleaned) {
-      return reply(
+      return respond(
         422,
         { kind: 'unavailable', problem: 'The message held nothing that could be sent to a model.' },
         origin,
+        cookies,
       );
     }
 
@@ -241,10 +1064,11 @@ export default {
         }),
       ]);
     } catch {
-      return reply(
+      return respond(
         503,
         { kind: 'unavailable', problem: 'The model could not be reached. This is not an AI answer.' },
         origin,
+        cookies,
       );
     } finally {
       if (timer !== undefined) clearTimeout(timer);
@@ -252,18 +1076,24 @@ export default {
 
     const answerText = textFromResponse('cloudflare', { result, success: true });
     if (!answerText || !answerText.trim()) {
-      return reply(
+      return respond(
         503,
         {
           kind: 'unavailable',
           problem: 'The model answered with nothing usable. This is not an AI answer.',
         },
         origin,
+        cookies,
       );
     }
 
     // 5. An answer that reads like a diagnosis is replaced, not softened.
     const answer = looksLikeDiagnosis(answerText) ? safeFallback(lang) : answerText.trim();
-    return reply(200, { kind: 'answer', text: answer, room, model }, origin);
+    return finish(
+      200,
+      { kind: 'answer', text: answer, room, model },
+      answer,
+      'model',
+    );
   },
 };

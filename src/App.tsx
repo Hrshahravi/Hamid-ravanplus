@@ -19,6 +19,12 @@ import {
   INITIAL_SOCIAL_FEED,
 } from './data/platformsData';
 import { hasLiveChat, sendChatMessage } from './api/chatClient';
+import {
+  deleteConversation,
+  ensureAnonymousSession,
+  listConversationMessages,
+  listConversations,
+} from './api/accountClient';
 import { useCheckIn } from './hooks/useCheckIn';
 import { localizePathway, UI_STRINGS } from './i18n/translations';
 import {
@@ -206,6 +212,59 @@ export default function App() {
     room: string | null;
     errorId: string;
   } | null>(null);
+  /** The anonymous conversation this browser's session continues, per room. */
+  const conversationByRoom = useRef<Record<string, string>>({});
+
+  /*
+   * Anonymous by default: on opening the companion's page the Worker creates
+   * (or reads) the anonymous session cookie, and this room's latest stored
+   * conversation is restored. Without the account database every call fails
+   * quietly and the page stays usable for this visit.
+   */
+  useEffect(() => {
+    if (!chatOpen || !hasLiveChat()) return;
+    let cancelled = false;
+    void (async () => {
+      const session = await ensureAnonymousSession();
+      if (cancelled || !session.ok) return;
+      const listed = await listConversations();
+      if (cancelled || !listed.ok) return;
+      const latest = (listed.conversations ?? []).find(
+        (conversation) => (conversation.room ?? null) === companionRoom,
+      );
+      if (!latest) return;
+      conversationByRoom.current[companionRoom ?? 'general'] = latest.id;
+      const stored = await listConversationMessages(latest.id);
+      if (cancelled || !stored.ok) return;
+      setMessages((prev) => {
+        const known = new Set(prev.map((message) => message.id));
+        const restored: ChatMessage[] = [];
+        for (const row of stored.messages ?? []) {
+          if (!row || typeof row.text !== 'string' || known.has(row.id)) continue;
+          restored.push({
+            id: row.id,
+            sender: row.sender === 'user' ? 'user' : 'companion',
+            text: row.text,
+            timestamp: new Date(row.created_at ?? Date.now()).toLocaleTimeString(
+              lang === 'fa' ? 'fa-IR' : [],
+              { hour: '2-digit', minute: '2-digit' },
+            ),
+            source:
+              row.sender === 'companion'
+                ? row.source === 'model'
+                  ? 'model'
+                  : 'safety'
+                : undefined,
+            room: row.room ?? null,
+          });
+        }
+        return restored.length > 0 ? [...restored, ...prev] : prev;
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [chatOpen, companionRoom, lang]);
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>(INITIAL_SCHEDULE);
 
   // Social & Warmth state
@@ -337,7 +396,13 @@ export default function App() {
       setChatPending(true);
       let outcome;
       try {
-        outcome = await sendChatMessage({ message: text, lang, room, history });
+        outcome = await sendChatMessage({
+          message: text,
+          lang,
+          room,
+          history,
+          conversationId: conversationByRoom.current[room ?? 'general'] ?? null,
+        });
       } finally {
         setChatPending(false);
       }
@@ -370,6 +435,9 @@ export default function App() {
 
       setFailedTurn(null);
       if (outcome.kind !== 'local') {
+        if ('conversationId' in outcome && outcome.conversationId) {
+          conversationByRoom.current[room ?? 'general'] = outcome.conversationId;
+        }
         /*
          * A crisis escalation, a governance screen and an injection refusal are
          * the clinic's safety answers, not the model's words: they are labelled
@@ -433,6 +501,11 @@ export default function App() {
    */
   const handleResetChat = () => {
     const target = companionRoom;
+    const stored = conversationByRoom.current[target ?? 'general'];
+    if (stored && hasLiveChat()) {
+      delete conversationByRoom.current[target ?? 'general'];
+      void deleteConversation(stored);
+    }
     setMessages((prev) =>
       prev.filter(
         (message) => message.id === 'msg-welcome' || (message.room ?? null) !== target,

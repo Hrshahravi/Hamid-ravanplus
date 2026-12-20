@@ -11,8 +11,8 @@
  * person can read in their own language, and the UI shows it as a failure.
  */
 export type ChatOutcome =
-  | { kind: 'answer'; text: string; room: string | null }
-  | { kind: 'crisis' | 'refused' | 'screened'; text: string }
+  | { kind: 'answer'; text: string; room: string | null; conversationId?: string }
+  | { kind: 'crisis' | 'refused' | 'screened'; text: string; conversationId?: string }
   | { kind: 'error'; problem: string; retryable: boolean }
   | { kind: 'local' };
 
@@ -105,6 +105,8 @@ export async function sendChatMessage(options: {
   lang: 'fa' | 'en';
   room?: string | null;
   history?: ChatTurn[];
+  /** The anonymous conversation this message continues, when there is one. */
+  conversationId?: string | null;
   fetcher?: typeof fetch;
   timeoutMs?: number;
   /** An address for this call alone, for tests and for a runtime override. */
@@ -122,12 +124,15 @@ export async function sendChatMessage(options: {
   try {
     const response = await fetcher(url, {
       method: 'POST',
+      // The anonymous session cookie travels with the message (cross-origin).
+      credentials: 'include',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         message: options.message,
         lang: options.lang,
         room: options.room ?? null,
         history: (options.history ?? []).slice(-6),
+        ...(options.conversationId ? { conversationId: options.conversationId } : {}),
       }),
       signal: controller.signal,
     });
@@ -161,11 +166,18 @@ export async function sendChatMessage(options: {
     if (!text.trim()) {
       return { kind: 'error', problem: problem('empty', fa), retryable: true };
     }
+    const conversationId =
+      typeof body.conversationId === 'string' && body.conversationId ? body.conversationId : null;
     if (body.kind === 'answer') {
-      return { kind: 'answer', text, room: typeof body.room === 'string' ? body.room : null };
+      return {
+        kind: 'answer',
+        text,
+        room: typeof body.room === 'string' ? body.room : null,
+        ...(conversationId ? { conversationId } : {}),
+      };
     }
     if (body.kind === 'crisis' || body.kind === 'refused' || body.kind === 'screened') {
-      return { kind: body.kind, text };
+      return { kind: body.kind, text, ...(conversationId ? { conversationId } : {}) };
     }
     return { kind: 'error', problem: problem('shape', fa), retryable: true };
   } catch {

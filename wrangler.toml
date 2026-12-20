@@ -15,6 +15,14 @@ workers_dev = true
 [ai]
 binding = "AI"
 
+# The anonymous-first account database. `worker-deploy.yml` creates the database
+# when it does not exist, writes its real id into this file before deploying and
+# applies `worker/schema.sql`, so the placeholder below is never deployed as is.
+[[d1_databases]]
+binding = "DB"
+database_name = "ravanplus-auth"
+database_id = "00000000-0000-0000-0000-000000000000"
+
 [vars]
 ALLOWED_ORIGIN = "https://hrshahravi.github.io"
 CHAT_MODEL = "@cf/google/gemma-4-26b-a4b-it"
