@@ -9,6 +9,9 @@ import { expect, test } from '@playwright/test';
 
 const WORKER = 'https://ravanplus-chat.hrshahravi.workers.dev';
 
+// This suite asserts Persian labels, so do not inherit the global English test state.
+test.use({ storageState: { cookies: [], origins: [] } });
+
 async function openConsult(page: import('@playwright/test').Page) {
   await page.route(`${WORKER}/**`, async (route) => {
     const url = route.request().url();
