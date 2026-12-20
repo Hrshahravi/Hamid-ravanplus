@@ -83,7 +83,7 @@ test('a case file is corrected, shared only with consent, read by its therapist 
           {
             messageId: 'msg_1',
             conversationId: 'conv_1',
-            room: 'anxiety-stress',
+            room: 'child-adolescent',
             text: 'نگران خوابم',
             createdAt: Date.now(),
           },
@@ -192,11 +192,14 @@ test('a case file is corrected, shared only with consent, read by its therapist 
   await page.getByTestId('case-therapist').selectOption('hatami');
   await page.getByTestId('case-include-messages').check();
   await page.getByTestId('case-consent').check();
+  await expect(page.getByTestId('case-guardian-consent')).toBeVisible();
+  await page.getByTestId('case-guardian-consent').check();
   await page.getByTestId('case-share-button').click();
   await expect(page.getByTestId('case-share')).toContainText('منیره حاتمی');
   await expect(page.getByTestId('case-share')).toContainText('فعال');
   expect(shareBodies[0]?.consent).toBe(true);
   expect(shareBodies[0]?.includeMessages).toBe(true);
+  expect(shareBodies[0]?.guardianConsent).toBe(true);
   expect(shareBodies[0]?.summaryId).toBe('case_1');
 
   // The therapist signs in with their code and sees only what was shared.

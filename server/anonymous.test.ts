@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   PROFILE_LIMITS,
   clearSessionCookie,
+  clearTherapistCookie,
   cookieValue,
   hashCode,
   isSessionToken,
@@ -10,6 +11,7 @@ import {
   randomToken,
   sanitizeProfile,
   sessionCookie,
+  therapistCookie,
 } from './anonymous.ts';
 
 test('an anonymous token is unpredictable and only its hash is kept', async () => {
@@ -37,6 +39,16 @@ test('the session cookie is HttpOnly, Secure and cross-site for the Worker', () 
   assert.match(cookie, /Path=\//);
   assert.match(cookie, /Max-Age=2592000/);
   assert.match(clearSessionCookie(), /Max-Age=0/);
+});
+
+test('the therapist cookie travels with the cross-site clinic fetch too', () => {
+  const cookie = therapistCookie('a'.repeat(64), 7 * 24 * 3600);
+  assert.match(cookie, /^rp_therapist=a{64};/);
+  assert.match(cookie, /HttpOnly/);
+  assert.match(cookie, /Secure/);
+  assert.match(cookie, /SameSite=None/);
+  assert.match(clearTherapistCookie(), /SameSite=None/);
+  assert.match(clearTherapistCookie(), /Max-Age=0/);
 });
 
 test('one cookie is read out of many, and a missing one is null', () => {

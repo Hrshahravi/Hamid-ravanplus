@@ -61,6 +61,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
   const [therapistId, setTherapistId] = useState('');
   const [includeMessages, setIncludeMessages] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [guardianConsent, setGuardianConsent] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [portalOpen, setPortalOpen] = useState(false);
   const [code, setCode] = useState('');
@@ -68,6 +69,9 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
   const [therapistCases, setTherapistCases] = useState<TherapistCaseEntry[]>([]);
   const [portalBusy, setPortalBusy] = useState(false);
   const [portalNote, setPortalNote] = useState<string | null>(null);
+  const guardianNeeded = Boolean(
+    record?.userReported.some((statement) => statement.room === 'child-adolescent'),
+  );
 
   const reload = async () => {
     const [loaded, listed] = await Promise.all([loadCaseRecord(), listShares()]);
@@ -140,13 +144,22 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       setTherapistId('');
       setIncludeMessages(false);
       setConsent(false);
+      setGuardianConsent(false);
       setConfirmDelete(false);
       setNote(fa ? 'کل پروندهٔ خصوصی شما حذف شد.' : 'Your whole private case file was deleted.');
     })();
   };
 
   const share = () => {
-    if (!record?.id || !therapistId || !consent || busy) return;
+    if (
+      !record?.id ||
+      !therapistId ||
+      !consent ||
+      (guardianNeeded && !guardianConsent) ||
+      busy
+    ) {
+      return;
+    }
     setBusy(true);
     setNote(null);
     void (async () => {
@@ -154,6 +167,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
         therapistId,
         summaryId: record.id,
         includeMessages,
+        guardianConsent: guardianNeeded ? guardianConsent : undefined,
         consent: true,
       });
       setBusy(false);
@@ -164,6 +178,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       setTherapistId('');
       setIncludeMessages(false);
       setConsent(false);
+      setGuardianConsent(false);
       await reload();
       setNote(
         fa
@@ -384,8 +399,8 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
               />
               <span>
                 {fa
-                  ? 'پیام‌های ذخیره‌شدهٔ گفت‌وگوهای من هم به اشتراک گذاشته شود (حداکثر ۶۰ پیام).'
-                  : 'Also share the stored messages of my conversations (up to 60 messages).'}
+                  ? 'پیام‌های گفت‌وگوهایی که این خلاصه از آن‌ها ساخته شده هم به اشتراک گذاشته شود (تا ۶۰ پیام، تا زمان ساختن خلاصه).'
+                  : 'Also share the messages of the conversations this summary was made from (up to 60 messages, up to when the summary was made).'}
               </span>
             </label>
 
@@ -404,10 +419,29 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
               </span>
             </label>
 
+            {guardianNeeded && (
+              <label className="flex min-h-[44px] items-start gap-2 rounded-xl border border-amber-300/30 bg-amber-300/10 p-2.5 text-[11px] text-amber-100">
+                <input
+                  type="checkbox"
+                  data-testid="case-guardian-consent"
+                  checked={guardianConsent}
+                  onChange={(event) => setGuardianConsent(event.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-amber-300"
+                />
+                <span>
+                  {fa
+                    ? 'این خلاصه از اتاق کودک و نوجوان است؛ رضایت سرپرست قانونی برای به اشتراک گذاشتن آن گرفته شده است.'
+                    : 'This summary comes from the child and adolescent room; the legal guardian has consented to sharing it.'}
+                </span>
+              </label>
+            )}
+
             <button
               type="button"
               onClick={share}
-              disabled={busy || !therapistId || !consent || !record.id}
+              disabled={
+                busy || !therapistId || !consent || (guardianNeeded && !guardianConsent) || !record.id
+              }
               data-testid="case-share-button"
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100 disabled:opacity-40"
             >

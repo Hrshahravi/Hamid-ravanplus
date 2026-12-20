@@ -51,11 +51,13 @@ export function clearSessionCookie(): string {
 }
 
 export function therapistCookie(token: string, maxAgeSeconds: number): string {
-  return `${THERAPIST_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+  // The clinic site is on github.io and the Worker on workers.dev, so this
+  // cookie is sent with the cross-site fetch to /therapist/cases as well.
+  return `${THERAPIST_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${maxAgeSeconds}`;
 }
 
 export function clearTherapistCookie(): string {
-  return `${THERAPIST_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+  return `${THERAPIST_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0`;
 }
 
 export function isSessionToken(value: string | null): value is string {

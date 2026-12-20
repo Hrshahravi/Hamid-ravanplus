@@ -42,11 +42,15 @@ export function accountProblem(problem: string, fa: boolean): string {
     [/No anonymous session/i, 'نشست بی‌نام این صفحه پیدا نشد؛ صفحه را تازه کنید.'],
     [/No such conversation/i, 'این گفت‌وگو برای این نشست پیدا نشد.'],
     [/Explicit consent is required/i, 'رضایت صریح شما برای اشتراک‌گذاری لازم است.'],
+    [
+      /Guardian consent is required/i,
+      'برای به اشتراک‌گذاری پروندهٔ کودک یا نوجوان، رضایت سرپرست قانونی لازم است.',
+    ],
     [/A therapist and a case record are required/i, 'انتخاب درمانگر و خلاصهٔ پرونده لازم است.'],
     [/No such therapist/i, 'این درمانگر در سامانهٔ درمانگران ثبت نشده است.'],
     [/access code/i, 'کد دسترسی درمانگر پذیرفته نشد.'],
     [/therapist session is required/i, 'ورود درمانگر لازم است.'],
-    [/Too many requests/i, 'درخواست‌ها زیاد بود؛ کمی بعد دوباره تلاش کنید.'],
+    [/Too many requests|Too many access-code attempts/i, 'درخواست‌ها زیاد بود؛ کمی بعد دوباره تلاش کنید.'],
     [/no messages of the visitor/i, 'هنوز پیام نوشته‌شده‌ای برای ساختن خلاصه نیست.'],
     [/model (could not be reached|answered with nothing)/i, 'مدل در این لحظه پاسخ نداد؛ دوباره تلاش کنید.'],
     [/No such endpoint/i, 'این سرویس در این نسخه در دسترس نیست.'],
@@ -189,6 +193,7 @@ export function createShare(options: {
   therapistId: string;
   summaryId: string;
   includeMessages?: boolean;
+  guardianConsent?: boolean;
   consent: true;
 }): Promise<AccountResult<{ id: string }>> {
   return call('/me/shares', { method: 'POST', body: JSON.stringify(options) });

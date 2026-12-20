@@ -23,7 +23,9 @@ and no session token is kept in `localStorage`.
     visitor's own words, a new version; user statements and the AI
     interpretation are stored apart), `PATCH /me/case/:id/correction`,
     `DELETE /me/case` (every version, every share and its access log),
-  - `GET/POST /me/shares` (`consent: true` required), `DELETE /me/shares/:id`
+  - `GET/POST /me/shares` (`consent: true` required; a record from the child
+    and adolescent room also requires `guardianConsent: true`, and the log
+    records `granted_with_guardian_consent`), `DELETE /me/shares/:id`
     (revocation), each access logged in `share_access_log`,
   - `POST/DELETE /therapist/session` (access code, hashed), `GET
     /therapist/cases` (only active, consented shares assigned to that
@@ -36,10 +38,12 @@ and no session token is kept in `localStorage`.
 - `src/api/accountClient.ts` — the browser's calls, always with credentials.
 - `src/components/PrivateCasePanel.tsx` — the private case file on the
   consultation page: make a summary, correct it, delete it, choose one
-  therapist, see the exact summary, tick explicit consent, include messages
-  optionally, revoke access, and a therapist sign-in that shows only the
-  records shared with that therapist. The therapist cookie is HttpOnly; no
-  therapist code or case data is kept in `localStorage`.
+  therapist, see the exact summary, tick explicit consent (and the guardian's
+  consent for a child or adolescent record), include messages optionally,
+  revoke access, and a therapist sign-in that shows only the records shared
+  with that therapist. The therapist cookie is HttpOnly, Secure and
+  `SameSite=None`, so it travels with the cross-site clinic fetch; no therapist
+  code or case data is kept in `localStorage`.
 - `src/components/ConsultationPage.tsx` — the conversation history can delete a
   stored conversation; switching rooms never carries one room's turns into
   another.
@@ -72,6 +76,31 @@ writes its id into `wrangler.toml` before deploying.
 
 No new Cloudflare secret is needed for anonymous sessions: the token is random
 and only its hash is stored, so there is no signing secret.
+
+## Creating the first therapist account
+
+The `therapists` table is empty. A share is refused until the clinic creates the
+colleague's row with their own access code. The `id` is the id used in
+`src/data/therapists.ts` (for example `hatami`), so the chosen colleague in the
+share form and the signed-in colleague are the same person.
+
+Hash the access code on a computer (the code itself is never stored):
+
+```bash
+node -e "console.log(require('crypto').createHash('sha256').update(process.argv[1]).digest('hex'))" 'the-clinic-code'
+```
+
+Then, after the D1 binding exists, insert the row with the printed hash:
+
+```bash
+npx wrangler d1 execute ravanplus-auth --remote --command \
+  "INSERT OR REPLACE INTO therapists (id, display_name, directory_id, access_code_hash, created_at) VALUES ('hatami', 'منیره حاتمی', 'hatami', '<printed-hash>', CAST(strftime('%s','now') AS INTEGER) * 1000);"
+```
+
+The therapist signs in on the consultation page's «ورود درمانگر» panel with
+`the-clinic-code`, sees only records the visitor explicitly shared with that id,
+and the visitor can revoke any share afterwards. Keep the code out of source
+control and out of the browser bundle.
 
 ## Google sign-in — still blocked on credentials
 

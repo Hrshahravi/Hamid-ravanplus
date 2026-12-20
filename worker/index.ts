@@ -57,8 +57,10 @@ import {
   caseFromRow,
   caseSummaryMessages,
   nextVersion,
+  requiresGuardianConsent,
   selectUserStatements,
   validCorrection,
+  type UserStatement,
 } from '../server/caseRecord.ts';
 
 interface AiBinding {
@@ -551,6 +553,10 @@ async function handleAccount(
   }
 
   if (path === '/therapist/session' && method === 'POST') {
+    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    if (!allow(`therapist:${ip}`, 10)) {
+      return respond(429, { ok: false, problem: 'Too many access-code attempts. Try again in a minute.' }, origin);
+    }
     const body = await readJson(request);
     if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin);
     const code = textOf(body.record.code, 200);
@@ -608,13 +614,24 @@ async function handleAccount(
       const record = caseFromRow(row as never);
       const entry: Record<string, unknown> = { shareId, userId, record };
       if (Number(row.include_messages) === 1) {
-        const messages = await db
-          .prepare(
-            'SELECT id, conversation_id, sender, source, text, room, created_at FROM messages WHERE user_id = ? ORDER BY created_at LIMIT 60',
-          )
-          .bind(userId)
-          .all<Record<string, unknown>>();
-        entry.messages = messages.results ?? [];
+        const conversationIds = Array.from(
+          new Set(record.userReported.map((statement) => statement.conversationId)),
+        )
+          .filter(Boolean)
+          .slice(0, 20);
+        if (conversationIds.length > 0) {
+          const marks = conversationIds.map(() => '?').join(', ');
+          const messages = await db
+            .prepare(
+              `SELECT id, conversation_id, sender, source, text, room, created_at
+               FROM messages
+               WHERE user_id = ? AND conversation_id IN (${marks}) AND created_at <= ?
+               ORDER BY created_at LIMIT 60`,
+            )
+            .bind(userId, ...conversationIds, Number(row.created_at))
+            .all<Record<string, unknown>>();
+          entry.messages = messages.results ?? [];
+        }
       }
       cases.push(entry);
     }
@@ -874,10 +891,26 @@ async function handleAccount(
       return respond(422, { kind: 'unavailable', problem: 'A therapist and a case record are required.' }, origin, cookies);
     }
     const summary = await db
-      .prepare('SELECT id FROM case_summaries WHERE id = ? AND user_id = ?')
+      .prepare('SELECT id, user_reported FROM case_summaries WHERE id = ? AND user_id = ?')
       .bind(summaryId, user.id)
-      .first<{ id: string }>();
+      .first<{ id: string; user_reported: string }>();
     if (!summary) return respond(404, { ok: false, problem: 'No such case record for this session.' }, origin, cookies);
+    let statements: UserStatement[] = [];
+    try {
+      const parsed = JSON.parse(summary.user_reported) as unknown;
+      if (Array.isArray(parsed)) statements = parsed as UserStatement[];
+    } catch {
+      statements = [];
+    }
+    const guardianRequired = requiresGuardianConsent(statements);
+    if (guardianRequired && body.record.guardianConsent !== true) {
+      return respond(
+        422,
+        { kind: 'unavailable', problem: 'Guardian consent is required to share a child or adolescent record.' },
+        origin,
+        cookies,
+      );
+    }
     const therapist = await db
       .prepare('SELECT id FROM therapists WHERE id = ?')
       .bind(therapistId)
@@ -890,7 +923,13 @@ async function handleAccount(
       )
       .bind(id, user.id, therapistId, summaryId, body.record.includeMessages === true ? 1 : 0, Date.now())
       .run();
-    await logAccess(env, id, therapistId, user.id, 'granted');
+    await logAccess(
+      env,
+      id,
+      therapistId,
+      user.id,
+      guardianRequired ? 'granted_with_guardian_consent' : 'granted',
+    );
     return respond(200, { ok: true, id }, origin, cookies);
   }
 

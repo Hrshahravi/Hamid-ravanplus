@@ -5,6 +5,7 @@ import {
   caseSummaryMessages,
   mentionsCrisisSignal,
   nextVersion,
+  requiresGuardianConsent,
   selectUserStatements,
   validCorrection,
 } from './caseRecord.ts';
@@ -51,6 +52,23 @@ test('a risk to life in the visitor’s own words is flagged on the record', () 
     { id: 'm4', conversation_id: 'c2', room: 'trauma-grief', sender: 'user', text: 'می‌خواهم خودم را بکشم', created_at: 13 },
   ];
   assert.equal(mentionsCrisisSignal(selectUserStatements(withCrisis)), true);
+});
+
+test('a child or adolescent record needs the guardian’s consent to be shared', () => {
+  assert.equal(requiresGuardianConsent(selectUserStatements(rows)), false);
+  const child = [
+    ...rows,
+    {
+      id: 'm5',
+      conversation_id: 'c3',
+      room: 'child-adolescent',
+      sender: 'user',
+      text: 'پسرم شب‌ها نمی‌خوابد',
+      created_at: 14,
+    },
+  ];
+  assert.equal(requiresGuardianConsent(selectUserStatements(child)), true);
+  assert.equal(requiresGuardianConsent([]), false);
 });
 
 test('a correction is optional text and never longer than 1000 characters', () => {

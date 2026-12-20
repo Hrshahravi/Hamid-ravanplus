@@ -56,6 +56,10 @@ test('the consultation page opens anonymously with the assistant, a mic and a te
   page,
 }) => {
   const errors: string[] = [];
+  const modelStatuses: number[] = [];
+  page.on('response', (response) => {
+    if (response.url().endsWith('/models/psychologist.glb')) modelStatuses.push(response.status());
+  });
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
     // The account service is intentionally 503 in this test; the browser logs
@@ -72,6 +76,10 @@ test('the consultation page opens anonymously with the assistant, a mic and a te
 
   // No name, phone or account field is asked before the conversation.
   await expect(page.getByTestId('consult-avatar')).toBeVisible();
+  // The rigged woman's GLB is fetched and rendered; a failed asset would show
+  // the still card instead.
+  await expect.poll(() => modelStatuses[0], { timeout: 20000 }).toBe(200);
+  await expect(page.getByTestId('consult-avatar-fallback')).toHaveCount(0);
   await expect(page.getByTestId('consult-state')).toBeVisible();
   await expect(page.getByTestId('consult-input')).toBeVisible();
   await expect(page.getByTestId('consult-mic')).toBeVisible();

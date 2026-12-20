@@ -85,6 +85,14 @@ export function mentionsCrisisSignal(statements: UserStatement[]): boolean {
   return statements.some((statement) => isCrisis(statement.text));
 }
 
+/**
+ * A child or adolescent room's record is shared only with the guardian's
+ * consent, recorded beside the visitor's own consent.
+ */
+export function requiresGuardianConsent(statements: UserStatement[]): boolean {
+  return statements.some((statement) => statement.room === 'child-adolescent');
+}
+
 /** The owner's correction: plain text, or an empty string to clear it. */
 export function validCorrection(value: unknown): { ok: boolean; value: string | null; problem?: string } {
   if (value === null || value === '') return { ok: true, value: null };
