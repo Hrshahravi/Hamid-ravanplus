@@ -9,9 +9,16 @@
  *
  *  1. The square framing is set from the FACE: the face's centre is placed on
  *     the horizontal centre of the frame at 42% from the top, and the frame is
- *     2.6 × the face's height. So every portrait has the same head size and
- *     head-and-shoulders composition, whatever the camera distance was. When no
- *     face was found, the silhouette is used and the run says so.
+ *     7 × the distance between the two eyes (a face is about 2.9 eye distances
+ *     tall, so the frame is the 2.6 × face height it always was, without
+ *     trusting a box that YuNet draws loose around a headscarf or a chin). So
+ *     every portrait has the same head size and head-and-shoulders
+ *     composition, whatever the camera distance was. A low-resolution original
+ *     is framed no tighter than its own shorter side, so its pixels are widened
+ *     rather than stretched into a face too small to enlarge; a close-up is
+ *     never padded past the photograph's own longer side, which would shrink
+ *     the head into a field of gray. When no face was found, the silhouette is
+ *     used and the run says so.
  *  2. The cutout is composited on ONE uniform studio gray (#A6A9AD). This is a
  *     real background replacement: the old background pixels are gone, not
  *     desaturated. The edges are the segmentation model's own alpha.
@@ -40,9 +47,14 @@ import sharp from 'sharp';
 import { FACE_PORTRAITS } from '../src/data/portraits';
 
 const ROOT = process.cwd();
+// The clinic's own files, as downloaded; read only, never written to.
+const ORIGINALS = path.join(ROOT, 'portraits', 'originals');
 const CUTOUTS = path.join(ROOT, 'portraits', 'cutouts');
 const ENHANCED = path.join(ROOT, 'portraits', 'enhanced');
 const PUBLISHED = path.join(ROOT, 'public', 'portraits');
+/** The whole collection in one image, for the before-and-after check. */
+const SHEET_BEFORE = path.join(ROOT, 'portraits', 'contact-sheet-originals.png');
+const SHEET_AFTER = path.join(ROOT, 'portraits', 'contact-sheet.png');
 
 const SIZE = 1024;
 const QUALITY = 80;
@@ -50,12 +62,26 @@ const QUALITY = 80;
 const SMALL_SOURCE = 400;
 /** The one studio gray every portrait is set on: a light-to-medium neutral gray. */
 const STUDIO = { r: 166, g: 169, b: 173 };
+/**
+ * The frame's side as a multiple of the distance between the eyes. A face is
+ * about 2.9 eye distances tall, so this is the 2.6 × the face height the
+ * framing has always used, measured on the feature that does not change with a
+ * scarf, a beard or a loose detection box: the head then stands at about half
+ * the frame, for every colleague.
+ */
+const EYE_FRAME = 7;
+/** The narrowest frame, unless the photograph itself is smaller. */
+const MIN_SIDE = 256;
 
 interface FaceBox {
   x: number;
   y: number;
   w: number;
   h: number;
+  /** The distance between the two eyes, as YuNet reports it. */
+  eyes?: number;
+  /** YuNet's own confidence in the face. */
+  score?: number;
 }
 
 interface CutoutMeta {
@@ -97,13 +123,27 @@ function smoothstep(edge0: number, edge1: number, value: number): number {
 }
 
 /** The same head-and-shoulders framing for every colleague, set from the face. */
-function cropForFace(face: FaceBox): Crop {
-  const side = Math.max(256, Math.round(2.6 * face.h));
+function cropForFace(face: FaceBox, width: number, height: number): Crop {
   const centreX = face.x + face.w / 2;
+  const centreY = face.y + face.h / 2;
+  // A face box is about 2.9 eye distances tall; the box is only a stand-in for
+  // an older cutout that recorded no eyes.
+  const eyes = face.eyes && face.eyes > 0 ? face.eyes : face.h / 2.9;
+  const shorter = Math.min(width, height);
+  const longer = Math.max(width, height);
+
+  let side = EYE_FRAME * eyes;
+  // A low-resolution original is framed wide rather than cropped into a face
+  // too small to enlarge.
+  if (shorter < SMALL_SOURCE) side = Math.max(side, shorter);
+  // A close-up keeps its own frame: padding past the photograph would only add
+  // gray around a head that is already larger than the frame.
+  side = Math.min(Math.max(side, Math.min(MIN_SIDE, longer)), longer);
+
   return {
     left: Math.round(centreX - side / 2),
-    top: Math.round(face.y + face.h / 2 - side * 0.42),
-    side,
+    top: Math.round(centreY - side * 0.42),
+    side: Math.round(side),
     fallback: false,
   };
 }
@@ -256,6 +296,52 @@ function finishSubject(
   }
 }
 
+/** One tile of a contact sheet, named after the colleague's own id. */
+interface Tile {
+  slug: string;
+  image: Buffer;
+}
+
+/**
+ * Every portrait of the run in a single image, so the whole collection can be
+ * looked at beside its originals before anything is published. The tiles are
+ * square and cropped to the middle, as the directory shows them.
+ */
+async function contactSheet(tiles: Tile[], columns: number): Promise<Buffer> {
+  const CELL = 160;
+  const LABEL = 22;
+  const GAP = 12;
+  const rows = Math.ceil(tiles.length / columns);
+  const width = GAP + columns * (CELL + GAP);
+  const height = GAP + rows * (CELL + LABEL + GAP);
+  const layers: sharp.OverlayOptions[] = [];
+  tiles.forEach((tile, index) => {
+    const left = GAP + (index % columns) * (CELL + GAP);
+    const top = GAP + Math.floor(index / columns) * (CELL + LABEL + GAP);
+    layers.push({ input: tile.image, left, top });
+    layers.push({
+      input: Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${CELL}" height="${LABEL}">` +
+          `<text x="2" y="16" font-family="Helvetica, Arial, sans-serif" font-size="13" ` +
+          `fill="#1f2937">${tile.slug}</text></svg>`,
+      ),
+      left,
+      top: top + CELL,
+    });
+  });
+  return sharp({
+    create: {
+      width,
+      height,
+      channels: 3 as const,
+      background: { r: 233, g: 235, b: 237 },
+    },
+  })
+    .composite(layers)
+    .png()
+    .toBuffer();
+}
+
 async function main(): Promise<void> {
   await mkdir(ENHANCED, { recursive: true });
   await mkdir(PUBLISHED, { recursive: true });
@@ -263,6 +349,8 @@ async function main(): Promise<void> {
   let done = 0;
   let fallbacks: string[] = [];
   let failed = 0;
+  const before: Tile[] = [];
+  const after: Tile[] = [];
   for (const portrait of FACE_PORTRAITS) {
     const slug = portrait.id.replace(/\s+/g, '-');
     try {
@@ -284,7 +372,7 @@ async function main(): Promise<void> {
       const cutoutAlpha = alphaOf(4);
 
       const crop = meta.face
-        ? cropForFace(meta.face)
+        ? cropForFace(meta.face, info.width, info.height)
         : cropForSilhouette(info.width, info.height, cutoutAlpha);
       if (crop.fallback) fallbacks.push(portrait.id);
 
@@ -344,6 +432,17 @@ async function main(): Promise<void> {
 
       await writeFile(path.join(ENHANCED, `${slug}.webp`), output);
       await writeFile(path.join(PUBLISHED, `${slug}.webp`), output);
+      before.push({
+        slug,
+        image: await sharp(path.join(ORIGINALS, meta.file))
+          .resize(160, 160, { fit: 'cover' })
+          .png()
+          .toBuffer(),
+      });
+      after.push({
+        slug,
+        image: await sharp(output).resize(160, 160, { fit: 'cover' }).png().toBuffer(),
+      });
       done += 1;
       console.log(
         `${portrait.id}: ${meta.face ? 'framed on the face' : 'framed on the silhouette (fallback)'}, ` +
@@ -357,6 +456,11 @@ async function main(): Promise<void> {
   }
 
   console.log(`${done} portraits set on the studio gray, ${failed} failed, of ${FACE_PORTRAITS.length}`);
+  if (before.length > 0) {
+    await writeFile(SHEET_BEFORE, await contactSheet(before, 9));
+    await writeFile(SHEET_AFTER, await contactSheet(after, 9));
+    console.log(`contact sheets: ${before.length} originals beside ${after.length} studio portraits`);
+  }
   if (fallbacks.length > 0) {
     console.log(`Framed on the silhouette, not the face: ${fallbacks.join(', ')}`);
   }
