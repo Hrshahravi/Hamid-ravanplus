@@ -107,14 +107,47 @@ export function saveProfile(
   return call('/me/profile', { method: 'PATCH', body: JSON.stringify(fields) });
 }
 
+export interface CaseRecordView {
+  id: string;
+  version: number;
+  createdAt?: number;
+  sourceMessageCount?: number;
+  userReported: { messageId: string; conversationId: string; room?: string | null; text: string; createdAt?: number }[];
+  aiInterpretation: { text: string; generatedBy?: string; label: 'ai_interpretation' };
+  corrections: string | null;
+}
+
+export interface ShareRow {
+  id: string;
+  therapist_id: string;
+  therapist_name?: string;
+  summary_id: string;
+  include_messages: number;
+  granted_at: number;
+  expires_at?: number | null;
+  revoked_at?: number | null;
+}
+
+export interface TherapistCaseEntry {
+  shareId: string;
+  userId: string;
+  record: CaseRecordView;
+  messages?: StoredMessage[];
+}
+
 export function loadCaseRecord(): Promise<
-  AccountResult<{ record: unknown; versions: { version: number; created_at: number }[] }>
+  AccountResult<{ record: CaseRecordView | null; versions: { version: number; created_at: number }[] }>
 > {
   return call('/me/case', { method: 'GET' });
 }
 
-export function generateCaseSummary(): Promise<AccountResult<{ record: unknown }>> {
+export function generateCaseSummary(): Promise<AccountResult<{ record: CaseRecordView }>> {
   return call('/me/case/summary', { method: 'POST', body: '{}' });
+}
+
+/** Deletes every version of this anonymous user's case file and its shares. */
+export function deleteCaseRecord(): Promise<AccountResult<{}>> {
+  return call('/me/case', { method: 'DELETE' });
 }
 
 export function correctCaseRecord(id: string, correction: string): Promise<AccountResult<{}>> {
@@ -133,12 +166,26 @@ export function createShare(options: {
   return call('/me/shares', { method: 'POST', body: JSON.stringify(options) });
 }
 
-export function listShares(): Promise<AccountResult<{ shares: unknown[] }>> {
+export function listShares(): Promise<AccountResult<{ shares: ShareRow[] }>> {
   return call('/me/shares', { method: 'GET' });
 }
 
 export function revokeShare(id: string): Promise<AccountResult<{}>> {
   return call(`/me/shares/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Therapist access: the code is sent once and the Worker sets an HttpOnly cookie. */
+export function therapistLogin(code: string): Promise<AccountResult<{ name: string }>> {
+  return call('/therapist/session', { method: 'POST', body: JSON.stringify({ code }) });
+}
+
+export function therapistLogout(): Promise<AccountResult<{}>> {
+  return call('/therapist/session', { method: 'DELETE' });
+}
+
+/** Only shares this authenticated therapist is assigned to are returned. */
+export function listTherapistCases(): Promise<AccountResult<{ cases: TherapistCaseEntry[] }>> {
+  return call('/therapist/cases', { method: 'GET' });
 }
 
 /** The optional Google link: its address starts the real OAuth redirect. */

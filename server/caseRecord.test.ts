@@ -71,6 +71,7 @@ test('a stored summary keeps user statements and the AI interpretation apart', (
     corrections: 'خودم اصلاح کردم',
     generated_by: '@cf/google/gemma-4-26b-a4b-it',
   });
+  assert.equal(record.id, 'case-1');
   assert.equal(record.version, 2);
   assert.equal(record.userReported.length, 2);
   assert.equal(record.aiInterpretation.label, 'ai_interpretation');

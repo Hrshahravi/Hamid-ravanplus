@@ -1,0 +1,680 @@
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Check, KeyRound, Link2, Loader2, LogIn, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
+import {
+  correctCaseRecord,
+  createShare,
+  deleteCaseRecord,
+  generateCaseSummary,
+  googleAccountUrl,
+  listShares,
+  listTherapistCases,
+  loadCaseRecord,
+  revokeShare,
+  therapistLogin,
+  therapistLogout,
+  type CaseRecordView,
+  type ShareRow,
+  type TherapistCaseEntry,
+} from '../api/accountClient';
+import { THERAPIST_LIST } from '../data/therapists';
+import type { LocaleCode } from '../types/mindsync';
+
+/*
+ * The visitor's private case file and the secure sharing workflow.
+ *
+ * Everything here is anonymous by default: the Worker's HttpOnly session owns
+ * the record. A share is never automatic. The visitor chooses one colleague,
+ * sees the exact summary that will be shared, ticks explicit consent, and can
+ * revoke it again. A therapist signs in with their own access code and sees
+ * only the records assigned to them.
+ */
+
+function therapistName(id: string, fallback?: string): string {
+  return THERAPIST_LIST.find((entry) => entry.id === id)?.nameFa ?? fallback ?? id;
+}
+
+function when(stamp: number, fa: boolean): string {
+  try {
+    return new Date(stamp).toLocaleString(fa ? 'fa-IR' : [], {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    });
+  } catch {
+    return '';
+  }
+}
+
+export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
+  const fa = lang === 'fa';
+  const [record, setRecord] = useState<CaseRecordView | null>(null);
+  const [versions, setVersions] = useState<number[]>([]);
+  const [shares, setShares] = useState<ShareRow[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [correction, setCorrection] = useState('');
+  const [therapistId, setTherapistId] = useState('');
+  const [includeMessages, setIncludeMessages] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [portalOpen, setPortalOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [therapistNameSignedIn, setTherapistNameSignedIn] = useState<string | null>(null);
+  const [therapistCases, setTherapistCases] = useState<TherapistCaseEntry[]>([]);
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [portalNote, setPortalNote] = useState<string | null>(null);
+
+  const reload = async () => {
+    const [loaded, listed] = await Promise.all([loadCaseRecord(), listShares()]);
+    if (loaded.ok) {
+      setRecord(loaded.record);
+      setVersions((loaded.versions ?? []).map((entry) => entry.version));
+      setCorrection(loaded.record?.corrections ?? '');
+    } else {
+      setNote(loaded.problem);
+    }
+    if (listed.ok) {
+      setShares(listed.shares ?? []);
+    } else {
+      setNote(listed.problem);
+    }
+  };
+
+  useEffect(() => {
+    void reload();
+    // The Worker owns the record; this screen reads it once when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const makeSummary = () => {
+    if (busy) return;
+    setBusy(true);
+    setNote(null);
+    void (async () => {
+      const generated = await generateCaseSummary();
+      setBusy(false);
+      if (!generated.ok) {
+        setNote(generated.problem);
+        return;
+      }
+      await reload();
+    })();
+  };
+
+  const saveCorrection = () => {
+    if (!record?.id || busy) return;
+    setBusy(true);
+    setNote(null);
+    void (async () => {
+      const result = await correctCaseRecord(record.id, correction);
+      setBusy(false);
+      if (!result.ok) {
+        setNote(result.problem);
+        return;
+      }
+      await reload();
+      setNote(fa ? 'اصلاح شما ذخیره شد.' : 'Your correction was saved.');
+    })();
+  };
+
+  const removeCase = () => {
+    if (busy) return;
+    setBusy(true);
+    setNote(null);
+    void (async () => {
+      const result = await deleteCaseRecord();
+      setBusy(false);
+      if (!result.ok) {
+        setNote(result.problem);
+        return;
+      }
+      setRecord(null);
+      setVersions([]);
+      setShares([]);
+      setCorrection('');
+      setTherapistId('');
+      setIncludeMessages(false);
+      setConsent(false);
+      setConfirmDelete(false);
+      setNote(fa ? 'کل پروندهٔ خصوصی شما حذف شد.' : 'Your whole private case file was deleted.');
+    })();
+  };
+
+  const share = () => {
+    if (!record?.id || !therapistId || !consent || busy) return;
+    setBusy(true);
+    setNote(null);
+    void (async () => {
+      const created = await createShare({
+        therapistId,
+        summaryId: record.id,
+        includeMessages,
+        consent: true,
+      });
+      setBusy(false);
+      if (!created.ok) {
+        setNote(created.problem);
+        return;
+      }
+      setTherapistId('');
+      setIncludeMessages(false);
+      setConsent(false);
+      await reload();
+      setNote(
+        fa
+          ? 'خلاصهٔ انتخاب‌شده با این درمانگر به اشتراک گذاشته شد.'
+          : 'The chosen summary was shared with this therapist.',
+      );
+    })();
+  };
+
+  const revoke = (id: string) => {
+    if (busy) return;
+    setBusy(true);
+    setNote(null);
+    void (async () => {
+      const result = await revokeShare(id);
+      setBusy(false);
+      if (!result.ok) {
+        setNote(result.problem);
+        return;
+      }
+      await reload();
+      setNote(fa ? 'دسترسی این درمانگر لغو شد.' : 'That therapist’s access was revoked.');
+    })();
+  };
+
+  const signIn = (event: FormEvent) => {
+    event.preventDefault();
+    if (portalBusy || !code.trim()) return;
+    setPortalBusy(true);
+    setPortalNote(null);
+    void (async () => {
+      const signed = await therapistLogin(code.trim());
+      if (!signed.ok) {
+        setPortalBusy(false);
+        setPortalNote(signed.problem);
+        return;
+      }
+      setTherapistNameSignedIn(signed.name);
+      setCode('');
+      const cases = await listTherapistCases();
+      setPortalBusy(false);
+      if (!cases.ok) {
+        setPortalNote(cases.problem);
+        return;
+      }
+      setTherapistCases(cases.cases ?? []);
+    })();
+  };
+
+  const signOut = () => {
+    if (portalBusy) return;
+    setPortalBusy(true);
+    setPortalNote(null);
+    void (async () => {
+      await therapistLogout();
+      setPortalBusy(false);
+      setTherapistNameSignedIn(null);
+      setTherapistCases([]);
+    })();
+  };
+
+  return (
+    <section className="spatial-glass space-y-4 rounded-3xl p-4" data-testid="private-case-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-50">
+            {fa ? 'پروندهٔ خصوصی من' : 'My private case file'}
+          </h2>
+          <p className="text-[11px] text-slate-400">
+            {fa
+              ? 'نوشته‌های خودتان عیناً نقل می‌شوند و تفسیر هوش مصنوعی جدا و برچسب‌دار است؛ این تشخیص نیست.'
+              : 'Your own words are quoted exactly and the AI interpretation is separate and labelled; this is not a diagnosis.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={makeSummary}
+          disabled={busy}
+          data-testid="case-make-summary"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100 disabled:opacity-40"
+        >
+          {busy ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : null}
+          <span>
+            {fa ? 'ساختن خلاصهٔ تازه' : 'Make a new summary'}
+          </span>
+        </button>
+      </div>
+
+      {note && (
+        <p role="status" data-testid="case-note" className="text-xs text-amber-200">
+          {note}
+        </p>
+      )}
+
+      {!record ? (
+        <p className="text-xs text-slate-300" data-testid="case-empty">
+          {fa ? 'هنوز خلاصه‌ای ساخته نشده است.' : 'No summary has been made yet.'}
+        </p>
+      ) : (
+        <>
+          <p className="text-[11px] text-slate-400" data-testid="case-version">
+            {fa ? `نسخهٔ ${record.version}` : `Version ${record.version}`}
+            {versions.length > 1
+              ? fa
+                ? ` · ${versions.length} نسخه نگه داشته شده`
+                : ` · ${versions.length} versions kept`
+              : ''}
+          </p>
+
+          <div className="space-y-1" data-testid="case-share-preview">
+            <p className="text-xs font-semibold text-slate-100">
+              {fa ? 'نوشته‌های خودتان' : 'Your own words'}
+            </p>
+            {record.userReported.map((statement) => (
+              <p
+                key={statement.messageId}
+                data-testid="case-user-statement"
+                className="rounded-xl bg-white/[0.04] px-2.5 py-1.5 text-xs text-slate-200"
+              >
+                {statement.text}
+              </p>
+            ))}
+          </div>
+
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-slate-100">
+              {fa ? 'تفسیر هوش مصنوعی' : 'AI interpretation'}
+            </p>
+            <p
+              data-testid="case-ai-interpretation"
+              className="rounded-xl border border-sky-300/25 bg-sky-300/[0.05] px-2.5 py-1.5 text-xs text-slate-200"
+            >
+              {record.aiInterpretation.text}
+            </p>
+            {record.aiInterpretation.generatedBy && (
+              <p className="text-[11px] text-slate-400">
+                {fa ? 'تولیدشده با ' : 'Generated by '}
+                {record.aiInterpretation.generatedBy}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-slate-100">
+              {fa ? 'اصلاح شما' : 'Your correction'}
+            </p>
+            {record.corrections && (
+              <p data-testid="case-saved-correction" className="text-[11px] text-emerald-200">
+                {fa ? 'اصلاح ذخیره‌شده: ' : 'Saved correction: '}
+                {record.corrections}
+              </p>
+            )}
+            <label htmlFor="case-correction" className="sr-only">
+              {fa ? 'اصلاح نوشته‌های خلاصه' : 'Correct the summary text'}
+            </label>
+            <textarea
+              id="case-correction"
+              data-testid="case-correction"
+              rows={2}
+              maxLength={1000}
+              value={correction}
+              onChange={(event) => setCorrection(event.target.value)}
+              placeholder={
+                fa
+                  ? 'اگر بخشی از این خلاصه درست نیست، همین‌جا بنویسید…'
+                  : 'If part of this summary is not right, write it here…'
+              }
+              className="min-h-[44px] w-full resize-none rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-xs leading-relaxed text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none disabled:opacity-50"
+            />
+            <button
+              type="button"
+              onClick={saveCorrection}
+              disabled={busy || !record.id}
+              data-testid="case-save-correction"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-300/20 px-3 text-xs font-semibold text-emerald-100 hover:bg-emerald-300/30 disabled:opacity-40"
+            >
+              <Check aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>{fa ? 'ذخیرهٔ اصلاح' : 'Save correction'}</span>
+            </button>
+          </div>
+
+          <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+            <h3 className="text-xs font-semibold text-slate-100">
+              {fa ? 'اشتراک‌گذاری با درمانگر' : 'Share with a therapist'}
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              {fa
+                ? 'فقط خلاصهٔ همین نسخه (نوشته‌های شما و تفسیر هوش مصنوعی) با درمانگر انتخاب‌شده به اشتراک گذاشته می‌شود. بدون اجازهٔ شما هیچ‌چیز به اشتراک گذاشته نمی‌شود.'
+                : 'Only this version’s summary (your words and the AI interpretation) is shared with the chosen therapist. Nothing is shared without your consent.'}
+            </p>
+            <label htmlFor="case-therapist" className="block text-[11px] text-slate-300">
+              {fa ? 'درمانگر' : 'Therapist'}
+            </label>
+            <select
+              id="case-therapist"
+              data-testid="case-therapist"
+              value={therapistId}
+              onChange={(event) => setTherapistId(event.target.value)}
+              className="min-h-[44px] w-full rounded-xl border border-white/15 bg-slate-900 px-3 text-xs text-slate-100 focus:border-sky-300/60 focus:outline-none"
+            >
+              <option value="">{fa ? 'یک درمانگر انتخاب کنید' : 'Choose a therapist'}</option>
+              {THERAPIST_LIST.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.nameFa}
+                </option>
+              ))}
+            </select>
+
+            <label className="flex min-h-[44px] items-start gap-2 text-[11px] text-slate-300">
+              <input
+                type="checkbox"
+                data-testid="case-include-messages"
+                checked={includeMessages}
+                onChange={(event) => setIncludeMessages(event.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-sky-300"
+              />
+              <span>
+                {fa
+                  ? 'پیام‌های ذخیره‌شدهٔ گفت‌وگوهای من هم به اشتراک گذاشته شود (حداکثر ۶۰ پیام).'
+                  : 'Also share the stored messages of my conversations (up to 60 messages).'}
+              </span>
+            </label>
+
+            <label className="flex min-h-[44px] items-start gap-2 text-[11px] text-slate-300">
+              <input
+                type="checkbox"
+                data-testid="case-consent"
+                checked={consent}
+                onChange={(event) => setConsent(event.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-sky-300"
+              />
+              <span>
+                {fa
+                  ? `رضایت می‌دهم که خلاصهٔ نسخهٔ ${record.version} با این درمانگر به اشتراک گذاشته شود و می‌توانم بعداً دسترسی او را لغو کنم.`
+                  : `I consent to sharing version ${record.version}’s summary with this therapist; I can revoke their access later.`}
+              </span>
+            </label>
+
+            <button
+              type="button"
+              onClick={share}
+              disabled={busy || !therapistId || !consent || !record.id}
+              data-testid="case-share-button"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100 disabled:opacity-40"
+            >
+              <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>{fa ? 'اشتراک‌گذاری با رضایت' : 'Share with consent'}</span>
+            </button>
+          </div>
+
+          <div className="space-y-2" data-testid="case-shares">
+            <h3 className="text-xs font-semibold text-slate-100">
+              {fa ? 'دسترسی‌های داده‌شده' : 'Access granted'}
+            </h3>
+            {shares.length === 0 ? (
+              <p className="text-[11px] text-slate-400">
+                {fa ? 'هنوز با درمانگری به اشتراک گذاشته نشده است.' : 'Not shared with a therapist yet.'}
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {shares.map((entry) => {
+                  const active = !entry.revoked_at;
+                  return (
+                    <li
+                      key={entry.id}
+                      data-testid="case-share"
+                      className="rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-2 text-[11px] text-slate-300"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-100">
+                          {therapistName(entry.therapist_id, entry.therapist_name)}
+                        </span>
+                        <span className={active ? 'text-emerald-200' : 'text-rose-200'}>
+                          {active
+                            ? fa
+                              ? 'فعال'
+                              : 'Active'
+                            : fa
+                              ? 'لغوشده'
+                              : 'Revoked'}
+                        </span>
+                      </div>
+                      <p className="mt-1">
+                        {fa
+                          ? `خلاصه از ${when(entry.granted_at, fa)}`
+                          : `Summary shared on ${when(entry.granted_at, fa)}`}
+                        {Number(entry.include_messages) === 1
+                          ? fa
+                            ? ' · همراه با پیام‌های گفت‌وگو'
+                            : ' · with conversation messages'
+                          : ''}
+                      </p>
+                      {active && (
+                        <button
+                          type="button"
+                          onClick={() => revoke(entry.id)}
+                          disabled={busy}
+                          data-testid="case-revoke"
+                          className="mt-1.5 inline-flex min-h-[36px] items-center rounded-lg bg-rose-300/20 px-2.5 text-[11px] font-semibold text-rose-100 hover:bg-rose-300/30 disabled:opacity-40"
+                        >
+                          {fa ? 'لغو دسترسی' : 'Revoke access'}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div className="space-y-2 border-t border-white/10 pt-3">
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              disabled={busy}
+              data-testid="case-delete"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-300/20 px-3 text-xs font-semibold text-rose-100 hover:bg-rose-300/30 disabled:opacity-40"
+            >
+              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>{fa ? 'حذف کل پروندهٔ خصوصی' : 'Delete my whole case file'}</span>
+            </button>
+            {confirmDelete && (
+              <div
+                role="dialog"
+                aria-label={fa ? 'حذف کل پروندهٔ خصوصی' : 'Delete the whole case file'}
+                data-testid="case-delete-confirm"
+                className="space-y-2 rounded-2xl border border-rose-300/35 bg-rose-400/10 p-3"
+              >
+                <p className="text-[11px] text-rose-50">
+                  {fa
+                    ? 'همهٔ نسخه‌های خلاصه و همهٔ دسترسی‌های داده‌شده حذف می‌شوند. گفت‌وگوها جدا می‌مانند و این کار برگشت‌پذیر نیست.'
+                    : 'Every summary version and every access granted will be deleted. Conversations stay separate, and this cannot be undone.'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={removeCase}
+                    disabled={busy}
+                    data-testid="case-delete-confirm-button"
+                    className="min-h-[40px] rounded-xl bg-rose-200 px-3 text-xs font-semibold text-slate-950 hover:bg-white disabled:opacity-40"
+                  >
+                    {fa ? 'بله، حذف شود' : 'Yes, delete it'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="liquid-pill min-h-[40px] rounded-xl px-3 text-xs text-slate-100 hover:bg-white/15"
+                  >
+                    {fa ? 'انصراف' : 'Cancel'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {googleAccountUrl() && (
+        <a
+          href={googleAccountUrl()}
+          data-testid="case-google-link"
+          className="inline-flex min-h-[40px] items-center gap-1.5 text-xs text-sky-200 hover:underline"
+        >
+          <Link2 aria-hidden="true" className="h-3.5 w-3.5" />
+          <span>{fa ? 'اتصال اختیاری حساب گوگل' : 'Optional Google account link'}</span>
+        </a>
+      )}
+
+      <div className="space-y-2 border-t border-white/10 pt-3">
+        <button
+          type="button"
+          onClick={() => setPortalOpen((open) => !open)}
+          data-testid="therapist-portal-toggle"
+          aria-expanded={portalOpen}
+          className="liquid-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-slate-200 hover:bg-white/15"
+        >
+          <KeyRound aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+          <span>{fa ? 'ورود درمانگر' : 'Therapist sign in'}</span>
+        </button>
+        {portalOpen && (
+          <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3" data-testid="therapist-portal">
+            <p className="text-[11px] text-slate-400">
+              {fa
+                ? 'ورود با کد دسترسی خودِ درمانگر؛ فقط پرونده‌هایی که با رضایت او به اشتراک گذاشته شده‌اند دیده می‌شوند.'
+                : 'Sign in with the therapist’s own access code; only records shared with their consent are shown.'}
+            </p>
+            {portalNote && (
+              <p role="status" data-testid="therapist-note" className="text-xs text-amber-200">
+                {portalNote}
+              </p>
+            )}
+            {therapistNameSignedIn ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p data-testid="therapist-name" className="text-xs font-semibold text-emerald-200">
+                    {fa ? `واردشده: ${therapistNameSignedIn}` : `Signed in: ${therapistNameSignedIn}`}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={signOut}
+                    disabled={portalBusy}
+                    data-testid="therapist-logout"
+                    className="liquid-pill inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs text-slate-100 hover:bg-white/15 disabled:opacity-40"
+                  >
+                    <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>{fa ? 'خروج' : 'Sign out'}</span>
+                  </button>
+                </div>
+                {therapistCases.length === 0 ? (
+                  <p className="text-xs text-slate-300" data-testid="therapist-empty">
+                    {fa ? 'هنوز پرونده‌ای با شما به اشتراک گذاشته نشده است.' : 'No record has been shared with you yet.'}
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {therapistCases.map((entry) => (
+                      <li
+                        key={entry.shareId}
+                        data-testid="therapist-case"
+                        className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-[11px] text-slate-300"
+                      >
+                        <p className="text-xs font-semibold text-slate-100">
+                          {fa
+                            ? `پروندهٔ به اشتراک‌گذاشته‌شده — نسخهٔ ${entry.record.version}`
+                            : `Shared case — version ${entry.record.version}`}
+                        </p>
+                        <div>
+                          <p className="font-semibold text-slate-200">
+                            {fa ? 'نوشته‌های مراجع' : 'The visitor’s own words'}
+                          </p>
+                          {entry.record.userReported.map((statement) => (
+                            <p
+                              key={statement.messageId}
+                              data-testid="therapist-case-statement"
+                              className="rounded-lg bg-white/[0.04] px-2 py-1.5"
+                            >
+                              {statement.text}
+                            </p>
+                          ))}
+                        </div>
+                        <div>
+                          <p className="font-semibold text-slate-200">
+                            {fa ? 'تفسیر هوش مصنوعی' : 'AI interpretation'}
+                          </p>
+                          <p
+                            data-testid="therapist-case-interpretation"
+                            className="rounded-lg border border-sky-300/25 bg-sky-300/[0.05] px-2 py-1.5"
+                          >
+                            {entry.record.aiInterpretation.text}
+                          </p>
+                        </div>
+                        {entry.messages && entry.messages.length > 0 && (
+                          <div>
+                            <p className="font-semibold text-slate-200">
+                              {fa ? 'پیام‌های گفت‌وگو' : 'Conversation messages'}
+                            </p>
+                            <ul className="space-y-1">
+                              {entry.messages.map((message) => (
+                                <li
+                                  key={message.id}
+                                  data-testid="therapist-case-message"
+                                  className="rounded-lg bg-white/[0.04] px-2 py-1"
+                                >
+                                  <span className="text-slate-400">
+                                    {message.sender === 'user'
+                                      ? fa
+                                        ? 'مراجع: '
+                                        : 'Visitor: '
+                                      : fa
+                                        ? 'همراه: '
+                                        : 'Companion: '}
+                                  </span>
+                                  {message.text}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <form onSubmit={signIn} className="space-y-2">
+                <label htmlFor="therapist-code" className="block text-[11px] text-slate-300">
+                  {fa ? 'کد دسترسی درمانگر' : 'Therapist access code'}
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    id="therapist-code"
+                    type="password"
+                    autoComplete="off"
+                    data-testid="therapist-code"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                    className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/15 bg-white/5 px-3 text-xs text-slate-100 focus:border-sky-300/60 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={portalBusy || !code.trim()}
+                    data-testid="therapist-login"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100 disabled:opacity-40"
+                  >
+                    {portalBusy ? (
+                      <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <LogIn aria-hidden="true" className="h-3.5 w-3.5" />
+                    )}
+                    <span>{fa ? 'ورود' : 'Sign in'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

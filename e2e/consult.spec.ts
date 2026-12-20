@@ -13,6 +13,11 @@ const WORKER = 'https://ravanplus-chat.hrshahravi.workers.dev';
 test.use({ storageState: { cookies: [], origins: [] } });
 
 async function openConsult(page: import('@playwright/test').Page) {
+  // The test runs against a production build; pin the Worker address at runtime
+  // too, so it does not depend on the build's environment variable.
+  await page.addInitScript((url) => {
+    (window as unknown as { __RAVANPLUS_CHAT_API__: string }).__RAVANPLUS_CHAT_API__ = url;
+  }, `${WORKER}/chat`);
   await page.route(`${WORKER}/**`, async (route) => {
     const url = route.request().url();
     if (url.endsWith('/session')) {
@@ -98,4 +103,52 @@ test('with reduced motion the assistant is its still card and text still works',
   await expect(
     page.getByTestId('consult-message').filter({ hasText: 'پاسخ آزمایشی' }),
   ).toBeVisible();
+});
+
+test('a stored conversation can be deleted from the history list', async ({ page }) => {
+  await page.addInitScript((url) => {
+    (window as unknown as { __RAVANPLUS_CHAT_API__: string }).__RAVANPLUS_CHAT_API__ = url;
+  }, `${WORKER}/chat`);
+  const deleted: string[] = [];
+  await page.route(`${WORKER}/**`, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    const json = (status: number, body: unknown) =>
+      route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (url.pathname === '/session' && method === 'POST') {
+      await json(200, { ok: true, existing: false });
+      return;
+    }
+    if (url.pathname === '/me/conversations' && method === 'GET') {
+      await json(200, { ok: true, conversations: [{ id: 'conv_1', room: null, updated_at: 1 }] });
+      return;
+    }
+    if (url.pathname === '/me/conversations/conv_1/messages' && method === 'GET') {
+      await json(200, {
+        ok: true,
+        messages: [
+          { id: 'stored_1', sender: 'user', text: 'پیام ذخیره‌شده', room: null, created_at: 1 },
+        ],
+      });
+      return;
+    }
+    if (url.pathname === '/me/conversations/conv_1' && method === 'DELETE') {
+      deleted.push(url.pathname);
+      await json(200, { ok: true });
+      return;
+    }
+    await json(404, { ok: false, problem: 'not mocked' });
+  });
+
+  await page.goto('/#/consult');
+  await expect(page.getByTestId('consultation-page')).toBeVisible();
+  await expect(page.getByTestId('consult-message').filter({ hasText: 'پیام ذخیره‌شده' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'گفت‌وگوهای من' }).click();
+  await expect(page.getByTestId('consult-history')).toContainText('همراه عمومی');
+  await page.getByTestId('consult-history-delete').click();
+  await expect.poll(() => deleted.length).toBe(1);
+  await expect(page.getByTestId('consult-history')).toContainText('هنوز گفت‌وگوی ذخیره‌شده‌ای نیست');
+  await expect(page.getByTestId('consult-message').filter({ hasText: 'پیام ذخیره‌شده' })).toHaveCount(0);
 });

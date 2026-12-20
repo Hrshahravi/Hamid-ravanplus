@@ -28,6 +28,7 @@ export interface UserStatement {
 }
 
 export interface CaseRecord {
+  id: string;
   version: number;
   createdAt: number;
   sourceMessageCount: number;
@@ -120,6 +121,7 @@ export function caseFromRow(row: {
     aiText = '';
   }
   return {
+    id: row.id,
     version: row.version,
     createdAt: row.created_at,
     sourceMessageCount: row.source_message_count,

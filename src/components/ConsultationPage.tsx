@@ -3,28 +3,27 @@ import {
   ArrowRight,
   BookOpen,
   History,
-  Link2,
   Loader2,
   Mic,
   MicOff,
   PhoneOff,
   Send,
+  Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  deleteConversation,
   ensureAnonymousSession,
-  generateCaseSummary,
-  googleAccountUrl,
   listConversations,
-  loadCaseRecord,
   type StoredConversation,
 } from '../api/accountClient';
 import { ROOMS } from '../three/rooms/roomsData';
 import { ConsultantAvatar, type ConsultState } from '../three/consult/ConsultantAvatar';
 import type { ChatMessage, LocaleCode } from '../types/mindsync';
 import { useSpeechVoice } from '../voice/useSpeechVoice';
+import { PrivateCasePanel } from './PrivateCasePanel';
 
 /*
  * The consultation page: a large 3D assistant, a compact transcript, one clear
@@ -72,15 +71,8 @@ export function ConsultationPage({
   const [panel, setPanel] = useState<'none' | 'history' | 'case'>('none');
   const [account, setAccount] = useState<'checking' | 'ready' | 'unavailable'>('checking');
   const [conversations, setConversations] = useState<StoredConversation[]>([]);
-  const [caseBusy, setCaseBusy] = useState(false);
-  const [caseNote, setCaseNote] = useState<string | null>(null);
-  const [record, setRecord] = useState<{
-    version: number;
-    publishedAt?: string;
-    userReported: { messageId: string; text: string; conversationId: string }[];
-    aiInterpretation: { text: string };
-  } | null>(null);
-  const [versions, setVersions] = useState<number[]>([]);
+  const [conversationBusy, setConversationBusy] = useState<string | null>(null);
+  const [historyNote, setHistoryNote] = useState<string | null>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const spokenId = useRef<string | null>(null);
   const pendingRef = useRef(chatPending);
@@ -234,43 +226,40 @@ export function ConsultationPage({
 
   const openHistory = () => {
     setPanel(panel === 'history' ? 'none' : 'history');
+    setHistoryNote(null);
     void (async () => {
       const listed = await listConversations();
       if (listed.ok) setConversations(listed.conversations ?? []);
     })();
   };
 
-  const openCase = () => {
-    setPanel(panel === 'case' ? 'none' : 'case');
-    setCaseNote(null);
+  /*
+   * Deleting a conversation is the visitor's own choice. The current room is
+   * cleared through the same reset the end button uses; another room's stored
+   * conversation is deleted here and disappears from the list.
+   */
+  const removeConversation = (conversation: StoredConversation) => {
+    if (conversationBusy) return;
+    setHistoryNote(null);
+    if ((conversation.room ?? null) === room) {
+      setConversations((prev) => prev.filter((entry) => entry.id !== conversation.id));
+      onResetRoom();
+      return;
+    }
+    setConversationBusy(conversation.id);
     void (async () => {
-      const loaded = await loadCaseRecord();
-      if (!loaded.ok) {
-        setCaseNote(loaded.problem);
+      const deleted = await deleteConversation(conversation.id);
+      setConversationBusy(null);
+      if (!deleted.ok) {
+        setHistoryNote(deleted.problem);
         return;
       }
-      setRecord(loaded.record as typeof record);
-      setVersions((loaded.versions ?? []).map((entry) => entry.version));
+      setConversations((prev) => prev.filter((entry) => entry.id !== conversation.id));
     })();
   };
 
-  const makeSummary = () => {
-    if (caseBusy) return;
-    setCaseBusy(true);
-    setCaseNote(null);
-    void (async () => {
-      const generated = await generateCaseSummary();
-      setCaseBusy(false);
-      if (!generated.ok) {
-        setCaseNote(generated.problem);
-        return;
-      }
-      const loaded = await loadCaseRecord();
-      if (loaded.ok) {
-        setRecord(loaded.record as typeof record);
-        setVersions((loaded.versions ?? []).map((entry) => entry.version));
-      }
-    })();
+  const openCase = () => {
+    setPanel(panel === 'case' ? 'none' : 'case');
   };
 
   return (
@@ -581,6 +570,11 @@ export function ConsultationPage({
               ? 'فقط گفت‌وگوهای همین حساب بی‌نام؛ حساب دیگری دیده نمی‌شود.'
               : 'Only this anonymous account’s conversations; no other account is shown.'}
           </p>
+          {historyNote && (
+            <p role="status" data-testid="consult-history-note" className="text-xs text-amber-200">
+              {historyNote}
+            </p>
+          )}
           {conversations.length === 0 ? (
             <p className="text-xs text-slate-300">
               {fa ? 'هنوز گفت‌وگوی ذخیره‌شده‌ای نیست.' : 'No stored conversation yet.'}
@@ -588,11 +582,11 @@ export function ConsultationPage({
           ) : (
             <ul className="space-y-1.5">
               {conversations.map((conversation) => (
-                <li key={conversation.id}>
+                <li key={conversation.id} className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => onSelectRoom(conversation.room ?? null)}
-                    className="liquid-pill min-h-[40px] w-full rounded-xl px-3 text-start text-xs text-slate-100 hover:bg-white/15"
+                    className="liquid-pill min-h-[40px] min-w-0 flex-1 rounded-xl px-3 text-start text-xs text-slate-100 hover:bg-white/15"
                   >
                     {conversation.room
                       ? ((fa
@@ -603,6 +597,24 @@ export function ConsultationPage({
                         ? 'همراه عمومی'
                         : 'General companion'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => removeConversation(conversation)}
+                    disabled={conversationBusy === conversation.id}
+                    aria-label={
+                      fa
+                        ? 'حذف این گفت‌وگو'
+                        : 'Delete this conversation'
+                    }
+                    data-testid="consult-history-delete"
+                    className="liquid-pill inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-rose-200 hover:bg-white/15 disabled:opacity-40"
+                  >
+                    {conversationBusy === conversation.id ? (
+                      <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                    )}
+                  </button>
                 </li>
               ))}
             </ul>
@@ -611,80 +623,9 @@ export function ConsultationPage({
       )}
 
       {panel === 'case' && (
-        <section className="spatial-glass space-y-3 rounded-3xl p-4" data-testid="consult-case">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-50">
-              {fa ? 'پروندهٔ خصوصی من' : 'My private case file'}
-            </h2>
-            <button
-              type="button"
-              onClick={makeSummary}
-              disabled={caseBusy}
-              className="min-h-[40px] rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100 disabled:opacity-40"
-            >
-              {caseBusy
-                ? fa
-                  ? 'در حال نوشتن خلاصه…'
-                  : 'Writing the summary…'
-                : fa
-                  ? 'ساختن خلاصهٔ تازه'
-                  : 'Make a new summary'}
-            </button>
-          </div>
-          <p className="text-[11px] text-slate-400">
-            {fa
-              ? 'نوشته‌های خودتان عیناً نقل می‌شوند و تفسیر هوش مصنوعی جدا و برچسب‌دار است؛ این تشخیص نیست و بدون تأیید شما با کسی به اشتراک گذاشته نمی‌شود.'
-              : 'Your own words are quoted exactly and the AI interpretation is separate and labelled; this is not a diagnosis and is shared with no one without your consent.'}
-          </p>
-          {caseNote && (
-            <p role="status" className="text-xs text-amber-200">
-              {caseNote}
-            </p>
-          )}
-          {!record ? (
-            <p className="text-xs text-slate-300">
-              {fa ? 'هنوز خلاصه‌ای ساخته نشده است.' : 'No summary has been made yet.'}
-            </p>
-          ) : (
-            <div className="space-y-2 text-xs text-slate-200">
-              <p className="text-[11px] text-slate-400">
-                {fa ? `نسخهٔ ${record.version}` : `Version ${record.version}`}
-                {versions.length > 1
-                  ? fa
-                    ? ` · ${versions.length} نسخه نگه داشته شده`
-                    : ` · ${versions.length} versions kept`
-                  : ''}
-              </p>
-              <div className="space-y-1">
-                <p className="font-semibold text-slate-100">
-                  {fa ? 'نوشته‌های خودتان' : 'Your own words'}
-                </p>
-                {record.userReported.map((statement) => (
-                  <p key={statement.messageId} className="rounded-xl bg-white/[0.04] px-2.5 py-1.5">
-                    {statement.text}
-                  </p>
-                ))}
-              </div>
-              <div className="space-y-1">
-                <p className="font-semibold text-slate-100">
-                  {fa ? 'تفسیر هوش مصنوعی' : 'AI interpretation'}
-                </p>
-                <p className="rounded-xl border border-sky-300/25 bg-sky-300/[0.05] px-2.5 py-1.5">
-                  {record.aiInterpretation.text}
-                </p>
-              </div>
-            </div>
-          )}
-          {googleAccountUrl() && (
-            <a
-              href={googleAccountUrl()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 text-xs text-sky-200 hover:underline"
-            >
-              <Link2 aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>{fa ? 'اتصال اختیاری حساب گوگل' : 'Optional Google account link'}</span>
-            </a>
-          )}
-        </section>
+        <div data-testid="consult-case">
+          <PrivateCasePanel lang={lang} />
+        </div>
       )}
     </section>
   );

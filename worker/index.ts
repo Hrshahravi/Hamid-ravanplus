@@ -590,7 +590,7 @@ async function handleAccount(
     const shares = await db
       .prepare(
         `SELECT s.id AS share_id, s.user_id AS user_id, s.include_messages AS include_messages,
-                c.id AS case_id, c.version AS version, c.created_at AS created_at,
+                c.id AS id, c.version AS version, c.created_at AS created_at,
                 c.source_message_count AS source_message_count, c.user_reported AS user_reported,
                 c.ai_interpretation AS ai_interpretation, c.corrections AS corrections,
                 c.generated_by AS generated_by
@@ -742,6 +742,21 @@ async function handleAccount(
     );
   }
 
+  if (path === '/me/case' && method === 'DELETE') {
+    // Deleting the case file deletes every version and every share granted from
+    // it; the access log rows that name those shares go with them.
+    const shareRows = await db
+      .prepare('SELECT id FROM case_shares WHERE user_id = ?')
+      .bind(user.id)
+      .all<{ id: string }>();
+    for (const share of shareRows.results ?? []) {
+      await db.prepare('DELETE FROM share_access_log WHERE share_id = ?').bind(share.id).run();
+    }
+    await db.prepare('DELETE FROM case_shares WHERE user_id = ?').bind(user.id).run();
+    await db.prepare('DELETE FROM case_summaries WHERE user_id = ?').bind(user.id).run();
+    return respond(200, { ok: true }, origin, cookies);
+  }
+
   if (path === '/me/case/summary' && method === 'POST') {
     const rows = await db
       .prepare(
@@ -798,6 +813,7 @@ async function handleAccount(
       {
         ok: true,
         record: {
+          id,
           version,
           createdAt: now,
           sourceMessageCount: statements.length,

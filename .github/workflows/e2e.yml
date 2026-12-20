@@ -15,7 +15,12 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
-      - run: npm run build
+      - name: Build the site with the chat API address
+        env:
+          # Match the deployed site so the browser tests exercise the same
+          # remote-account and chat configuration visitors receive.
+          VITE_CHAT_API_URL: https://ravanplus-chat.hrshahravi.workers.dev/chat
+        run: npm run build
       - name: Serve the production build
         run: |
           npx vite preview --port 4173 --strictPort --host 127.0.0.1 > preview.log 2>&1 &

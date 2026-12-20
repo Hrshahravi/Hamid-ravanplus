@@ -25,6 +25,34 @@ const useStubApi = async (page: Page) => {
   await page.addInitScript((url) => {
     (window as unknown as { __RAVANPLUS_CHAT_API__: string }).__RAVANPLUS_CHAT_API__ = url;
   }, CHAT);
+  // The chat page also opens the anonymous account service at the same origin.
+  // Answer those two calls here so a test can assert that the chat made no
+  // failed request; the test's own /chat route still takes precedence.
+  await page.route('https://chat.invalid.test/**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === '/session' && request.method() === 'POST') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"existing":false}',
+      });
+      return;
+    }
+    if (path === '/me/conversations' && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"conversations":[]}',
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: '{"ok":false,"problem":"not mocked"}',
+    });
+  });
 };
 
 const answer = (text: string, room: string | null = null) =>
@@ -269,7 +297,26 @@ test('an origin-only chat address is still sent to the Worker /chat endpoint', a
   });
   const urls: string[] = [];
   await page.route('https://chat.invalid.test/**', async (route) => {
-    urls.push(route.request().url());
+    const request = route.request();
+    const url = request.url();
+    const path = new URL(url).pathname;
+    if (path === '/session' && request.method() === 'POST') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"existing":false}',
+      });
+      return;
+    }
+    if (path === '/me/conversations' && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"conversations":[]}',
+      });
+      return;
+    }
+    urls.push(url);
     await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
   });
 

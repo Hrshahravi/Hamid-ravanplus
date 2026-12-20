@@ -22,6 +22,7 @@ and no session token is kept in `localStorage`.
   - `GET /me/case`, `POST /me/case/summary` (Workers AI summary of the
     visitor's own words, a new version; user statements and the AI
     interpretation are stored apart), `PATCH /me/case/:id/correction`,
+    `DELETE /me/case` (every version, every share and its access log),
   - `GET/POST /me/shares` (`consent: true` required), `DELETE /me/shares/:id`
     (revocation), each access logged in `share_access_log`,
   - `POST/DELETE /therapist/session` (access code, hashed), `GET
@@ -33,6 +34,15 @@ and no session token is kept in `localStorage`.
     explicit confirmation; the Google account's own records are never
     overwritten).
 - `src/api/accountClient.ts` — the browser's calls, always with credentials.
+- `src/components/PrivateCasePanel.tsx` — the private case file on the
+  consultation page: make a summary, correct it, delete it, choose one
+  therapist, see the exact summary, tick explicit consent, include messages
+  optionally, revoke access, and a therapist sign-in that shows only the
+  records shared with that therapist. The therapist cookie is HttpOnly; no
+  therapist code or case data is kept in `localStorage`.
+- `src/components/ConsultationPage.tsx` — the conversation history can delete a
+  stored conversation; switching rooms never carries one room's turns into
+  another.
 - `src/App.tsx` — creates the anonymous session when the companion page opens,
   restores this room's latest stored conversation (messages labelled by
   source), continues the same conversation, and clears it on reset.
@@ -45,6 +55,20 @@ and no session token is kept in `localStorage`.
 id into `wrangler.toml` before `wrangler deploy`, and applies
 `worker/schema.sql`. Without the Cloudflare secrets the Worker still deploys
 and the account endpoints answer 503 honestly.
+
+**Current deployed state (checked on 2026-12-21):** `GET /health` answers
+`{"ok":true,"ai":true,"model":"@cf/google/gemma-4-26b-a4b-it","rooms":8,"db":false,"google":false}`.
+The token can deploy the Worker and reach Workers AI, but Cloudflare answered
+`Authentication error code 10000` for `/d1/database`, so the D1 binding was left
+out of that deploy. Anonymous sessions, stored conversations, the case file and
+therapist sharing therefore answer 503 in the published UI until the token can
+use D1. The UI names that state instead of pretending it saved anything.
+
+To unblock it: edit the Cloudflare API token in the dashboard to add
+**D1:Edit** (the existing Workers Scripts and Workers AI permissions stay),
+store it as the `CLOUDFLARE_API_TOKEN` GitHub secret, and run the Worker deploy
+workflow again. The workflow creates `ravanplus-auth`, applies the schema and
+writes its id into `wrangler.toml` before deploying.
 
 No new Cloudflare secret is needed for anonymous sessions: the token is random
 and only its hash is stored, so there is no signing secret.
@@ -69,9 +93,14 @@ link, never a requirement to talk.
 
 ## Not yet
 
-- No profile, case-file or therapist-sharing screen is wired into the published
-  UI yet; the endpoints exist and are tested only indirectly (unit tests cover
-  the pure helpers; the live API is checked through `/health` and `/session`).
+- The case-file and therapist-sharing screens are wired into the consultation
+  page, but their live account calls are **BLOCKED** by the missing D1 binding
+  described above. The browser E2E suite exercises the UI against the Worker's
+  HTTP contract; the live `/session` and `/me/*` calls still answer 503.
 - No therapist account has been created yet: `therapists` is empty until the
-  clinic records one (with its own access code hash).
+  clinic records one (with its own access code hash). A share to an unseeded
+  therapist is refused by the Worker with «No such therapist.», and no screen may
+  pretend the share worked.
+- Google sign-in is prepared but answers 503 until the OAuth client exists; it
+  is always optional and never blocks the anonymous conversation.
 - No paid service or external voice provider is used by this account work.
