@@ -40,7 +40,7 @@ test('a case file is corrected, shared only with consent, read by its therapist 
     revoked_at: number | null;
   }[] = [];
   let sharedMessages: { id: string; sender: 'user' | 'companion'; text: string }[] = [];
-  let lastShareBody: Record<string, unknown> | null = null;
+  const shareBodies: Record<string, unknown>[] = [];
 
   await page.addInitScript((url) => {
     (window as unknown as { __RAVANPLUS_CHAT_API__: string }).__RAVANPLUS_CHAT_API__ = url;
@@ -110,7 +110,7 @@ test('a case file is corrected, shared only with consent, read by its therapist 
     }
     if (url.pathname === '/me/shares' && method === 'POST') {
       const body = request.postDataJSON() as Record<string, unknown>;
-      lastShareBody = body;
+      shareBodies.push(body);
       shares = [
         ...shares,
         {
@@ -195,9 +195,9 @@ test('a case file is corrected, shared only with consent, read by its therapist 
   await page.getByTestId('case-share-button').click();
   await expect(page.getByTestId('case-share')).toContainText('منیره حاتمی');
   await expect(page.getByTestId('case-share')).toContainText('فعال');
-  expect(lastShareBody?.consent).toBe(true);
-  expect(lastShareBody?.includeMessages).toBe(true);
-  expect(lastShareBody?.summaryId).toBe('case_1');
+  expect(shareBodies[0]?.consent).toBe(true);
+  expect(shareBodies[0]?.includeMessages).toBe(true);
+  expect(shareBodies[0]?.summaryId).toBe('case_1');
 
   // The therapist signs in with their code and sees only what was shared.
   await page.getByTestId('therapist-portal-toggle').click();
