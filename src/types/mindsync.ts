@@ -1,4 +1,4 @@
-export type ScreenId = 'today' | 'pathways' | 'companion' | 'community' | 'rooms' | 'storyboard';
+export type ScreenId = 'today' | 'pathways' | 'companion' | 'community' | 'rooms' | 'consult' | 'storyboard';
 
 export type LocaleCode = 'en' | 'fa';
 

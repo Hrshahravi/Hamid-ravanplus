@@ -119,6 +119,13 @@ const HamdeliNetwork = lazy(() =>
   })),
 );
 
+/** The consultation page with its 3D assistant loads only when it is opened. */
+const ConsultationPage = lazy(() =>
+  import('./components/ConsultationPage').then((module) => ({
+    default: module.ConsultationPage,
+  })),
+);
+
 export default function App() {
   const [lang, setLang] = useState<LocaleCode>(readStoredLang);
   /*
@@ -134,6 +141,8 @@ export default function App() {
   const chatOpen = route.chatOpen;
   /** The clinic room the companion answers inside, or null for the general one. */
   const companionRoom = chatOpen ? route.chatRoom : null;
+  /** The room of the consultation page; the page has its own address. */
+  const [consultRoom, setConsultRoom] = useState<string | null>(null);
 
   useEffect(() => {
     const sync = () => setRoute(parseHash(window.location.hash, ROOM_IDS));
@@ -222,7 +231,9 @@ export default function App() {
    * quietly and the page stays usable for this visit.
    */
   useEffect(() => {
-    if (!chatOpen || !hasLiveChat()) return;
+    const onConsult = activeScreen === 'consult' && !chatOpen;
+    if ((!chatOpen && !onConsult) || !hasLiveChat()) return;
+    const room = onConsult ? consultRoom : companionRoom;
     let cancelled = false;
     void (async () => {
       const session = await ensureAnonymousSession();
@@ -230,10 +241,10 @@ export default function App() {
       const listed = await listConversations();
       if (cancelled || !listed.ok) return;
       const latest = (listed.conversations ?? []).find(
-        (conversation) => (conversation.room ?? null) === companionRoom,
+        (conversation) => (conversation.room ?? null) === room,
       );
       if (!latest) return;
-      conversationByRoom.current[companionRoom ?? 'general'] = latest.id;
+      conversationByRoom.current[room ?? 'general'] = latest.id;
       const stored = await listConversationMessages(latest.id);
       if (cancelled || !stored.ok) return;
       setMessages((prev) => {
@@ -264,7 +275,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [chatOpen, companionRoom, lang]);
+  }, [chatOpen, activeScreen, companionRoom, consultRoom, lang]);
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>(INITIAL_SCHEDULE);
 
   // Social & Warmth state
@@ -499,8 +510,11 @@ export default function App() {
    * general welcome is the page's own opening line and stays. Nothing was
    * stored anywhere, so there is nothing else to delete.
    */
-  const handleResetChat = () => {
-    const target = companionRoom;
+  function handleResetChat() {
+    resetRoomConversation(companionRoom);
+  }
+
+  function resetRoomConversation(target: string | null) {
     const stored = conversationByRoom.current[target ?? 'general'];
     if (stored && hasLiveChat()) {
       delete conversationByRoom.current[target ?? 'general'];
@@ -512,7 +526,7 @@ export default function App() {
       ),
     );
     setFailedTurn((prev) => (prev && (prev.room ?? null) === target ? null : prev));
-  };
+  }
 
   /**
    * Try the failed turn again.
@@ -680,7 +694,7 @@ export default function App() {
         own, the chat page has the doctor's hologram, and the Hamdeli Network
         renders its own 3D meditation world, so those use the 2D backdrop.
       */}
-      {activeScreen === 'rooms' || chatOpen || activeScreen === 'community' ? (
+      {activeScreen === 'rooms' || chatOpen || activeScreen === 'community' || activeScreen === 'consult' ? (
         <AmbientBackdrop />
       ) : (
         <ImmersiveSanctuary breathing={breathingActive} breathingElapsed={breathingElapsed} />
@@ -738,6 +752,59 @@ export default function App() {
               }
             />
           </Suspense>
+        )}
+
+        {!chatOpen && activeScreen === 'consult' && (
+          <Suspense
+            fallback={
+              <p data-testid="consult-loading" role="status" className="spatial-glass rounded-3xl p-6 text-sm text-slate-200">
+                {lang === 'fa' ? 'در حال آماده‌سازی اتاق مشاوره…' : 'Preparing the consultation room…'}
+              </p>
+            }
+          >
+            <ConsultationPage
+              lang={lang}
+              room={consultRoom}
+              messages={messages}
+              onSendMessage={(text) => void handleSendCompanionMessage(text, undefined, consultRoom)}
+              chatPending={chatPending}
+              canRetry={failedTurn !== null}
+              onRetry={handleRetryChat}
+              onResetRoom={() => resetRoomConversation(consultRoom)}
+              onSelectRoom={setConsultRoom}
+              onBack={() => navigate(hashFor('today'))}
+              hasLiveChat={hasLiveChat()}
+            />
+          </Suspense>
+        )}
+
+        {/* The primary anonymous entry: no name, phone or account is asked. */}
+        {!chatOpen && activeScreen === 'today' && (
+          <div
+            data-testid="consult-cta"
+            className="spatial-glass mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5"
+          >
+            <div className="min-w-0 space-y-1">
+              <p className="text-xs font-medium text-sky-200/85">
+                {lang === 'fa' ? 'دستیار مشاورهٔ سه‌بعدی' : '3D consultation assistant'}
+              </p>
+              <h2 className="font-display text-xl font-semibold text-slate-50 sm:text-2xl">
+                {lang === 'fa' ? 'شروع گفت‌وگوی محرمانه' : 'Start a private conversation'}
+              </h2>
+              <p className="text-xs text-slate-400">
+                {lang === 'fa'
+                  ? 'بدون نیاز به ثبت‌نام، نام یا شماره موبایل شروع کنید.'
+                  : 'Start with no sign-up, no name and no phone number.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(hashFor('consult'))}
+              className="inline-flex min-h-[48px] items-center justify-center rounded-2xl bg-sky-200 px-5 text-sm font-semibold text-slate-950 hover:bg-sky-100"
+            >
+              {lang === 'fa' ? 'شروع گفت‌وگوی محرمانه' : 'Start a private conversation'}
+            </button>
+          </div>
         )}
 
         {!chatOpen && activeScreen === 'today' && (

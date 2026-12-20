@@ -15,7 +15,7 @@ test('an empty hash or an unknown one opens the home screen', () => {
 });
 
 test('a screen hash opens that screen and no chat', () => {
-  for (const screen of ['today', 'pathways', 'community', 'rooms'] as const) {
+  for (const screen of ['today', 'pathways', 'community', 'rooms', 'consult'] as const) {
     assert.deepEqual(parseHash(hashFor(screen), ROOMS), {
       screen,
       chatOpen: false,
