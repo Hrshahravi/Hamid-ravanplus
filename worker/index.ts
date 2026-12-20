@@ -465,10 +465,10 @@ async function handleAccount(
     const anon = await env.DB.prepare('SELECT id FROM users WHERE id = ?')
       .bind(pending.anonymous)
       .first<{ id: string }>();
-    const session = user ? await newSession(env, user.id) : null;
-    if (!session || !anon || pending.anonymous === pending.target) {
+    if (!user || !anon || pending.anonymous === pending.target) {
       return html(400, '<h1>سابقهٔ ادغام یافت نشد</h1>', origin);
     }
+    const session = await newSession(env, user.id);
     if (confirmed) {
       await env.DB.prepare('UPDATE conversations SET user_id = ? WHERE user_id = ?')
         .bind(user.id, anon.id)
@@ -767,7 +767,7 @@ async function handleAccount(
     } catch {
       return respond(503, { kind: 'unavailable', problem: 'The model could not be reached; no summary was saved.' }, origin, cookies);
     }
-    const summaryText = textFromResponse('cloudflare', { result, success: true }).trim();
+    const summaryText = (textFromResponse('cloudflare', { result, success: true }) ?? '').trim();
     if (!summaryText) {
       return respond(503, { kind: 'unavailable', problem: 'The model answered with nothing; no summary was saved.' }, origin, cookies);
     }
