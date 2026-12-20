@@ -1,37 +1,21 @@
 name: Enhance the clinic's portraits
 
-# The portrait pipeline runs here, not on the phone the site was built on: there
-# is no shell there, and the project's contract says so.
-#
-#   1. scripts/cutoutPortraits.py removes each colleague's background with the
-#      birefnet-portrait segmentation model (rembg 2.0.94, MIT) and finds the
-#      face for the framing (opencv-python-headless 5.1.0.95, Apache 2.0).
-#   2. scripts/enhancePortraits.ts sets the square framing, composites on one
-#      uniform studio gray, and finishes the photograph.
-#
+# The portrait enhancement pipeline runs here, not on the phone the site was
+# built on: there is no shell there, and the project's contract says so.
 # It reads portraits/originals/, writes portraits/enhanced/ and public/portraits/
-# and never touches an original. Two things are easy to get wrong here:
-#
-#   * The face the framing is set from comes from YuNet (OpenCV 5 ships no Haar
-#     cascade classifier), whose model sits in .github/models/. Without it the
-#     run still cuts every background out, but frames on the silhouette instead
-#     and says so in the log.
-#   * A push made with the workflow's own token does not start another workflow,
-#     so the deploy is asked for explicitly at the end: otherwise the commit of
-#     the enhanced portraits never reaches the live site.
+# and never touches an original. A push made with the workflow's own token does
+# not start another run, so this cannot loop.
 on:
   push:
     branches: [main]
     paths:
       - 'portraits/**'
-      - 'scripts/**'
+      - 'scripts/enhancePortraits.ts'
       - 'src/data/portraits.ts'
-      - '.github/models/**'
   workflow_dispatch:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   enhance:
@@ -41,50 +25,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Cache the cutouts and the model
-        uses: actions/cache@v4
-        with:
-          path: |
-            portraits/cutouts
-            ~/.rembg
-          key: portraits-${{ hashFiles('scripts/cutoutPortraits.py', 'src/data/portraits.ts', '.github/models/*') }}-${{ hashFiles('portraits/originals/*') }}
-      - name: Install the background-removal tool
-        run: pip install "rembg[cpu]==2.0.94" "opencv-python-headless==5.1.0.95"
-      - name: Cut each colleague out of their photograph
-        run: python scripts/cutoutPortraits.py
       - run: npm install --no-audit --no-fund
-      - name: Set the portraits on the studio gray
+      - name: Run the enhancement pipeline
         run: npm run portraits:enhance
       - name: Commit the enhanced portraits
-        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add portraits/enhanced public/portraits portraits/contact-sheet.png portraits/contact-sheet-originals.png
+          git add portraits/enhanced public/portraits
           if git diff --cached --quiet; then
             echo "The enhanced portraits are already up to date."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git commit -m "chore(portraits): re-run the enhancement pipeline"
           git push
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-      # A push made with GITHUB_TOKEN starts no workflow, so the site is asked to
-      # deploy the commit that was just made. workflow_dispatch is the one event
-      # that a token-made push may still raise.
-      - name: Deploy the portraits that were just published
-        if: steps.commit.outputs.changed == 'true'
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          curl --fail --silent --show-error \
-            -X POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $TOKEN" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/deploy.yml/dispatches" \
-            -d '{"ref":"main"}'
-          echo "Asked deploy.yml to publish the new portraits."
