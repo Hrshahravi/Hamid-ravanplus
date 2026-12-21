@@ -18,6 +18,7 @@ Rigid badge parts: RavanPlusBadgeFrame, RavanPlusBadgeFace
 Inspection pictures:
   docs/avatar-preview-front.png
   docs/avatar-preview-portrait.png
+  docs/avatar-preview-blink.png
   docs/avatar-preview-speaking.png
 
 Not verified here: the character is a new rigged GLB built from a CC0
