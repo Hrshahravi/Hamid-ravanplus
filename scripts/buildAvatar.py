@@ -22,6 +22,7 @@ OUT = os.path.join(ROOT, 'public', 'models', 'ravanplus-psychologist.glb')
 REPORT = os.path.join(ROOT, 'docs', 'avatar-build-report.txt')
 PREVIEW_FRONT = os.path.join(ROOT, 'docs', 'avatar-preview-front.png')
 PREVIEW_PORTRAIT = os.path.join(ROOT, 'docs', 'avatar-preview-portrait.png')
+PREVIEW_BLINK = os.path.join(ROOT, 'docs', 'avatar-preview-blink.png')
 PREVIEW_SPEAKING = os.path.join(ROOT, 'docs', 'avatar-preview-speaking.png')
 
 HEIGHT = 1.68
@@ -108,8 +109,8 @@ neck = add_bone('neck', (0, 0, 0.82 * H), (0, 0, 0.88 * H), chest, connected=Tru
 head_bone = add_bone('head', (0, 0, 0.88 * H), (0, 0, 0.995 * H), neck, connected=True)
 add_bone('jaw', (0, -0.02 * H, 0.86 * H), (0, -0.06 * H, 0.85 * H), head_bone)
 
-eye_z = 0.925 * H
-eye_dx = 0.019 * H
+eye_z = 0.913 * H
+eye_dx = 0.017 * H
 for side, sign in (('L', -1), ('R', 1)):
     add_bone(
         f'eye.{side}',
@@ -200,8 +201,8 @@ bpy.context.view_layer.objects.active = body
 # Facial blendshapes. The front of the imported character is -Y.
 basis = body.shape_key_add(name='Basis', from_mix=False)
 mouth_z = 0.873 * H
-mouth_half = 0.052 * H
-mouth_span = 0.034 * H
+mouth_half = 0.040 * H
+mouth_span = 0.030 * H
 
 
 def add_key(name, move):
@@ -253,7 +254,7 @@ def mouth_open_move(co, original, amount=1.0, width=1.0, roundness=0.0):
 
 
 def smile_move(co, original):
-    if not in_mouth(original, mouth_half * 1.15, mouth_span * 1.25):
+    if not in_mouth(original, mouth_half * 1.15, mouth_span * 0.90):
         return None
     if original.z < mouth_z:
         co.z += 0.004 * H
@@ -264,7 +265,7 @@ def smile_move(co, original):
 
 
 def viseme_move(co, original, lower=0.0, width=1.0, roundness=0.0, corners=0.0):
-    if not in_mouth(original, mouth_half * 1.2 * width, mouth_span * 1.2):
+    if not in_mouth(original, mouth_half * 1.2 * width, mouth_span * 0.90):
         return None
     if original.z < mouth_z:
         co.z -= 0.022 * H * lower
@@ -415,6 +416,11 @@ scene.render.filepath = PREVIEW_PORTRAIT
 bpy.ops.render.render(write_still=True)
 
 reset_shapes()
+body.data.shape_keys.key_blocks['blink'].value = 0.95
+scene.render.filepath = PREVIEW_BLINK
+bpy.ops.render.render(write_still=True)
+
+reset_shapes()
 body.data.shape_keys.key_blocks['mouth_open'].value = 0.60
 body.data.shape_keys.key_blocks['smile'].value = 0.30
 scene.render.filepath = PREVIEW_SPEAKING
@@ -443,6 +449,7 @@ report = [
     'Inspection pictures:',
     f'  {os.path.relpath(PREVIEW_FRONT, ROOT)}',
     f'  {os.path.relpath(PREVIEW_PORTRAIT, ROOT)}',
+    f'  {os.path.relpath(PREVIEW_BLINK, ROOT)}',
     f'  {os.path.relpath(PREVIEW_SPEAKING, ROOT)}',
     '',
     'Not verified here: the character is a new rigged GLB built from a CC0',

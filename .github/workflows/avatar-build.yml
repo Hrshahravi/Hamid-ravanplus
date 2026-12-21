@@ -37,6 +37,7 @@ jobs:
           test -s docs/avatar-build-report.txt
           test -s docs/avatar-preview-front.png
           test -s docs/avatar-preview-portrait.png
+          test -s docs/avatar-preview-blink.png
           test -s docs/avatar-preview-speaking.png
           ls -lh public/models/ravanplus-psychologist.glb
           ls -lh docs/avatar-preview-*.png
@@ -45,7 +46,7 @@ jobs:
         run: |
           git config user.name "avatar build"
           git config user.email "actions@users.noreply.github.com"
-          git add public/models/ravanplus-psychologist.glb docs/avatar-build-report.txt docs/avatar-preview-front.png docs/avatar-preview-portrait.png docs/avatar-preview-speaking.png
+          git add public/models/ravanplus-psychologist.glb docs/avatar-build-report.txt docs/avatar-preview-front.png docs/avatar-preview-portrait.png docs/avatar-preview-blink.png docs/avatar-preview-speaking.png
           if git diff --cached --quiet; then
             echo "Nothing changed."
           else
