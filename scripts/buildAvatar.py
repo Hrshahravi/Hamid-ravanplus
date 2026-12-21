@@ -206,12 +206,18 @@ mouth_span = 0.034 * H
 
 def add_key(name, move):
     key = body.shape_key_add(name=name, from_mix=False)
+    key.value = 0.0
     for index, vertex in enumerate(body.data.vertices):
         co = vertex.co
         target = move(co.copy(), co)
         if target is not None:
             key.data[index].co = target
     return key
+
+
+def reset_shapes():
+    for shape in body.data.shape_keys.key_blocks:
+        shape.value = 0.0
 
 
 def blink_move(co, original):
@@ -293,6 +299,7 @@ def add_badge_part(name, width, height, depth, location, color):
     bpy.ops.mesh.primitive_cube_add(size=1, location=location)
     part = bpy.context.object
     part.name = name
+    part.data.name = f'{name}Mesh'
     part.scale = (width, depth, height)
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     material = bpy.data.materials.new(f'{name}Material')
@@ -330,7 +337,8 @@ for part in (frame, face):
     group = part.vertex_groups.new(name='chest')
     group.add(list(range(len(part.data.vertices))), 1.0, 'REPLACE')
 
-# Export the new avatar.
+# Export the new avatar with every blendshape at rest.
+reset_shapes()
 bpy.ops.object.select_all(action='DESELECT')
 for obj in (body, rig, frame, face):
     obj.select_set(True)
@@ -395,21 +403,23 @@ scene.camera = camera
 
 camera.location = (0.0, -4.0, 0.92)
 look_at(camera, (0.0, 0.0, 0.90))
+reset_shapes()
 scene.render.filepath = PREVIEW_FRONT
 bpy.ops.render.render(write_still=True)
 
 camera.location = (0.95, -1.65, 1.45)
 camera_data.lens = 65
 look_at(camera, (0.0, 0.0, 1.36))
+reset_shapes()
 scene.render.filepath = PREVIEW_PORTRAIT
 bpy.ops.render.render(write_still=True)
 
+reset_shapes()
 body.data.shape_keys.key_blocks['mouth_open'].value = 0.60
 body.data.shape_keys.key_blocks['smile'].value = 0.30
 scene.render.filepath = PREVIEW_SPEAKING
 bpy.ops.render.render(write_still=True)
-body.data.shape_keys.key_blocks['mouth_open'].value = 0.0
-body.data.shape_keys.key_blocks['smile'].value = 0.0
+reset_shapes()
 
 body.data.calc_loop_triangles()
 report = [
