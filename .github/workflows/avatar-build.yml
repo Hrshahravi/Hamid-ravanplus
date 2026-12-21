@@ -1,0 +1,53 @@
+name: Build RavanPlus avatar
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/buildAvatar.py'
+      - 'src/avatar/base/realistic-young-woman.glb'
+      - '.github/workflows/avatar-build.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: avatar-build
+  cancel-in-progress: true
+
+jobs:
+  avatar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+      - name: Build and render the RavanPlus avatar
+        run: blender --background --python scripts/buildAvatar.py
+      - name: Verify the generated files
+        run: |
+          test -s public/models/ravanplus-psychologist.glb
+          test -s docs/avatar-build-report.txt
+          test -s docs/avatar-preview-front.png
+          test -s docs/avatar-preview-portrait.png
+          test -s docs/avatar-preview-speaking.png
+          ls -lh public/models/ravanplus-psychologist.glb
+          ls -lh docs/avatar-preview-*.png
+          cat docs/avatar-build-report.txt
+      - name: Commit the generated avatar
+        run: |
+          git config user.name "avatar build"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/models/ravanplus-psychologist.glb docs/avatar-build-report.txt docs/avatar-preview-front.png docs/avatar-preview-portrait.png docs/avatar-preview-speaking.png
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "chore(avatar): build the RavanPlus psychologist model"
+            git push
+          fi

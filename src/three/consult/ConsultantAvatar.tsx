@@ -5,16 +5,23 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { LocaleCode } from '../../types/mindsync';
+import type { AvatarViseme } from '../../voice/avatarVisemes';
 import { detectQualityProfile, isWebGLAvailable, renderPixelRatio } from '../quality';
 import type { QualityProfile } from '../quality';
 
 /*
- * The consultation assistant uses the clinic's existing rigged Mixamo woman
- * (public/models/psychologist.glb), rather than the former male-presenting
- * primitive figure. It is an AI assistant, not a licensed person. Its head and
- * available mouth controls respond to the real conversation state; this is not
- * phoneme-synchronised lip sync. The model stays lazy-loaded and has a still,
- * accessible fallback for reduced motion, missing WebGL or a failed asset.
+ * The RavanPlus psychologist avatar is a new rigged GLB built by
+ * scripts/buildAvatar.py from a CC0 realistic base and its own newly modelled
+ * clinic badge (public/models/ravanplus-psychologist.glb). It is not the old
+ * Mixamo woman in public/models/psychologist.glb. It is an AI assistant, not a
+ * licensed person.
+ *
+ * Its head and available mouth controls follow the real conversation state;
+ * when the browser reports a character boundary, the matching Persian viseme
+ * blendshape (aa/E/I/O/U) is driven from that boundary. A browser without
+ * boundaries falls back to a letter clock from the same answer. The model is
+ * lazy-loaded, and reduced motion, missing WebGL or a failed asset shows a still
+ * card.
  */
 
 export type ConsultState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
@@ -49,7 +56,7 @@ let consultantAssetRequest: Promise<ConsultantAsset | null> | null = null;
 function loadConsultantAsset(): Promise<ConsultantAsset | null> {
   if (consultantAssetRequest) return consultantAssetRequest;
   consultantAssetRequest = new Promise((resolve) => {
-    const url = new URL('models/psychologist.glb', document.baseURI).href;
+    const url = new URL('models/ravanplus-psychologist.glb', document.baseURI).href;
     new GLTFLoader().load(
       url,
       (gltf) => resolve({ scene: gltf.scene }),
@@ -79,9 +86,11 @@ class SceneBoundaryInner extends Component<
 
 function HumanFigure({
   stateRef,
+  visemeRef,
   onAssetFailure,
 }: {
   stateRef: { current: ConsultState };
+  visemeRef: { current: AvatarViseme };
   onAssetFailure: () => void;
 }) {
   const body = useRef<THREE.Group>(null);
@@ -89,7 +98,9 @@ function HumanFigure({
   const jaw = useRef<THREE.Object3D | null>(null);
   const headBase = useRef(new THREE.Euler());
   const jawBase = useRef(0);
-  const mouthControls = useRef<FaceControl[]>([]);
+  const visemeControls = useRef<Record<string, FaceControl[]>>({});
+  const fallbackMouthControls = useRef<FaceControl[]>([]);
+  const smileControls = useRef<FaceControl[]>([]);
   const blinkControls = useRef<FaceControl[]>([]);
   const [asset, setAsset] = useState<ConsultantAsset | null>(null);
   const nextBlink = useRef(2.2);
@@ -130,8 +141,6 @@ function HumanFigure({
           jaw.current = bone;
           jawBase.current = bone.rotation.x;
         }
-        if (name.endsWith('leftarm') || name.endsWith('upperarm_l')) bone.rotation.z += 0.22;
-        if (name.endsWith('rightarm') || name.endsWith('upperarm_r')) bone.rotation.z -= 0.22;
       }
       const mesh = node as THREE.Mesh;
       if (mesh.isMesh) {
@@ -139,12 +148,29 @@ function HumanFigure({
         mesh.receiveShadow = true;
         const dictionary = mesh.morphTargetDictionary;
         if (dictionary && mesh.morphTargetInfluences) {
+          const addViseme = (key: string, control: FaceControl) => {
+            const list = visemeControls.current[key] ?? [];
+            list.push(control);
+            visemeControls.current[key] = list;
+          };
           for (const [name, index] of Object.entries(dictionary)) {
-            if (/mouth.?open|mouth_a|viseme.?aa/i.test(name)) {
-              mouthControls.current.push({ mesh, index });
-            }
+            const control = { mesh, index };
             if (/blink|eye.?close/i.test(name)) {
-              blinkControls.current.push({ mesh, index });
+              blinkControls.current.push(control);
+            } else if (/smile/i.test(name)) {
+              smileControls.current.push(control);
+            } else if (/viseme[._]?aa$/i.test(name)) {
+              addViseme('aa', control);
+            } else if (/viseme[._]?e$/i.test(name)) {
+              addViseme('E', control);
+            } else if (/viseme[._]?i$/i.test(name)) {
+              addViseme('I', control);
+            } else if (/viseme[._]?o$/i.test(name)) {
+              addViseme('O', control);
+            } else if (/viseme[._]?u$/i.test(name)) {
+              addViseme('U', control);
+            } else if (/mouth.?open|mouth_a/i.test(name)) {
+              fallbackMouthControls.current.push(control);
             }
           }
         }
@@ -157,7 +183,9 @@ function HumanFigure({
     () => () => {
       head.current = null;
       jaw.current = null;
-      mouthControls.current = [];
+      visemeControls.current = {};
+      fallbackMouthControls.current = [];
+      smileControls.current = [];
       blinkControls.current = [];
     },
     [],
@@ -191,24 +219,60 @@ function HumanFigure({
       head.current.rotation.y += (headBase.current.y + yaw - head.current.rotation.y) * ease;
       head.current.rotation.x += (headBase.current.x + pitch - head.current.rotation.x) * ease;
       head.current.rotation.z += (headBase.current.z + roll - head.current.rotation.z) * ease;
-
-      if (time > nextBlink.current) {
-        blinkLeft.current = 0.16;
-        const gap = state === 'thinking' || state === 'error' ? 2.2 : 3.4;
-        nextBlink.current = time + gap + Math.abs(Math.sin(time * 1.3)) * 1.8;
-      }
-      if (blinkLeft.current > 0) {
-        blinkLeft.current = Math.max(0, blinkLeft.current - delta);
-        blink = blinkLeft.current > 0.08 ? 0.95 : (blinkLeft.current / 0.08) * 0.95;
-      }
     }
 
-    const open = state === 'speaking' ? 0.12 + 0.36 * Math.abs(Math.sin(time * 6.8)) : 0;
+    if (time > nextBlink.current) {
+      blinkLeft.current = 0.16;
+      const gap = state === 'thinking' || state === 'error' ? 2.2 : 3.4;
+      nextBlink.current = time + gap + Math.abs(Math.sin(time * 1.3)) * 1.8;
+    }
+    if (blinkLeft.current > 0) {
+      blinkLeft.current = Math.max(0, blinkLeft.current - delta);
+      blink = blinkLeft.current > 0.08 ? 0.95 : (blinkLeft.current / 0.08) * 0.95;
+    }
+
+    /*
+     * Lip movement follows the viseme the speech hook measured from the
+     * answer's own letters (a browser boundary) or, when there is no boundary,
+     * its fallback letter clock. The mouth shapes are eased so one shape never
+     * snaps into the next.
+     */
+    const viseme: AvatarViseme = state === 'speaking' ? visemeRef.current : 'rest';
+    const shapeEase = Math.min(1, delta * 14);
+    for (const name of ['aa', 'E', 'I', 'O', 'U'] as const) {
+      const target = viseme === name ? 0.72 : 0;
+      for (const control of visemeControls.current[name] ?? []) {
+        if (!control.mesh.morphTargetInfluences) continue;
+        const current = control.mesh.morphTargetInfluences[control.index] ?? 0;
+        control.mesh.morphTargetInfluences[control.index] =
+          current + (target - current) * shapeEase;
+      }
+    }
+    const fallbackOpen =
+      state === 'speaking' && viseme === 'rest'
+        ? 0.10 + 0.20 * Math.abs(Math.sin(time * 6.8))
+        : 0;
+    for (const control of fallbackMouthControls.current) {
+      if (!control.mesh.morphTargetInfluences) continue;
+      const current = control.mesh.morphTargetInfluences[control.index] ?? 0;
+      control.mesh.morphTargetInfluences[control.index] =
+        current + (fallbackOpen - current) * shapeEase;
+    }
+    const smileTarget =
+      state === 'idle' || state === 'listening' ? 0.16 : state === 'speaking' ? 0.08 : 0;
+    for (const control of smileControls.current) {
+      if (!control.mesh.morphTargetInfluences) continue;
+      const current = control.mesh.morphTargetInfluences[control.index] ?? 0;
+      control.mesh.morphTargetInfluences[control.index] =
+        current + (smileTarget - current) * Math.min(1, delta * 6);
+    }
     if (jaw.current) {
-      jaw.current.rotation.x += (jawBase.current + open * 0.18 - jaw.current.rotation.x) * Math.min(1, delta * 12);
-    }
-    for (const control of mouthControls.current) {
-      if (control.mesh.morphTargetInfluences) control.mesh.morphTargetInfluences[control.index] = open;
+      const jawOpen =
+        state === 'speaking' && (viseme === 'aa' || viseme === 'O' || viseme === 'U')
+          ? 0.08
+          : 0;
+      jaw.current.rotation.x +=
+        (jawBase.current + jawOpen - jaw.current.rotation.x) * Math.min(1, delta * 12);
     }
     for (const control of blinkControls.current) {
       if (control.mesh.morphTargetInfluences) control.mesh.morphTargetInfluences[control.index] = blink;
@@ -287,10 +351,12 @@ function Framed() {
 
 function Scene({
   stateRef,
+  visemeRef,
   profile,
   onAssetFailure,
 }: {
   stateRef: { current: ConsultState };
+  visemeRef: { current: AvatarViseme };
   profile: Exclude<QualityProfile, 'accessible'>;
   onAssetFailure: () => void;
 }) {
@@ -302,7 +368,7 @@ function Scene({
       <pointLight position={[1.4, 1.2, 1.8]} intensity={9} color="#e6f0ff" distance={8} decay={2} />
       <Framed />
       <ClinicRoom />
-      <HumanFigure stateRef={stateRef} onAssetFailure={onAssetFailure} />
+      <HumanFigure stateRef={stateRef} visemeRef={visemeRef} onAssetFailure={onAssetFailure} />
       {profile !== 'low' && (
         <mesh position={[0, -1.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[1.6, 40]} />
@@ -351,15 +417,19 @@ function StillConsultant({ label }: { label: string }) {
 export function ConsultantAvatar({
   lang,
   state,
+  viseme = 'rest',
 }: {
   lang: LocaleCode;
   state: ConsultState;
+  viseme?: AvatarViseme;
 }) {
   const [webgl, setWebgl] = useState(false);
   const [profile, setProfile] = useState<QualityProfile>('accessible');
   const [assetFailed, setAssetFailed] = useState(false);
   const stateRef = useRef<ConsultState>(state);
   stateRef.current = state;
+  const visemeRef = useRef<AvatarViseme>(viseme);
+  visemeRef.current = viseme;
 
   useEffect(() => {
     setWebgl(isWebGLAvailable());
@@ -400,6 +470,7 @@ export function ConsultantAvatar({
             >
               <Scene
                 stateRef={stateRef}
+                visemeRef={visemeRef}
                 profile={profile as Exclude<QualityProfile, 'accessible'>}
                 onAssetFailure={onAssetFailure}
               />

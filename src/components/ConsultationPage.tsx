@@ -316,7 +316,7 @@ export function ConsultationPage({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-3 lg:col-span-7">
-          <ConsultantAvatar lang={lang} state={avatarState} />
+          <ConsultantAvatar lang={lang} state={avatarState} viseme={voice.viseme} />
 
           <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
             <span className="text-[11px] text-slate-400">{fa ? 'اتاق گفت‌وگو:' : 'Room:'}</span>
