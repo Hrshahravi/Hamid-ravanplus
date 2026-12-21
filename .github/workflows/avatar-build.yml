@@ -26,8 +26,9 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
           blender --version
+          blender --background --python-expr "import sys, numpy; print(sys.executable, numpy.__version__)"
       - name: Build and render the RavanPlus avatar
         run: blender --background --python scripts/buildAvatar.py
       - name: Verify the generated files

@@ -18,7 +18,7 @@ test('Persian letters move to a mouth shape, never to a random one', () => {
 test('a character boundary picks the viseme at that index only', () => {
   const answer = 'سلام، حالت چطور است؟';
   assert.equal(visemeAt(answer, 0), 'I');
-  assert.equal(visemeAt(answer, 3), 'aa');
+  assert.equal(visemeAt(answer, 2), 'aa');
   assert.equal(visemeAt(answer, -1), 'rest');
   assert.equal(visemeAt(answer, 999), 'rest');
 });
