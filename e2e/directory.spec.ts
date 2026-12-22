@@ -76,7 +76,11 @@ test('the speciality row offers each specialty once, and each chip finds its col
       nodes
         .map((node) => node.textContent?.replace(/\s+/g, ' ').trim() ?? '')
         .filter(
-          (text) => !text.startsWith('All ') && text !== 'In person' && !/\(\d+\)$/.test(text),
+          (text) =>
+            text.length > 0 &&
+            !text.startsWith('All ') &&
+            text !== 'In person' &&
+            !/\(\d+\)$/.test(text),
         ),
     );
   const firstRow = await readChips();
@@ -530,3 +534,158 @@ test.describe('on a phone', () => {
     await expect(dialog.getByRole('button', { name: 'Previous month' })).toBeEnabled();
   });
 });
+
+const SHORTLIST = 'ravanplus.support.shortlist.v1';
+
+test('the shortlist keeps ids only, survives a reload and can be cleared', async ({ page }) => {
+  await openDirectory(page);
+  const featured = cards(page).first();
+  await featured.getByRole('button', { name: /Save منیره حاتمی to the shortlist/ }).click();
+
+  const bar = page.getByTestId('shortlist-bar');
+  await expect(bar).toContainText('منیره حاتمی');
+  await expect(featured.getByRole('button', { name: /Remove منیره حاتمی from the shortlist/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const stored = await page.evaluate((key) => window.localStorage.getItem(key), SHORTLIST);
+  expect(JSON.parse(stored ?? '[]')).toEqual(['hatami']);
+
+  await page.reload();
+  await expect(page.getByTestId('therapist-directory')).toBeVisible();
+  await expect(page.getByTestId('shortlist-bar')).toContainText('منیره حاتمی');
+
+  await page
+    .getByTestId('shortlist-bar')
+    .getByRole('button', { name: /Remove منیره حاتمی from the shortlist/ })
+    .click();
+  await expect(page.getByTestId('shortlist-bar')).toContainText('You have not saved a colleague yet');
+  expect(await page.evaluate((key) => window.localStorage.getItem(key), SHORTLIST)).toBe('[]');
+});
+
+test('two colleagues can be compared side by side and a fact the clinic does not state says so', async ({
+  page,
+}) => {
+  await openDirectory(page);
+  await page.getByTestId('shortlist-bar').getByRole('button', { name: 'Compare two colleagues' }).click();
+
+  const panel = page.getByTestId('compare-panel');
+  await expect(panel).toBeVisible();
+  await expect(panel).toBeFocused();
+  await expect(panel.getByRole('heading', { name: 'Compare two colleagues' })).toBeVisible();
+  await expect(panel.locator('select')).toHaveCount(2);
+
+  // The Online row has no per-colleague statement in the source, so both sides
+  // carry the clinic's confirmation badge rather than an invented 'no'.
+  const onlineRow = panel.getByTestId('compare-row-online');
+  await expect(onlineRow).toContainText('Needs confirmation from the clinic');
+  // The in-person row is stated for the colleagues.
+  await expect(panel.getByTestId('compare-row-in-person')).toContainText('In person — stated');
+
+  const first = panel.locator('select').first();
+  const before = await first.inputValue();
+  const second = await panel.locator('select').last();
+  const secondBefore = await second.inputValue();
+  await panel.getByRole('button', { name: 'Swap the two colleagues' }).click();
+  await expect(first).toHaveValue(secondBefore);
+  await expect(second).toHaveValue(before);
+
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+});
+
+test('sharing a profile gives the phone the stated summary and its own link', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: { text?: string; url?: string }) => {
+        (window as unknown as { __shared?: typeof data }).__shared = data;
+      },
+    });
+  });
+  await openDirectory(page);
+  await openFirstProfile(page);
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+
+  const shared = await page.evaluate(
+    () => (window as unknown as { __shared?: { text?: string; url?: string } }).__shared,
+  );
+  expect(shared).toBeTruthy();
+  expect(shared?.text).toContain('منیره حاتمی');
+  expect(shared?.text).toContain('مشاور دانشگاه');
+  expect(shared?.text).toContain('سوگ و فقدان');
+  expect(shared?.url).toContain('#/pathways/hatami');
+  expect(shared?.text).not.toMatch(/تلفن|شماره تماس|تعرفه/);
+});
+
+test('a shared profile link opens that colleague and printing keeps only the profile', async ({
+  page,
+}) => {
+  await page.goto('/#/pathways/hatami');
+  await expect(page.getByTestId('therapist-directory')).toBeVisible();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('منیره حاتمی');
+
+  await page.evaluate(() => {
+    (window as unknown as { __printed?: boolean }).__printed = false;
+    window.print = () => {
+      (window as unknown as { __printed?: boolean }).__printed = true;
+    };
+  });
+  await dialog.getByRole('button', { name: 'Print profile' }).click();
+  expect(await page.evaluate(() => (window as unknown as { __printed?: boolean }).__printed)).toBe(
+    true,
+  );
+  expect(await page.evaluate(() => document.body.classList.contains('printing-profile'))).toBe(true);
+
+  await page.emulateMedia({ media: 'print' });
+  const visibility = await page.evaluate(() => {
+    const dialogNode = document.querySelector('[role="dialog"]') as HTMLElement;
+    const directory = document.querySelector('[data-testid="therapist-directory"]') as HTMLElement;
+    return {
+      dialog: getComputedStyle(dialogNode).visibility,
+      directory: getComputedStyle(directory).visibility,
+      dialogBackground: getComputedStyle(dialogNode).backgroundColor,
+    };
+  });
+  expect(visibility.dialog).toBe('visible');
+  expect(visibility.directory).toBe('hidden');
+  expect(visibility.dialogBackground).toBe('rgb(255, 255, 255)');
+});
+
+test('with no profile open, printing prints the current directory instead', async ({ page }) => {
+  await openDirectory(page);
+  await page.emulateMedia({ media: 'print' });
+  const visibility = await page.evaluate(() => {
+    const directory = document.querySelector('[data-testid="therapist-directory"]') as HTMLElement;
+    const header = document.querySelector('header') as HTMLElement;
+    return {
+      directory: getComputedStyle(directory).visibility,
+      header: getComputedStyle(header).visibility,
+    };
+  });
+  expect(visibility.directory).toBe('visible');
+  expect(visibility.header).toBe('hidden');
+});
+
+test('the directory still opens offline from the cached shell and says it may be stale', async ({
+  page,
+  context,
+}) => {
+  await openDirectory(page);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  // The first load installs the worker; a second load is controlled by it and
+  // caches the built assets the directory needs.
+  await page.reload();
+  await expect(page.getByTestId('therapist-directory')).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+
+  await expect(page.getByTestId('therapist-directory')).toBeVisible();
+  await expect(cards(page)).toHaveCount(44);
+  await expect(page.getByTestId('offline-notice')).toBeVisible();
+  await expect(page.getByTestId('offline-notice')).toContainText('may not be up to date');
+});
+

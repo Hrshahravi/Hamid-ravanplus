@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ArrowLeftRight,
+  Bookmark,
+  BookmarkCheck,
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
   Clock,
+  CloudOff,
   ExternalLink,
   MapPin,
+  Printer,
   Search,
+  Share2,
   ShieldCheck,
   Sparkles,
   Stethoscope,
@@ -25,6 +31,16 @@ import {
 } from '../data/therapists';
 import { PORTRAIT_REUSE_PERMISSION, portraitFor } from '../data/portraits';
 import { filtersFor, specialtyLabel, specialtiesFor } from '../data/specialties';
+import {
+  compareRowsFor,
+  missingFactLabel,
+  readShortlist,
+  shareTextFor,
+  shareUrlFor,
+  therapistIdFromHash,
+  toggleShortlist,
+  writeShortlist,
+} from '../utils/therapistDirectoryTools';
 import {
   JALALI_MONTHS_EN,
   JALALI_MONTHS_FA,
@@ -322,7 +338,7 @@ function Portrait({
 }: {
   name: string;
   photoUrl?: string;
-  variant: 'card' | 'featured' | 'profile';
+  variant: 'card' | 'featured' | 'profile' | 'chip';
 }) {
   const initial = name.trim().charAt(0);
   const frame =
@@ -330,7 +346,9 @@ function Portrait({
       ? 'h-24 w-24 rounded-2xl text-3xl sm:h-28 sm:w-28'
       : variant === 'featured'
         ? 'h-32 w-32 rounded-3xl text-4xl sm:h-36 sm:w-36'
-        : 'h-28 w-28 rounded-3xl text-4xl';
+        : variant === 'profile'
+          ? 'h-28 w-28 rounded-3xl text-4xl'
+          : 'h-11 w-11 rounded-xl text-base';
   return (
     <div
       data-testid="portrait"
@@ -398,6 +416,13 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   const [allSpecialties, setAllSpecialties] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [requests, setRequests] = useState<BookingRequest[]>([]);
+  const [shortlist, setShortlist] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareChoice, setCompareChoice] = useState<[string | null, string | null]>([null, null]);
+  const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [online, setOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine !== false,
+  );
 
   // Request flow state.
   const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
@@ -415,6 +440,21 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     /* A record from an older visit may still hold a name and a phone number, so
        the list is written back without them the first time it is read. */
     writeRequests(loaded);
+  }, []);
+
+  useEffect(() => {
+    setShortlist(readShortlist(THERAPIST_LIST.map((therapist) => therapist.id)));
+  }, []);
+
+  useEffect(() => {
+    const syncOnline = () => setOnline(navigator.onLine !== false);
+    syncOnline();
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+    };
   }, []);
 
   /*
@@ -497,6 +537,84 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     ? THERAPIST_LIST.find((therapist) => therapist.id === openId) ?? null
     : null;
 
+  const shortlisted = useMemo(
+    () =>
+      shortlist.flatMap((id) => {
+        const therapist = base.find((item) => item.id === id);
+        return therapist ? [therapist] : [];
+      }),
+    [shortlist, base],
+  );
+  const isSaved = (id: string) => shortlist.includes(id);
+  const toggleSaved = (id: string) => {
+    setShortlist((previous) => {
+      const next = toggleShortlist(previous, id);
+      writeShortlist(next);
+      return next;
+    });
+  };
+  const clearShortlist = () => {
+    setShortlist([]);
+    writeShortlist([]);
+  };
+
+  /* Two colleagues from the shortlist or the directory, side by side. */
+  const openCompare = (firstId?: string, secondId?: string) => {
+    const saved = shortlist.filter((id) => base.some((therapist) => therapist.id === id));
+    const a = firstId ?? saved[0] ?? base[0]?.id ?? null;
+    const b =
+      secondId ??
+      saved.find((id) => id !== a) ??
+      base.find((therapist) => therapist.id !== a)?.id ??
+      null;
+    setCompareChoice([a, b]);
+    setCompareOpen(true);
+  };
+  const chooseCompare = (side: 0 | 1, id: string) => {
+    setCompareChoice(([a, b]) => {
+      if (side === 0) return id === b ? [b, a] : [id, b];
+      return id === a ? [b, a] : [a, id];
+    });
+  };
+  const swapCompare = () => setCompareChoice(([a, b]) => [b, a]);
+  const compareA = compareChoice[0]
+    ? base.find((therapist) => therapist.id === compareChoice[0]) ?? null
+    : null;
+  const compareB = compareChoice[1]
+    ? base.find((therapist) => therapist.id === compareChoice[1]) ?? null
+    : null;
+  const compareRows = compareA && compareB ? compareRowsFor(compareA, compareB, fa) : [];
+
+  const shareProfile = async (therapist: (typeof base)[number]) => {
+    const url = shareUrlFor(therapist.id, window.location.href);
+    const text = shareTextFor(therapist, fa, url);
+    const title = fa ? 'پروفایل درمانگر در روان‌پلاس' : 'Therapist profile on RavanPlus';
+    setShareStatus('idle');
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title, text, url });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setShareStatus('copied');
+        return;
+      }
+    } catch {
+      // Fall through to the plain failure message below.
+    }
+    setShareStatus('failed');
+  };
+
+  const printProfile = () => {
+    document.body.classList.add('printing-profile');
+    window.print();
+  };
+
   /* Nothing matched: one action takes the reader back to the whole list. */
   const clearFilters = () => {
     setQuery('');
@@ -513,9 +631,81 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     setMobile('');
     setProblem('');
     setReceipt(null);
+    setShareStatus('idle');
   };
 
+  /*
+   * A shared `#/pathways/<id>` link opens that colleague's profile, and a name
+   * the clinic does not list is ignored rather than opening a fake profile.
+   */
+  useEffect(() => {
+    const openShared = () => {
+      const id = therapistIdFromHash(
+        window.location.hash,
+        THERAPIST_LIST.map((therapist) => therapist.id),
+      );
+      if (!id) return;
+      setOpenId(id);
+      resetFlow();
+    };
+    openShared();
+    window.addEventListener('hashchange', openShared);
+    return () => window.removeEventListener('hashchange', openShared);
+  }, []);
+
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const compareRef = useRef<HTMLDivElement | null>(null);
+
+  /* Print shows the open profile, or the current directory when none is open. */
+  useEffect(() => {
+    const beforePrint = () => {
+      document.body.classList.toggle('printing-profile', Boolean(open));
+    };
+    const afterPrint = () => document.body.classList.remove('printing-profile');
+    window.addEventListener('beforeprint', beforePrint);
+    window.addEventListener('afterprint', afterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', beforePrint);
+      window.removeEventListener('afterprint', afterPrint);
+      document.body.classList.remove('printing-profile');
+    };
+  }, [open]);
+
+  /* The comparison panel closes on Escape and keeps the focus inside it. */
+  useEffect(() => {
+    if (!compareOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const panel = compareRef.current;
+    panel?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setCompareOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !panel) return;
+      const focusable = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute('disabled') && element.offsetParent !== null);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      previous?.focus?.();
+    };
+  }, [compareOpen]);
 
   /*
    * A dialog has to behave like one for a keyboard and a screen reader.
@@ -640,8 +830,53 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     writeRequests(next);
   };
 
+  const renderCompareColumn = (side: 0 | 1) => {
+    const therapist = side === 0 ? compareA : compareB;
+    const label = fa
+      ? side === 0
+        ? 'همکار اول'
+        : 'همکار دوم'
+      : side === 0
+        ? 'First colleague'
+        : 'Second colleague';
+    return (
+      <div className="flex min-w-0 flex-col items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3 text-center">
+        {therapist ? (
+          <>
+            <Portrait name={therapist.nameFa} photoUrl={therapist.photoUrl} variant="profile" />
+            <p className="font-display text-sm font-semibold text-slate-50">{therapist.nameFa}</p>
+          </>
+        ) : (
+          <p className="text-xs text-slate-400">
+            {fa ? 'همکاری انتخاب نشده است' : 'No colleague selected'}
+          </p>
+        )}
+        <label htmlFor={`compare-${side}`} className="sr-only">
+          {label}
+        </label>
+        <select
+          id={`compare-${side}`}
+          value={therapist?.id ?? ''}
+          onChange={(event) => chooseCompare(side, event.target.value)}
+          className="h-11 w-full min-w-0 rounded-xl border border-white/15 bg-slate-900/80 px-2 text-xs text-slate-100 focus:border-sky-300/60 focus:outline-none"
+        >
+          {base.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.nameFa}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+  };
+
   return (
-    <section aria-labelledby="therapist-directory-title" className="space-y-5" data-testid="therapist-directory">
+    <section
+      aria-labelledby="therapist-directory-title"
+      className="space-y-5"
+      data-testid="therapist-directory"
+      data-print-root="directory"
+    >
       <div className="space-y-3">
         <p className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-200/85">
           <Stethoscope aria-hidden="true" className="h-3.5 w-3.5" />
@@ -666,8 +901,91 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
         </a>
       </div>
 
+      {!online && (
+        <p
+          role="status"
+          data-testid="offline-notice"
+          className="inline-flex items-start gap-2 rounded-2xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-xs leading-relaxed text-amber-100"
+        >
+          <CloudOff aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>
+            {fa
+              ? 'آفلاین هستید: این فهرست از نسخهٔ ذخیره‌شده در همین مرورگر نمایش داده می‌شود و ممکن است به‌روز نباشد.'
+              : 'You are offline: this list comes from the copy saved in this browser and may not be up to date.'}
+          </span>
+        </p>
+      )}
+
       {/* Search and filters */}
       <div className="spatial-glass space-y-3 rounded-3xl p-4 sm:p-5">
+        {/* The shortlist: saved colleague ids only, with a clear-all action. */}
+        <div className="space-y-2 border-b border-white/10 pb-3" data-testid="shortlist-bar">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-100">
+              <Bookmark aria-hidden="true" className="h-3.5 w-3.5 text-sky-200" />
+              {fa ? 'کوتاه‌فهرست من' : 'My shortlist'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => openCompare()}
+                className="liquid-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-slate-100 hover:bg-white/15"
+              >
+                <ArrowLeftRight aria-hidden="true" className="h-3.5 w-3.5" />
+                {fa ? 'مقایسهٔ دو همکار' : 'Compare two colleagues'}
+              </button>
+              {shortlisted.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearShortlist}
+                  className="inline-flex min-h-[44px] items-center rounded-xl border border-white/15 px-3 text-xs font-medium text-slate-300 hover:bg-white/10"
+                >
+                  {fa ? 'پاک کردن همه' : 'Clear all'}
+                </button>
+              )}
+            </div>
+          </div>
+          {shortlisted.length === 0 ? (
+            <p className="text-xs leading-relaxed text-slate-400">
+              {fa
+                ? 'هنوز همکاری را ذخیره نکرده‌اید. با نشانک روی هر کارت یا پروفایل، او را در همین دستگاه نگه دارید.'
+                : 'You have not saved a colleague yet. Use the bookmark on a card or profile to keep one on this device.'}
+            </p>
+          ) : (
+            <ul className="flex flex-wrap gap-2">
+              {shortlisted.map((therapist) => (
+                <li
+                  key={therapist.id}
+                  className="flex items-center gap-1 rounded-2xl border border-white/12 bg-white/[0.04] p-1"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenId(therapist.id);
+                      resetFlow();
+                    }}
+                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-1.5 text-xs font-medium text-slate-100 hover:bg-white/10"
+                  >
+                    <Portrait name={therapist.nameFa} photoUrl={therapist.photoUrl} variant="chip" />
+                    <span>{therapist.nameFa}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleSaved(therapist.id)}
+                    aria-label={
+                      fa
+                        ? `حذف ${therapist.nameFa} از کوتاه‌فهرست`
+                        : `Remove ${therapist.nameFa} from the shortlist`
+                    }
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-300 hover:bg-white/10"
+                  >
+                    <X aria-hidden="true" className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <div className="relative flex items-center">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 h-4 w-4 text-slate-400" />
           <input
@@ -800,12 +1118,37 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                       <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
                       {fa ? 'پیشنهاد ویژه' : 'Featured'}
                     </p>
-                    <h3 className="mt-1.5 font-display text-lg font-semibold text-slate-50 sm:text-2xl">
-                      {therapist.nameFa}
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-sky-200/90">
-                      {therapist.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
-                    </p>
+                    <div className="mt-1.5 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="font-display text-lg font-semibold text-slate-50 sm:text-2xl">
+                          {therapist.nameFa}
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed text-sky-200/90">
+                          {therapist.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-pressed={isSaved(therapist.id)}
+                        onClick={() => toggleSaved(therapist.id)}
+                        aria-label={
+                          fa
+                            ? isSaved(therapist.id)
+                              ? `حذف ${therapist.nameFa} از کوتاه‌فهرست`
+                              : `ذخیرهٔ ${therapist.nameFa} در کوتاه‌فهرست`
+                            : isSaved(therapist.id)
+                              ? `Remove ${therapist.nameFa} from the shortlist`
+                              : `Save ${therapist.nameFa} to the shortlist`
+                        }
+                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 text-sky-100 hover:bg-white/10"
+                      >
+                        {isSaved(therapist.id) ? (
+                          <BookmarkCheck aria-hidden="true" className="h-4 w-4" />
+                        ) : (
+                          <Bookmark aria-hidden="true" className="h-4 w-4" />
+                        )}
+                      </button>
+                    </div>
                     {therapist.credentials.length > 0 && (
                       <p className="mt-2 inline-flex items-start gap-1.5 rounded-2xl border border-emerald-300/25 bg-emerald-300/[0.07] p-2.5 text-xs leading-relaxed text-emerald-100">
                         <ShieldCheck aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -855,12 +1198,37 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
               <div className="flex items-start gap-3.5">
                 <Portrait name={therapist.nameFa} photoUrl={therapist.photoUrl} variant="card" />
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-display text-sm font-semibold text-slate-50">
-                    {therapist.nameFa}
-                  </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-sky-200/90">
-                    {therapist.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
-                  </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm font-semibold text-slate-50">
+                        {therapist.nameFa}
+                      </h3>
+                      <p className="mt-1 text-xs leading-relaxed text-sky-200/90">
+                        {therapist.degrees.map((degree) => DEGREE_FA[degree]).join(' · ')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-pressed={isSaved(therapist.id)}
+                      onClick={() => toggleSaved(therapist.id)}
+                      aria-label={
+                        fa
+                          ? isSaved(therapist.id)
+                            ? `حذف ${therapist.nameFa} از کوتاه‌فهرست`
+                            : `ذخیرهٔ ${therapist.nameFa} در کوتاه‌فهرست`
+                          : isSaved(therapist.id)
+                            ? `Remove ${therapist.nameFa} from the shortlist`
+                            : `Save ${therapist.nameFa} to the shortlist`
+                      }
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 text-sky-100 hover:bg-white/10"
+                    >
+                      {isSaved(therapist.id) ? (
+                        <BookmarkCheck aria-hidden="true" className="h-4 w-4" />
+                      ) : (
+                        <Bookmark aria-hidden="true" className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -962,13 +1330,17 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
       */}
       {open &&
         createPortal(
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-md sm:items-center sm:p-4">
+        <div
+          data-print-root="profile"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-md sm:items-center sm:p-4"
+        >
           <div
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="therapist-profile-title"
             tabIndex={-1}
+            data-print-sheet="profile"
             className="spatial-glass max-h-[92vh] max-h-[92dvh] w-full max-w-2xl touch-pan-y overflow-y-auto overscroll-contain rounded-t-3xl p-5 [-webkit-overflow-scrolling:touch] focus:outline-none sm:max-h-[88vh] sm:rounded-3xl sm:p-6"
           >
             <div className="flex items-start justify-between gap-3">
@@ -993,17 +1365,40 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpenId(null);
-                  resetFlow();
-                }}
-                aria-label={fa ? 'بستن پروفایل' : 'Close profile'}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
-              >
-                <X aria-hidden="true" className="h-4 w-4 text-slate-200" />
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  aria-pressed={isSaved(open.id)}
+                  onClick={() => toggleSaved(open.id)}
+                  aria-label={
+                    fa
+                      ? isSaved(open.id)
+                        ? `حذف ${open.nameFa} از کوتاه‌فهرست`
+                        : `ذخیرهٔ ${open.nameFa} در کوتاه‌فهرست`
+                      : isSaved(open.id)
+                        ? `Remove ${open.nameFa} from the shortlist`
+                        : `Save ${open.nameFa} to the shortlist`
+                  }
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-sky-100 hover:bg-white/10"
+                >
+                  {isSaved(open.id) ? (
+                    <BookmarkCheck aria-hidden="true" className="h-4 w-4" />
+                  ) : (
+                    <Bookmark aria-hidden="true" className="h-4 w-4" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenId(null);
+                    resetFlow();
+                  }}
+                  aria-label={fa ? 'بستن پروفایل' : 'Close profile'}
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
+                >
+                  <X aria-hidden="true" className="h-4 w-4 text-slate-200" />
+                </button>
+              </div>
             </div>
 
             {/*
@@ -1075,6 +1470,43 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
                   {fa ? 'صفحهٔ رسمی این همکار در منبع' : 'This colleague’s official source'}
                 </a>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => void shareProfile(open)}
+                    className="liquid-pill inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium text-slate-100 hover:bg-white/15"
+                  >
+                    <Share2 aria-hidden="true" className="h-3.5 w-3.5" />
+                    {fa ? 'اشتراک‌گذاری' : 'Share'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={printProfile}
+                    className="liquid-pill inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium text-slate-100 hover:bg-white/15"
+                  >
+                    <Printer aria-hidden="true" className="h-3.5 w-3.5" />
+                    {fa ? 'چاپ پروفایل' : 'Print profile'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openCompare(open.id)}
+                    className="liquid-pill inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium text-slate-100 hover:bg-white/15"
+                  >
+                    <ArrowLeftRight aria-hidden="true" className="h-3.5 w-3.5" />
+                    {fa ? 'مقایسه' : 'Compare'}
+                  </button>
+                </div>
+                {shareStatus !== 'idle' && (
+                  <p role="status" className="text-xs leading-relaxed text-slate-300">
+                    {shareStatus === 'copied'
+                      ? fa
+                        ? 'خلاصهٔ پروفایل در حافظه کپی شد.'
+                        : 'The profile summary was copied.'
+                      : fa
+                        ? 'اشتراک‌گذاری ممکن نشد؛ می‌توانید صفحهٔ رسمی این همکار را باز کنید.'
+                        : 'Sharing did not work; you can open this colleague’s official source.'}
+                  </p>
+                )}
               </div>
             )}
 
@@ -1235,6 +1667,82 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
         </div>,
         document.body,
       )}
+
+      {compareOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-50 overflow-y-auto bg-[#070b14]/95 p-4 backdrop-blur-xl sm:p-6">
+            <div
+              ref={compareRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="compare-title"
+              tabIndex={-1}
+              data-testid="compare-panel"
+              className="relative mx-auto max-w-4xl space-y-5 rounded-3xl border border-white/12 bg-[#0b1220]/90 p-4 shadow-2xl focus:outline-none sm:p-6"
+            >
+              <button
+                type="button"
+                onClick={() => setCompareOpen(false)}
+                aria-label={fa ? 'بستن مقایسه' : 'Close comparison'}
+                className="absolute start-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-200 hover:bg-white/10 sm:start-5 sm:top-5"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+              <h2
+                id="compare-title"
+                className="px-12 text-center font-display text-lg font-semibold text-slate-50 sm:text-2xl"
+              >
+                {fa ? 'مقایسهٔ دو همکار' : 'Compare two colleagues'}
+              </h2>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-4">
+                {renderCompareColumn(0)}
+                <button
+                  type="button"
+                  onClick={swapCompare}
+                  aria-label={fa ? 'جابه‌جایی دو همکار' : 'Swap the two colleagues'}
+                  className="liquid-pill mt-16 inline-flex h-11 w-11 items-center justify-center rounded-full text-sky-100 hover:bg-white/15"
+                >
+                  <ArrowLeftRight aria-hidden="true" className="h-4 w-4" />
+                </button>
+                {renderCompareColumn(1)}
+              </div>
+              {compareRows.length > 0 && (
+                <div className="space-y-2">
+                  {compareRows.map((row, index) => (
+                    <div
+                      key={row.id}
+                      data-testid={`compare-row-${row.id}`}
+                      className={`grid grid-cols-1 gap-2 rounded-2xl border border-white/10 p-3 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-start ${
+                        index % 2 === 0 ? 'bg-white/[0.04]' : 'bg-white/[0.02]'
+                      }`}
+                    >
+                      <p className="text-xs font-semibold text-slate-400">{row.label}</p>
+                      {[row.a, row.b].map((value, side) => (
+                        <div key={side} className="min-w-0 text-xs leading-relaxed text-slate-200">
+                          {value ? (
+                            <span>{value}</span>
+                          ) : (
+                            <span className="inline-flex rounded-lg border border-amber-300/30 bg-amber-300/[0.08] px-2.5 py-1 text-amber-100">
+                              {missingFactLabel(fa)}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setCompareOpen(false)}
+                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-sky-200 text-sm font-semibold text-slate-950 hover:bg-sky-100"
+              >
+                {fa ? 'بازگشت به فهرست' : 'Back to the directory'}
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
     </section>
   );
 }
