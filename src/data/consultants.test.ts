@@ -23,3 +23,9 @@ test('all eight clinic rooms share the same female psychologist identity', () =>
     assert.ok(consultantSpecialty(consultant, 'en').length > 0, room.id);
   }
 });
+
+test('the three historical room ids keep the specialty of their real room name', () => {
+  assert.equal(consultantSpecialty(consultantForRoom('clinical-psychology'), 'fa'), 'ارزیابی روان‌شناختی');
+  assert.equal(consultantSpecialty(consultantForRoom('sex-therapy'), 'fa'), 'مدیتیشن و آرام‌سازی');
+  assert.equal(consultantSpecialty(consultantForRoom('anxiety-stress'), 'fa'), 'گروه‌درمانی');
+});

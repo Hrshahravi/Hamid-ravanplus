@@ -38,8 +38,12 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
     await page.goto('/#/chat');
     await expect(page.getByTestId('companion-chat-page')).toBeVisible();
     await expect(page.getByTestId('doctor-hologram-state')).toBeVisible();
+    // The shared 13 MB rig is lazy-loaded just after the page's first paint.
+    await expect(page.getByTestId('doctor-hologram')).toHaveAttribute('data-avatar-ready', 'true', {
+      timeout: 30_000,
+    });
     // A software renderer needs a moment to compile the first frame.
-    await page.waitForTimeout(5000);
+    await page.waitForTimeout(2000);
 
     notes.push(`canvases: ${await page.locator('canvas').count()}`);
     notes.push(
@@ -76,7 +80,10 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/#/chat');
     await expect(page.getByTestId('companion-chat-page')).toBeVisible();
-    await page.waitForTimeout(4500);
+    await expect(page.getByTestId('doctor-hologram')).toHaveAttribute('data-avatar-ready', 'true', {
+      timeout: 30_000,
+    });
+    await page.waitForTimeout(2000);
     await page.getByTestId('doctor-hologram').screenshot({
       path: path.join(OUT, 'chat-hologram-desktop-1440.png'),
     });

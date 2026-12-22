@@ -72,10 +72,14 @@ function HumanFigure({
   stateRef,
   visemeRef,
   onAssetFailure,
+  onAssetReady,
+  loadDelay = 0,
 }: {
   stateRef: { current: ConsultState };
   visemeRef: { current: AvatarViseme };
   onAssetFailure: () => void;
+  onAssetReady: () => void;
+  loadDelay?: number;
 }) {
   const body = useRef<THREE.Group>(null);
   const head = useRef<THREE.Object3D | null>(null);
@@ -96,18 +100,25 @@ function HumanFigure({
 
   useEffect(() => {
     let alive = true;
-    void loadPsychologistAsset().then((loaded) => {
-      if (!alive) return;
-      if (!loaded) {
-        onAssetFailure();
-        return;
-      }
-      setAsset(loaded);
-    });
+    // The chat opens at once; the 13 MB rig starts loading just after its
+    // first paint, so it never holds the composer or a first answer back.
+    const start = () => {
+      void loadPsychologistAsset().then((loaded) => {
+        if (!alive) return;
+        if (!loaded) {
+          onAssetFailure();
+          return;
+        }
+        setAsset(loaded);
+        onAssetReady();
+      });
+    };
+    const timer = window.setTimeout(start, loadDelay);
     return () => {
       alive = false;
+      window.clearTimeout(timer);
     };
-  }, [onAssetFailure]);
+  }, [onAssetFailure, onAssetReady, loadDelay]);
 
   const figure = useMemo(() => {
     if (!asset) return null;
@@ -386,6 +397,8 @@ function Scene({
   visemeRef,
   profile,
   onAssetFailure,
+  onAssetReady,
+  loadDelay,
   accentHex,
   lookAtY,
 }: {
@@ -393,6 +406,8 @@ function Scene({
   visemeRef: { current: AvatarViseme };
   profile: Exclude<QualityProfile, 'accessible'>;
   onAssetFailure: () => void;
+  onAssetReady: () => void;
+  loadDelay: number;
   accentHex: string;
   lookAtY: number;
 }) {
@@ -404,7 +419,13 @@ function Scene({
       <pointLight position={[1.4, 1.2, 1.8]} intensity={9} color="#e6f0ff" distance={8} decay={2} />
       <Framed lookAtY={lookAtY} />
       <ClinicRoom accentHex={accentHex} />
-      <HumanFigure stateRef={stateRef} visemeRef={visemeRef} onAssetFailure={onAssetFailure} />
+      <HumanFigure
+        stateRef={stateRef}
+        visemeRef={visemeRef}
+        onAssetFailure={onAssetFailure}
+        onAssetReady={onAssetReady}
+        loadDelay={loadDelay}
+      />
       {profile !== 'low' && (
         <mesh position={[0, -1.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[1.6, 40]} />
@@ -469,6 +490,7 @@ export function ConsultantAvatar({
   const [webgl, setWebgl] = useState(false);
   const [profile, setProfile] = useState<QualityProfile>('accessible');
   const [assetFailed, setAssetFailed] = useState(false);
+  const [avatarReady, setAvatarReady] = useState(false);
   const stateRef = useRef<ConsultState>(state);
   stateRef.current = state;
   const visemeRef = useRef<AvatarViseme>(viseme);
@@ -481,6 +503,8 @@ export function ConsultantAvatar({
   }, []);
 
   const onAssetFailure = useCallback(() => setAssetFailed(true), []);
+  const onAssetReady = useCallback(() => setAvatarReady(true), []);
+  const loadDelay = chat ? 1200 : 0;
   const stateLabel = lang === 'fa' ? STATE_FA[state] : STATE_EN[state];
   const displayName = name ?? (lang === 'fa' ? 'نور' : 'Noor');
   const label = chat
@@ -511,6 +535,7 @@ export function ConsultantAvatar({
   return (
     <section
       data-testid={chat ? 'doctor-hologram' : 'consult-avatar'}
+      data-avatar-ready={avatarReady ? 'true' : 'false'}
       aria-label={label}
       className={
         chat
@@ -538,6 +563,8 @@ export function ConsultantAvatar({
                 visemeRef={visemeRef}
                 profile={profile as Exclude<QualityProfile, 'accessible'>}
                 onAssetFailure={onAssetFailure}
+                onAssetReady={onAssetReady}
+                loadDelay={loadDelay}
                 accentHex={accentHex}
                 lookAtY={lookAtY}
               />
@@ -566,8 +593,8 @@ export function ConsultantAvatar({
         {!chat && (
           <p className="text-[11px] text-slate-400">
             {lang === 'fa'
-              ? 'دستیار هوش مصنوعی — نه روان‌شناس دارای مجوز'
-              : 'AI assistant — not a licensed psychologist'}
+              ? `${displayName} — دستیار هوش مصنوعی، نه روان‌شناس دارای مجوز`
+              : `${displayName} — AI assistant, not a licensed psychologist`}
           </p>
         )}
       </div>

@@ -81,6 +81,9 @@ test('the consultation page opens anonymously with the assistant, a mic and a te
   // The rigged woman's GLB is fetched and rendered; a failed asset would show
   // the still card instead.
   await expect.poll(() => modelStatuses[0], { timeout: 20000 }).toBe(200);
+  await expect(page.getByTestId('consult-avatar')).toHaveAttribute('data-avatar-ready', 'true', {
+    timeout: 30000,
+  });
   await expect(page.getByTestId('consult-avatar-fallback')).toHaveCount(0);
   await expect(page.getByTestId('consult-state')).toBeVisible();
   await expect(page.getByTestId('consult-input')).toBeVisible();

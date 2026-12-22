@@ -136,8 +136,8 @@ export function CompanionChatPage({
   const aiName = consultant
     ? consultantName(consultant, lang)
     : fa
-      ? 'همراه عمومی'
-      : 'General companion';
+      ? 'نور'
+      : 'Noor';
   const specialty = consultant ? consultantSpecialty(consultant, lang) : null;
   const availability = hasLiveChat
     ? fa
