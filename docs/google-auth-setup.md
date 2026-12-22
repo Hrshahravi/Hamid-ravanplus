@@ -65,19 +65,33 @@ id into `wrangler.toml` before `wrangler deploy`, and applies
 `worker/schema.sql`. Without the Cloudflare secrets the Worker still deploys
 and the account endpoints answer 503 honestly.
 
-**Current deployed state (checked on 2026-12-21):** `GET /health` answers
-`{"ok":true,"ai":true,"model":"@cf/google/gemma-4-26b-a4b-it","rooms":8,"db":false,"google":false}`.
+**Current deployed state (checked on 2026-12-22):** `GET /health` answers
+`{"ok":true,"ai":true,"model":"@cf/google/gemma-4-26b-a4b-it","rooms":8,"thinking":"off","db":false,"google":false,"booking":false,"clinic":false}`.
 The token can deploy the Worker and reach Workers AI, but Cloudflare answered
-`Authentication error code 10000` for `/d1/database`, so the D1 binding was left
-out of that deploy. Anonymous sessions, stored conversations, the case file and
-therapist sharing therefore answer 503 in the published UI until the token can
-use D1. The UI names that state instead of pretending it saved anything.
+`Authentication error [code: 10000]` for `/d1/database`, so the D1 binding was left
+out of that deploy. Anonymous sessions, stored conversations, the case file,
+therapist sharing and the booking API therefore answer 503 in the published UI
+until the token can use D1. The UI names that state instead of pretending it
+saved anything.
 
 To unblock it: edit the Cloudflare API token in the dashboard to add
 **D1:Edit** (the existing Workers Scripts and Workers AI permissions stay),
 store it as the `CLOUDFLARE_API_TOKEN` GitHub secret, and run the Worker deploy
 workflow again. The workflow creates `ravanplus-auth`, applies the schema and
 writes its id into `wrangler.toml` before deploying.
+
+The booking API additionally needs two GitHub repository secrets, copied to the
+Worker by the deploy workflow without being printed: `CLINIC_API_TOKEN` (the
+clinic's own bearer token) and `CLINIC_CONTACT_KEY` (base64 of 32 random bytes,
+used to seal visitor contact details). Until both exist, `POST /api/requests`
+answers 503 and the site's receipt says the request stayed local and did not
+reach the clinic. `VITE_BOOKING_API_URL` is set to the Worker origin in
+`deploy.yml`; only a `sent-to-clinic` response is shown as delivered.
+
+The workflow log currently also reports `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` as not configured; `/auth/google` answers 503 honestly.
+The therapist provisioning workflow needs `THERAPIST_ACCESS_CODE` as a GitHub
+secret; until D1 is available no therapist row is created.
 
 No new Cloudflare secret is needed for anonymous sessions: the token is random
 and only its hash is stored, so there is no signing secret.

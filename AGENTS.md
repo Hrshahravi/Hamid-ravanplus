@@ -100,9 +100,13 @@ Never write `continue-on-error` for a gate that gates a release once it passes. 
 
 ## 8. The prepared server, and what must not be claimed
 
-`server/` is a real, tested booking service for the clinic side. It is **not deployed**, and the
-published site does not talk to it. Keep it that way until a host, a clinic token and a contact key
-actually exist — a request must never be reported as delivered when it was not.
+`server/` is a real, tested booking service for the clinic side. The published
+site's booking flow now calls the same `/api/requests` contract on the existing
+Cloudflare Worker, which needs `DB`, `CLINIC_CONTACT_KEY` and `CLINIC_API_TOKEN`;
+until those are configured the Worker answers 503 and the receipt says the
+request stayed local and did not reach the clinic — a request is never reported
+as delivered when it was not. The Node service remains the host-independent
+reference implementation.
 
 - `server/booking.ts` seals a visitor's name and mobile number with AES-GCM under a server-only key,
   with the request reference as authenticated data; the clinic's list contains neither, and one contact

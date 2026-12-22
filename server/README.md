@@ -1,14 +1,21 @@
-# The clinic's booking service — prepared, not running
+# The clinic's booking service — prepared, and mirrored on the Worker
 
-This folder is a real, tested booking service for the clinic side of RavanPlus. It is **not
-deployed**, and nothing in the published site talks to it yet. It exists so that the missing piece is
-a deployment decision rather than a rewrite.
+This folder is a real, tested booking service for the clinic side of RavanPlus. The
+published site's booking flow now calls the same endpoints on the existing
+Cloudflare Worker (`/api/requests`), which uses D1 and the Worker secrets below.
+The Node service remains the host-independent reference implementation and is not
+running itself.
 
-## Why it is not running
+## Why the Node service is not running
 
-The public site is a static build on GitHub Pages: there is no server to receive a request, and no
-clinic token, encryption key or host has been provided. Those three things are not code, and inventing
-them would be worse than not having them.
+The public site is a static build on GitHub Pages: there is no server to receive a
+request, and no clinic host, token, encryption key or database host has been
+provided for this Node service. Those things are not code, and inventing them
+would be worse than not having them.
+
+The Worker route adds the same contract when `DB`, `CLINIC_CONTACT_KEY` and
+`CLINIC_API_TOKEN` are configured. Without them `/api/requests` answers 503, and
+the site's receipt says the request stayed local and did not reach the clinic.
 
 ## What it does
 
@@ -72,19 +79,25 @@ would take the GitHub Pages site down with it. The service lives beside the site
 
 ## Connecting the site to it
 
-`src/api/bookingTransport.ts` is the one place the browser talks to this service. It stays on the
-local path (`localStorage`, labelled “awaiting clinic confirmation”) until a base URL is configured,
-so the current behaviour is unchanged and no request is silently lost.
+`src/api/bookingTransport.ts` is the one place the browser talks to this service.
+`deploy.yml` builds the site with `VITE_BOOKING_API_URL` pointing at the existing
+Worker, and the receipt distinguishes “sent to clinic” from “stored here only”.
+The local path is used only when no base URL is configured; a 503, timeout or
+network error is reported as local-only and never as a delivered booking.
 
-To connect it: publish the service, set its base URL in the site's build (`VITE_API_BASE_URL`), and
-pass it to `deliverRequest`. Until then every request stays in the visitor's own browser and says so.
+The Worker's booking endpoints are the same:
+- `POST /api/requests` (visitor; needs `DB` and `CLINIC_CONTACT_KEY`)
+- `GET /api/requests` (clinic bearer token; no name or phone number)
+- `GET /api/requests/:reference/contact` (clinic bearer token)
+- `PATCH /api/requests/:reference` (clinic bearer token)
 
 ## Missing, and needed from the clinic
 
-1. A host for this service and its address.
-2. `CLINIC_API_TOKEN` (a long random value), `CLINIC_CONTACT_KEY` (32 bytes, base64), and the
-   allowed origin.
-3. A real database if the clinic wants records to survive a restart: the current store is in memory.
-   The `BookingStore` interface in `server/booking.ts` is what any database has to satisfy.
-4. A retention rule: how long a confirmed or cancelled request is kept, and who may open a contact.
-5. A written clinic procedure for answering a request, because the software cannot promise a time.
+1. **D1:Edit** on the Cloudflare API token, so the Worker can create `ravanplus-auth`,
+   apply `worker/schema.sql` and bind `DB`. The workflow currently reports the exact
+   Cloudflare error `Authentication error [code: 10000]` for `/d1/database`.
+2. `CLINIC_API_TOKEN` (the clinic's own long random bearer token) and
+   `CLINIC_CONTACT_KEY` (base64 of 32 random bytes) as GitHub repository secrets;
+   the Worker deploy copies them to Worker secrets without printing them.
+3. A retention rule: how long a confirmed or cancelled request is kept, and who may open a contact.
+4. A written clinic procedure for answering a request, because the software cannot promise a time.
