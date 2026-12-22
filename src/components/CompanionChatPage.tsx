@@ -391,6 +391,7 @@ export function CompanionChatPage({
           <DoctorHologram
             lang={lang}
             state={hologramState}
+            viseme={voice.viseme}
             accentHex={roomDef?.accentHex ?? '#8ee7e1'}
             name={aiName}
           />

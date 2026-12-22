@@ -3,19 +3,24 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import {
+  installPsychologistTargets,
+  preparePsychologistMorphs,
+  PSYCHOLOGIST_MODEL,
+  relaxPsychologistArms,
+} from '../avatar/psychologist';
 
 /*
- * The people of the child and adolescent room.
+ * The people of the clinic rooms.
  *
- * Three different rigged human characters, not one avatar with three tints:
+ * The therapist is the same Noor as the chat and consultation pages: the shared
+ * CC0 "Casual Woman" GLB (public/models/ravanplus-clinician.glb), seated in the
+ * room's own chair or posed at its desk. The adolescent and the child keep the
+ * Ready Player Me avatar and the smaller CC0 character so the other rooms still
+ * hold more than one person.
  *
- *   therapist   the Mixamo woman that ships with three.js, in her own clothes
- *   adolescent  the Ready Player Me avatar, in his own clothes
- *   child       the smaller CC0 character, scaled to a child's height
- *
- * Each is a real GLB from three.js's own example assets, under public/models,
- * fetched once on first use and cloned per person, so nothing of it is in the
- * application shell.
+ * Each is a real GLB under public/models, fetched once on first use and cloned
+ * per person, so nothing of it is in the application shell.
  *
  * A seated person is posed bone by bone — thighs forward out of the hips, knees
  * closed, forearms on the lap — then set by the hips on the seat height and
@@ -32,7 +37,7 @@ interface ModelSpec {
 }
 
 const MODELS: Record<Human, ModelSpec> = {
-  therapist: { file: 'models/psychologist.glb', height: 1.68 },
+  therapist: { file: PSYCHOLOGIST_MODEL, height: 1.7 },
   adolescent: { file: 'models/avatar.glb', height: 1.72 },
   child: { file: 'models/kira.glb', height: 1.24 },
 };
@@ -58,6 +63,13 @@ function load(file: string): Promise<Asset | null> {
     new GLTFLoader().load(
       modelUrl(file),
       (gltf) => {
+        if (file === PSYCHOLOGIST_MODEL) {
+          try {
+            preparePsychologistMorphs(gltf.scene);
+          } catch {
+            // The rig still renders; only the room's unused mouth shapes are lost.
+          }
+        }
         const box = new THREE.Box3().setFromObject(gltf.scene);
         const height = box.getSize(new THREE.Vector3()).y;
         resolve({
@@ -220,6 +232,10 @@ export function Avatar({
         mesh.receiveShadow = true;
       }
     });
+    if (human === 'therapist') {
+      installPsychologistTargets(clone);
+      relaxPsychologistArms(clone);
+    }
     pose(clone, { seat, height: spec.height, ownHeight: asset.height });
     // The pose placed the clone in the model's own units, so its offset is scaled
     // with it: scaling a clone without scaling its offset lifts a seated person

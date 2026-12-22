@@ -58,7 +58,7 @@ test('the consultation page opens anonymously with the assistant, a mic and a te
   const errors: string[] = [];
   const modelStatuses: number[] = [];
   page.on('response', (response) => {
-    if (response.url().endsWith('/models/ravanplus-psychologist.glb')) {
+    if (response.url().endsWith('/models/ravanplus-clinician.glb')) {
       modelStatuses.push(response.status());
     }
   });

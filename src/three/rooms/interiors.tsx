@@ -20,6 +20,7 @@ import {
   wallWash,
 } from './finishes';
 import { ChildAdolescentRoom } from './childRoom';
+import { Avatar } from './characters';
 import {
   Armchair,
   Artwork,
@@ -49,7 +50,6 @@ import {
   TaskChair,
 } from './furniture';
 import {
-  ASSESSOR,
   CHILD,
   CLIENT_MAN,
   CLIENT_WOMAN,
@@ -59,7 +59,6 @@ import {
   MOTHER,
   Person,
   RECOVERY_VISITOR,
-  THERAPIST,
 } from './people';
 
 /*
@@ -533,7 +532,7 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
       {frame.occupied && (
         <>
           <Person at={[centre[0] - 1.3, centre[1]]} facing={Math.PI / 2} pose="chair" figure={RECOVERY_VISITOR} detail={detail} animate={frame.active} />
-          <Person at={[centre[0] + 1.3, centre[1]]} facing={-Math.PI / 2} pose="chair" figure={THERAPIST} detail={detail} />
+          <Avatar human="therapist" at={[centre[0] + 1.3, centre[1]]} facing={-Math.PI / 2} seat={0.46} animate={frame.active} />
         </>
       )}
       {frame.active && (
@@ -583,7 +582,7 @@ function FamilyRoom({ frame }: { frame: Frame }) {
         <>
           <Person at={[centre[0] - 0.75, zc - 2.95]} facing={0} pose="chair" figure={MOTHER} detail={detail} />
           <Person at={[centre[0] + 0.75, zc - 2.95]} facing={0} pose="chair" figure={FATHER} detail={detail} />
-          <Person at={[centre[0] - 2.05, centre[1] + 1.5]} facing={Math.PI / 2.5} pose="chair" figure={THERAPIST} detail={detail} animate={frame.active} />
+          <Avatar human="therapist" at={[centre[0] - 2.05, centre[1] + 1.5]} facing={Math.PI / 2.5} seat={0.46} animate={frame.active} />
         </>
       )}
       {frame.active && (
@@ -632,7 +631,7 @@ function IndividualRoom({ frame }: { frame: Frame }) {
       {/* The psychologist behind the desk, and the person they are seeing. */}
       {frame.occupied && (
         <>
-          <Person at={[into(7.15), zc - 0.2]} facing={facingCorridor} pose="desk" figure={THERAPIST} detail={detail} />
+          <Avatar human="therapist" at={[into(7.15), zc - 0.2]} facing={facingCorridor} seat={0.5} animate={frame.active} />
           <Person at={[into(4.55), zc + 0.55]} facing={facingOuter} pose="chair" figure={CLIENT_WOMAN} detail={detail} animate={frame.active} />
         </>
       )}
@@ -672,7 +671,10 @@ function CalmRoom({ frame }: { frame: Frame }) {
       {/* A paper pendant low over the centre, and one person seated on the floor. */}
       <PendantLamp at={[centre[0], zc - 0.1]} y={2.3} radius={0.34} color="#f4e7cd" />
       {frame.occupied && (
-        <Person at={[centre[0] + 1.5, zc + 0.1]} facing={-Math.PI / 2} pose="floor" figure={CLIENT_WOMAN} detail={detail} animate={frame.active} />
+        <>
+          <Avatar human="therapist" at={[centre[0] - 1.35, zc + 1.0]} facing={Math.PI / 2} seat={0.18} animate={frame.active} />
+          <Person at={[centre[0] + 1.5, zc + 0.1]} facing={-Math.PI / 2} pose="floor" figure={CLIENT_WOMAN} detail={detail} animate={frame.active} />
+        </>
       )}
       {frame.active && (
         <spotLight position={[centre[0], 2.8, centre[1]]} angle={0.66} penumbra={0.95} intensity={6} distance={8} color="#f6ecd6" castShadow={false} />
@@ -718,13 +720,26 @@ function GroupRoom({ frame }: { frame: Frame }) {
         const angle = (index / seats) * Math.PI * 2;
         const x = centre[0] + Math.cos(angle) * 2.0;
         const z = centre[1] + Math.sin(angle) * 2.0;
+        const facing = Math.atan2(centre[0] - x, centre[1] - z);
+        if (index === 0) {
+          return (
+            <Avatar
+              key="circle-therapist"
+              human="therapist"
+              at={[x, z]}
+              facing={facing}
+              seat={0.46}
+              animate={frame.active}
+            />
+          );
+        }
         return (
           <Person
             key={`circle-person-${index}`}
             at={[x, z]}
-            facing={Math.atan2(centre[0] - x, centre[1] - z)}
+            facing={facing}
             pose="group"
-            figure={index === 0 ? THERAPIST : index % 2 === 0 ? GROUP_MEMBER : GROUP_MEMBER_TWO}
+            figure={index % 2 === 0 ? GROUP_MEMBER : GROUP_MEMBER_TWO}
             detail={detail}
             animate={frame.active && index % 2 === 0}
           />
@@ -793,7 +808,7 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
 
       {frame.occupied && (
         <>
-          <Person at={[into(7.25), zc - 0.4]} facing={facingCorridor} pose="desk" figure={ASSESSOR} detail={detail} />
+          <Avatar human="therapist" at={[into(7.25), zc - 0.4]} facing={facingCorridor} seat={0.5} animate={frame.active} />
           <Person at={[into(4.65), zc - 1.1]} facing={facingOuter} pose="chair" figure={CLIENT_MAN} detail={detail} animate={frame.active} />
         </>
       )}
@@ -840,7 +855,7 @@ function TraumaRoom({ frame }: { frame: Frame }) {
       {frame.occupied && (
         <>
           <Person at={[centre[0] - 1.7, centre[1] + 1.4]} facing={Math.PI / 2.2} pose="group" figure={RECOVERY_VISITOR} detail={detail} animate={frame.active} />
-          <Person at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} pose="group" figure={THERAPIST} detail={detail} />
+          <Avatar human="therapist" at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} seat={0.46} animate={frame.active} />
         </>
       )}
       {frame.active && (

@@ -2,26 +2,30 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { LocaleCode } from '../../types/mindsync';
 import type { AvatarViseme } from '../../voice/avatarVisemes';
 import { detectQualityProfile, isWebGLAvailable, renderPixelRatio } from '../quality';
 import type { QualityProfile } from '../quality';
+import {
+  installPsychologistTargets,
+  loadPsychologistAsset,
+  psychologistBone,
+  relaxPsychologistArms,
+  type PsychologistAsset,
+} from '../avatar/psychologist';
 
 /*
- * The RavanPlus psychologist avatar is a new rigged GLB built by
- * scripts/buildAvatar.py from a CC0 realistic base and its own newly modelled
- * clinic badge (public/models/ravanplus-psychologist.glb). It is not the old
- * Mixamo woman in public/models/psychologist.glb. It is an AI assistant, not a
- * licensed person.
+ * The RavanPlus psychologist avatar is the shared CC0 "Casual Woman" GLB
+ * (public/models/ravanplus-clinician.glb), the same woman the chat page and
+ * the eight clinic rooms show. It is an AI assistant, not a licensed person.
  *
- * Its head and available mouth controls follow the real conversation state;
- * when the browser reports a character boundary, the matching Persian viseme
- * blendshape (aa/E/I/O/U) is driven from that boundary. A browser without
- * boundaries falls back to a letter clock from the same answer. The model is
- * lazy-loaded, and reduced motion, missing WebGL or a failed asset shows a still
- * card.
+ * The GLB ships with 54 bones (including fingers), 242k triangles, walk and
+ * run clips and no facial blendshapes; the shared loader builds mouth, smile
+ * and blink targets from the head's own vertices. The mouth follows the same
+ * Persian viseme hook as before, driven by a browser boundary or the answer's
+ * own letter clock. The model is lazy-loaded, and reduced motion, missing
+ * WebGL or a failed asset shows a still card.
  */
 
 export type ConsultState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
@@ -42,29 +46,9 @@ const STATE_EN: Record<ConsultState, string> = {
   error: 'Not connected — carry on in text',
 };
 
-interface ConsultantAsset {
-  scene: THREE.Group;
-}
-
 interface FaceControl {
   mesh: THREE.Mesh;
   index: number;
-}
-
-let consultantAssetRequest: Promise<ConsultantAsset | null> | null = null;
-
-function loadConsultantAsset(): Promise<ConsultantAsset | null> {
-  if (consultantAssetRequest) return consultantAssetRequest;
-  consultantAssetRequest = new Promise((resolve) => {
-    const url = new URL('models/ravanplus-psychologist.glb', document.baseURI).href;
-    new GLTFLoader().load(
-      url,
-      (gltf) => resolve({ scene: gltf.scene }),
-      undefined,
-      () => resolve(null),
-    );
-  });
-  return consultantAssetRequest;
 }
 
 function SceneBoundary({ fallback, children }: { fallback: ReactNode; children: ReactNode }) {
@@ -102,13 +86,17 @@ function HumanFigure({
   const fallbackMouthControls = useRef<FaceControl[]>([]);
   const smileControls = useRef<FaceControl[]>([]);
   const blinkControls = useRef<FaceControl[]>([]);
-  const [asset, setAsset] = useState<ConsultantAsset | null>(null);
+  const [asset, setAsset] = useState<PsychologistAsset | null>(null);
   const nextBlink = useRef(2.2);
   const blinkLeft = useRef(0);
+  const armLeft = useRef<THREE.Bone | null>(null);
+  const armRight = useRef<THREE.Bone | null>(null);
+  const armLeftBase = useRef(new THREE.Euler());
+  const armRightBase = useRef(new THREE.Euler());
 
   useEffect(() => {
     let alive = true;
-    void loadConsultantAsset().then((loaded) => {
+    void loadPsychologistAsset().then((loaded) => {
       if (!alive) return;
       if (!loaded) {
         onAssetFailure();
@@ -124,6 +112,14 @@ function HumanFigure({
   const figure = useMemo(() => {
     if (!asset) return null;
     const clone = cloneRig(asset.scene) as THREE.Group;
+    installPsychologistTargets(clone);
+    relaxPsychologistArms(clone);
+    const leftArm = psychologistBone(clone, 'LeftArm');
+    const rightArm = psychologistBone(clone, 'RightArm');
+    armLeft.current = leftArm;
+    armRight.current = rightArm;
+    if (leftArm) armLeftBase.current.copy(leftArm.rotation);
+    if (rightArm) armRightBase.current.copy(rightArm.rotation);
     const bounds = new THREE.Box3().setFromObject(clone);
     const height = bounds.getSize(new THREE.Vector3()).y;
     const scale = height > 0.1 ? 1.12 / height : 0.66;
@@ -183,6 +179,8 @@ function HumanFigure({
     () => () => {
       head.current = null;
       jaw.current = null;
+      armLeft.current = null;
+      armRight.current = null;
       visemeControls.current = {};
       fallbackMouthControls.current = [];
       smileControls.current = [];
@@ -234,11 +232,16 @@ function HumanFigure({
     /*
      * Lip movement follows the viseme the speech hook measured from the
      * answer's own letters (a browser boundary) or, when there is no boundary,
-     * its fallback letter clock. The mouth shapes are eased so one shape never
-     * snaps into the next.
+     * its fallback letter clock. The shapes are eased so one never snaps into
+     * the next. This GLB carries no viseme blendshapes, so its single
+     * mouthOpen target is scaled by the same viseme; the older GLBs' five
+     * viseme shapes are still driven when they are present.
      */
     const viseme: AvatarViseme = state === 'speaking' ? visemeRef.current : 'rest';
     const shapeEase = Math.min(1, delta * 14);
+    const hasVisemeShapes = (['aa', 'E', 'I', 'O', 'U'] as const).some(
+      (name) => (visemeControls.current[name]?.length ?? 0) > 0,
+    );
     for (const name of ['aa', 'E', 'I', 'O', 'U'] as const) {
       const target = viseme === name ? 0.72 : 0;
       for (const control of visemeControls.current[name] ?? []) {
@@ -248,9 +251,23 @@ function HumanFigure({
           current + (target - current) * shapeEase;
       }
     }
+    const mouthAmount: Record<AvatarViseme, number> = {
+      aa: 0.55,
+      E: 0.3,
+      I: 0.18,
+      O: 0.48,
+      U: 0.4,
+      rest: 0,
+    };
     const fallbackOpen =
-      state === 'speaking' && viseme === 'rest'
-        ? 0.10 + 0.20 * Math.abs(Math.sin(time * 6.8))
+      state === 'speaking'
+        ? hasVisemeShapes
+          ? viseme === 'rest'
+            ? 0.10 + 0.20 * Math.abs(Math.sin(time * 6.8))
+            : 0
+          : viseme === 'rest'
+            ? 0.18 + 0.24 * Math.abs(Math.sin(time * 6.8))
+            : mouthAmount[viseme] * (0.88 + 0.12 * Math.abs(Math.sin(time * 9)))
         : 0;
     for (const control of fallbackMouthControls.current) {
       if (!control.mesh.morphTargetInfluences) continue;
@@ -274,6 +291,15 @@ function HumanFigure({
       jaw.current.rotation.x +=
         (jawBase.current + jawOpen - jaw.current.rotation.x) * Math.min(1, delta * 12);
     }
+    // The hands stay relaxed at the sides and lift a little with an answer.
+    const gesture =
+      state === 'speaking'
+        ? Math.sin(time * 1.8) * 0.035
+        : state === 'listening'
+          ? 0.012 + Math.sin(time * 0.8) * 0.008
+          : Math.sin(time * 0.55) * 0.008;
+    if (armLeft.current) armLeft.current.rotation.z = armLeftBase.current.z + gesture;
+    if (armRight.current) armRight.current.rotation.z = armRightBase.current.z - gesture;
     for (const control of blinkControls.current) {
       if (control.mesh.morphTargetInfluences) control.mesh.morphTargetInfluences[control.index] = blink;
     }
@@ -288,7 +314,7 @@ function HumanFigure({
 }
 
 /** The consultation room: warm walls, a soft lamp, a window and a plant. */
-function ClinicRoom() {
+function ClinicRoom({ accentHex }: { accentHex: string }) {
   return (
     <>
       <mesh position={[0, 0, -1.4]}>
@@ -337,15 +363,21 @@ function ClinicRoom() {
           <meshStandardMaterial color="#3f6e4c" roughness={0.85} />
         </mesh>
       ))}
+      {/* A tiny room-specific lamp, so the active room is felt and not only read. */}
+      <pointLight position={[1.3, 0.9, 0.2]} intensity={2.4} color={accentHex} distance={4} decay={2} />
+      <mesh position={[-1.86, 1.35, -0.42]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[0.18, 0.18]} />
+        <meshStandardMaterial color={accentHex} emissive={accentHex} emissiveIntensity={0.8} roughness={0.5} />
+      </mesh>
     </>
   );
 }
 
-function Framed() {
+function Framed({ lookAtY = 0.68 }: { lookAtY?: number }) {
   const camera = useThree((state) => state.camera);
   useEffect(() => {
-    camera.lookAt(0, 0.68, 0);
-  }, [camera]);
+    camera.lookAt(0, lookAtY, 0);
+  }, [camera, lookAtY]);
   return null;
 }
 
@@ -354,11 +386,15 @@ function Scene({
   visemeRef,
   profile,
   onAssetFailure,
+  accentHex,
+  lookAtY,
 }: {
   stateRef: { current: ConsultState };
   visemeRef: { current: AvatarViseme };
   profile: Exclude<QualityProfile, 'accessible'>;
   onAssetFailure: () => void;
+  accentHex: string;
+  lookAtY: number;
 }) {
   return (
     <>
@@ -366,8 +402,8 @@ function Scene({
       <hemisphereLight args={['#f4edd8', '#7b6249', 0.7]} />
       <pointLight position={[-1.6, 1.5, 1.4]} intensity={22} color="#ffe8c0" distance={9} decay={2} />
       <pointLight position={[1.4, 1.2, 1.8]} intensity={9} color="#e6f0ff" distance={8} decay={2} />
-      <Framed />
-      <ClinicRoom />
+      <Framed lookAtY={lookAtY} />
+      <ClinicRoom accentHex={accentHex} />
       <HumanFigure stateRef={stateRef} visemeRef={visemeRef} onAssetFailure={onAssetFailure} />
       {profile !== 'low' && (
         <mesh position={[0, -1.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
@@ -380,10 +416,10 @@ function Scene({
 }
 
 /** The still card shown with WebGL missing, reduced motion or a failed model. */
-function StillConsultant({ label }: { label: string }) {
+function StillConsultant({ label, testId }: { label: string; testId: string }) {
   return (
     <div
-      data-testid="consult-avatar-fallback"
+      data-testid={testId}
       role="img"
       aria-label={label}
       className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-3xl bg-[linear-gradient(180deg,#e8dfd0_0%,#d3c2ad_62%,#806e5b_62%,#6f5a47_100%)]"
@@ -418,10 +454,17 @@ export function ConsultantAvatar({
   lang,
   state,
   viseme = 'rest',
+  variant = 'consult',
+  accentHex = '#8ee7e1',
+  name,
 }: {
   lang: LocaleCode;
   state: ConsultState;
   viseme?: AvatarViseme;
+  /** The chat page keeps its own doctor-hologram test ids and compact stage. */
+  variant?: 'consult' | 'chat';
+  accentHex?: string;
+  name?: string;
 }) {
   const [webgl, setWebgl] = useState(false);
   const [profile, setProfile] = useState<QualityProfile>('accessible');
@@ -430,6 +473,7 @@ export function ConsultantAvatar({
   stateRef.current = state;
   const visemeRef = useRef<AvatarViseme>(viseme);
   visemeRef.current = viseme;
+  const chat = variant === 'chat';
 
   useEffect(() => {
     setWebgl(isWebGLAvailable());
@@ -437,10 +481,15 @@ export function ConsultantAvatar({
   }, []);
 
   const onAssetFailure = useCallback(() => setAssetFailed(true), []);
-  const label =
-    lang === 'fa'
-      ? `همراه هوش مصنوعی سه‌بعدی روان‌پلاس — ${STATE_FA[state]}`
-      : `RavanPlus 3D AI companion — ${STATE_EN[state]}`;
+  const stateLabel = lang === 'fa' ? STATE_FA[state] : STATE_EN[state];
+  const displayName = name ?? (lang === 'fa' ? 'نور' : 'Noor');
+  const label = chat
+    ? lang === 'fa'
+      ? `هولوگرام سه‌بعدی ${displayName} — ${stateLabel}`
+      : `3D hologram of ${displayName} — ${stateLabel}`
+    : lang === 'fa'
+      ? `همراه هوش مصنوعی سه‌بعدی روان‌پلاس — ${stateLabel}`
+      : `RavanPlus 3D AI companion — ${stateLabel}`;
   const draw3d = webgl && profile !== 'accessible' && !assetFailed;
   const dpr = useMemo(
     () =>
@@ -452,19 +501,35 @@ export function ConsultantAvatar({
         : 1,
     [draw3d, profile],
   );
+  const camera = chat
+    ? { position: [0, 0.86, 2.1] as [number, number, number], fov: 34 }
+    : { position: [0, 0.82, 2.2] as [number, number, number], fov: 34 };
+  const lookAtY = chat ? 0.72 : 0.68;
+  const fallbackTestId = chat ? 'doctor-hologram-fallback' : 'consult-avatar-fallback';
+  const stateTestId = chat ? 'doctor-hologram-state' : 'consult-state';
 
   return (
     <section
-      data-testid="consult-avatar"
+      data-testid={chat ? 'doctor-hologram' : 'consult-avatar'}
       aria-label={label}
-      className="relative flex flex-col gap-2 rounded-3xl border border-white/10 bg-white/[0.03] p-3 sm:p-4"
+      className={
+        chat
+          ? 'relative flex flex-col gap-1.5 rounded-3xl border border-white/10 bg-white/[0.03] p-3'
+          : 'relative flex flex-col gap-2 rounded-3xl border border-white/10 bg-white/[0.03] p-3 sm:p-4'
+      }
     >
-      <div className="consult-stage h-[300px] w-full overflow-hidden rounded-2xl sm:h-[380px] lg:h-[460px]">
+      <div
+        className={
+          chat
+            ? 'doctor-hologram-stage h-[170px] w-full overflow-hidden rounded-2xl sm:h-[260px]'
+            : 'consult-stage h-[300px] w-full overflow-hidden rounded-2xl sm:h-[380px] lg:h-[460px]'
+        }
+      >
         {draw3d ? (
-          <SceneBoundary fallback={<StillConsultant label={label} />}>
+          <SceneBoundary fallback={<StillConsultant label={label} testId={fallbackTestId} />}>
             <Canvas
               dpr={dpr}
-              camera={{ position: [0, 0.82, 2.2], fov: 34 }}
+              camera={camera}
               gl={{ antialias: profile === 'high', powerPreference: 'low-power' }}
               style={{ width: '100%', height: '100%' }}
             >
@@ -473,22 +538,38 @@ export function ConsultantAvatar({
                 visemeRef={visemeRef}
                 profile={profile as Exclude<QualityProfile, 'accessible'>}
                 onAssetFailure={onAssetFailure}
+                accentHex={accentHex}
+                lookAtY={lookAtY}
               />
             </Canvas>
           </SceneBoundary>
         ) : (
-          <StillConsultant label={label} />
+          <StillConsultant label={label} testId={fallbackTestId} />
         )}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <p data-testid="consult-state" role="status" className="text-xs font-medium text-sky-200">
-          {lang === 'fa' ? STATE_FA[state] : STATE_EN[state]}
+      <div
+        className={
+          chat
+            ? 'flex items-center justify-center gap-2 px-1'
+            : 'flex flex-wrap items-center justify-between gap-2 px-1'
+        }
+      >
+        <p
+          data-testid={stateTestId}
+          role="status"
+          className={
+            chat ? 'text-center text-[11px] text-sky-200' : 'text-xs font-medium text-sky-200'
+          }
+        >
+          {stateLabel}
         </p>
-        <p className="text-[11px] text-slate-400">
-          {lang === 'fa'
-            ? 'دستیار هوش مصنوعی — نه روان‌شناس دارای مجوز'
-            : 'AI assistant — not a licensed psychologist'}
-        </p>
+        {!chat && (
+          <p className="text-[11px] text-slate-400">
+            {lang === 'fa'
+              ? 'دستیار هوش مصنوعی — نه روان‌شناس دارای مجوز'
+              : 'AI assistant — not a licensed psychologist'}
+          </p>
+        )}
       </div>
     </section>
   );

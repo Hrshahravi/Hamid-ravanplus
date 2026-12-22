@@ -26,6 +26,13 @@ export interface ConsultantConfig {
 }
 
 /**
+ * One psychologist identity across all eight rooms: Noor. The room changes
+ * the specialty, tone and starters; it never changes the person.
+ */
+export const PSYCHOLOGIST_NAME_FA = 'نور';
+export const PSYCHOLOGIST_NAME_EN = 'Noor';
+
+/**
  * One configuration per specialty. Every consultant shares the same DeepSeek
  * model, but each carries its own scope, tone and hard boundaries, so switching
  * rooms switches the active consultant rather than a generic chatbot.
@@ -37,8 +44,8 @@ export const CONSULTANTS: ConsultantConfig[] = [
   {
     id: 'noor',
     roomId: 'child-adolescent',
-    nameEn: 'Noor',
-    nameFa: 'نور',
+    nameEn: PSYCHOLOGIST_NAME_EN,
+    nameFa: PSYCHOLOGIST_NAME_FA,
     specialtyEn: 'Child & adolescent psychology',
     specialtyFa: 'روان‌شناسی کودک و نوجوان',
     styleEn: 'Warm, short sentences, and always on the young person’s side.',
@@ -50,8 +57,8 @@ export const CONSULTANTS: ConsultantConfig[] = [
   {
     id: 'sahar',
     roomId: 'clinical-psychology',
-    nameEn: 'Sahar',
-    nameFa: 'سحر',
+    nameEn: PSYCHOLOGIST_NAME_EN,
+    nameFa: PSYCHOLOGIST_NAME_FA,
     specialtyEn: 'Clinical psychology',
     specialtyFa: 'روان‌شناسی بالینی',
     styleEn: 'Structured, evidence-informed, and clear about what is not a diagnosis.',
@@ -63,8 +70,8 @@ export const CONSULTANTS: ConsultantConfig[] = [
   {
     id: 'arash',
     roomId: 'individual-therapy',
-    nameEn: 'Arash',
-    nameFa: 'آرش',
+    nameEn: PSYCHOLOGIST_NAME_EN,
+    nameFa: PSYCHOLOGIST_NAME_FA,
     specialtyEn: 'Individual psychotherapy',
     specialtyFa: 'روان‌درمانی فردی',
     styleEn: 'Reflective and slow; one question at a time, no advice-giving rush.',
@@ -76,8 +83,8 @@ export const CONSULTANTS: ConsultantConfig[] = [
   {
     id: 'parisa',
     roomId: 'couples-family',
-    nameEn: 'Parisa',
-    nameFa: 'پریسا',
+    nameEn: PSYCHOLOGIST_NAME_EN,
+    nameFa: PSYCHOLOGIST_NAME_FA,
     specialtyEn: 'Couples & family therapy',
     specialtyFa: 'زوج‌درمانی و خانواده‌درمانی',
     styleEn: 'Fair to both sides, curious about the pattern between people.',
@@ -89,8 +96,8 @@ export const CONSULTANTS: ConsultantConfig[] = [
   {
     id: 'kian',
     roomId: 'sex-therapy',
-    nameEn: 'Kian',
-    nameFa: 'کیان',
+    nameEn: PSYCHOLOGIST_NAME_EN,
+    nameFa: PSYCHOLOGIST_NAME_FA,
     specialtyEn: 'Sex therapy & sexual health',
     specialtyFa: 'درمان مسائل جنسی و سلامت جنسی',
     styleEn: 'Respectful, non-judgemental, and clear about consent and age limits.',
@@ -102,8 +109,8 @@ export const CONSULTANTS: ConsultantConfig[] = [
   {
     id: 'mahsa',
     roomId: 'anxiety-stress',
-    nameEn: 'Mahsa',
-    nameFa: 'مهسا',
+    nameEn: PSYCHOLOGIST_NAME_EN,
+    nameFa: PSYCHOLOGIST_NAME_FA,
     specialtyEn: 'Anxiety, stress & emotional regulation',
     specialtyFa: 'اضطراب، استرس و تنظیم هیجان',
     styleEn: 'Calm and practical: one small exercise you can actually do today.',
@@ -115,8 +122,8 @@ export const CONSULTANTS: ConsultantConfig[] = [
   {
     id: 'roozbeh',
     roomId: 'trauma-grief',
-    nameEn: 'Roozbeh',
-    nameFa: 'روزبه',
+    nameEn: PSYCHOLOGIST_NAME_EN,
+    nameFa: PSYCHOLOGIST_NAME_FA,
     specialtyEn: 'Trauma, grief & crisis support',
     specialtyFa: 'تروما، سوگ و پشتیبانی بحران',
     styleEn: 'Slow and grounding, and it always opens the crisis path first.',
@@ -128,8 +135,8 @@ export const CONSULTANTS: ConsultantConfig[] = [
   {
     id: 'shirin',
     roomId: 'addiction',
-    nameEn: 'Shirin',
-    nameFa: 'شیرین',
+    nameEn: PSYCHOLOGIST_NAME_EN,
+    nameFa: PSYCHOLOGIST_NAME_FA,
     specialtyEn: 'Addiction & compulsive behaviors',
     specialtyFa: 'اعتیاد و رفتارهای وسواسی',
     styleEn: 'Direct and kind, and it never advises stopping or changing medication.',

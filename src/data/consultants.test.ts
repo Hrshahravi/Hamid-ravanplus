@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  CONSULTANTS,
+  PSYCHOLOGIST_NAME_EN,
+  PSYCHOLOGIST_NAME_FA,
+  consultantForRoom,
+  consultantName,
+  consultantSpecialty,
+} from './consultants.ts';
+import { ROOMS } from '../three/rooms/roomsData.ts';
+
+test('all eight clinic rooms share the same female psychologist identity', () => {
+  assert.equal(CONSULTANTS.length, 8);
+  assert.equal(PSYCHOLOGIST_NAME_FA, 'نور');
+  assert.equal(PSYCHOLOGIST_NAME_EN, 'Noor');
+  for (const room of ROOMS) {
+    const consultant = consultantForRoom(room.id);
+    assert.equal(consultant.roomId, room.id);
+    assert.equal(consultantName(consultant, 'fa'), PSYCHOLOGIST_NAME_FA);
+    assert.equal(consultantName(consultant, 'en'), PSYCHOLOGIST_NAME_EN);
+    assert.ok(consultantSpecialty(consultant, 'fa').length > 0, room.id);
+    assert.ok(consultantSpecialty(consultant, 'en').length > 0, room.id);
+  }
+});

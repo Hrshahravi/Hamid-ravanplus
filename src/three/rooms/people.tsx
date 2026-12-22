@@ -5,8 +5,8 @@ import { cushionSlab, roundedSlab } from './geometry';
 import { fabricFor, leatherFor } from './finishes';
 
 /*
- * The people of the clinic, for the seven rooms that do not use the rigged
- * avatar in ./characters.
+ * The people of the clinic, for the clients and group members of the seven rooms
+ * that do not use the rigged avatar in ./characters.
  *
  * These are modelled 3D figures, not billboards and not flat cut-outs: a head
  * with a brow, a nose, eyes, ears and hair, a neck, a torso in a jacket, arms
@@ -15,11 +15,11 @@ import { fabricFor, leatherFor } from './finishes';
  * consultation chair, on the floor, or round the group circle — and each one
  * breathes, looks up slowly and shifts a hand, so the room reads as occupied.
  *
- * They are hand-built rather than rigged GLB characters. A real rigged avatar
- * was in fact available and is used in the child room (see ./characters.tsx,
- * public/models/avatar.glb): it is a single model, so it gives one person's
- * face and wardrobe. These figures are what let eight rooms hold different
- * people, and they stay the fallback wherever a shared avatar would repeat.
+ * They are hand-built rather than rigged GLB characters. The one psychologist,
+ * Noor, is the shared rigged GLB in ./characters (public/models/
+ * ravanplus-clinician.glb), seated in every room; these figures are the
+ * clients and group members around her, so a room still holds several people
+ * without repeating the psychologist.
  */
 
 export type Pose = 'desk' | 'chair' | 'group' | 'floor' | 'standing';

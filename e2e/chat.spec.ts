@@ -13,6 +13,16 @@ import { expect, test, type Page } from '@playwright/test';
  */
 
 const CHAT = 'https://chat.invalid.test/chat';
+const ROOM_IDS = [
+  'child-adolescent',
+  'clinical-psychology',
+  'individual-therapy',
+  'couples-family',
+  'sex-therapy',
+  'anxiety-stress',
+  'trauma-grief',
+  'addiction',
+];
 
 /*
  * The product opens in Persian when no choice is stored, and this suite tests
@@ -254,6 +264,22 @@ test('the doctor hologram and the voice controls are on the chat page', async ({
   await expect(page.getByTestId('voice-input')).toBeVisible();
   await expect(page.getByTestId('voice-status')).toBeVisible();
   await expect(page.getByTestId('chat-disclosure')).toContainText('هوش مصنوعی');
+});
+
+test('all eight clinic rooms show the same female psychologist, Noor', async ({ page }) => {
+  await useStubApi(page);
+  await page.route(CHAT, async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
+  });
+
+  await page.goto('/#/chat');
+  for (const room of ROOM_IDS) {
+    await page.getByTestId(`chat-room-${room}`).click();
+    await expect(page).toHaveURL(new RegExp(`#/chat/${room}$`));
+    await expect(page.getByTestId('chat-ai-name')).toContainText('نور');
+    await expect(page.getByTestId('doctor-hologram')).toBeVisible();
+    await expect(page.getByTestId('doctor-hologram-state')).toHaveText('آماده — منتظر پیام شما');
+  }
 });
 
 for (const viewport of [

@@ -160,13 +160,20 @@ is signed, no card, count or profile may change because of the proposal.
 - Reset asks first (`chat-reset-confirm`) and clears only the conversation it was asked about.
   Composer: Enter sends, Shift+Enter starts a new line, the field and the send are closed while an
   answer is in flight, and a synchronous guard stops a repeated Enter sending twice.
-- `src/three/doctor/DoctorHologram.tsx` is a procedural Three.js / React Three Fiber doctor in a
-  medical coat, with a stethoscope, a badge, blinking eyes, a mouth that moves while the answer is
-  read aloud, and hands that lift with it. Its state follows the real conversation only
-  (`idle`, `listening`, `thinking`, `speaking`); it carries no clinical authority and never
-  answers by itself. No downloaded doctor avatar exists in this repository; nothing claims one.
-  Without WebGL or with reduced motion the same hologram is a still card, and the state sentence
-  stays readable.
+- `src/three/doctor/DoctorHologram.tsx` is the chat page's wrapper around the one
+  shared RavanPlus psychologist: the CC0 Grab3D woman in
+  `public/models/ravanplus-clinician.glb`, rendered by
+  `src/three/consult/ConsultantAvatar.tsx`. She is the same Noor on the chat
+  page, the consultation page and every clinic room; the room changes the
+  specialty, starters and accent, never the person. Her head and the runtime
+  `mouthOpen`/`smile`/`blink` targets follow the real conversation only
+  (`idle`, `listening`, `thinking`, `speaking`), and the mouth follows the
+  Persian viseme from `useSpeechVoice`; she carries no clinical authority and
+  never answers by itself. The GLB has 54 joints (including fingers), 242,433
+  triangles and `walk`/`run` clips, and no facial blendshapes of its own; the
+  file is inspected by `src/three/avatar/psychologistAsset.test.ts`. Without
+  WebGL or with reduced motion the same assistant is a still card, and the
+  state sentence stays readable.
 - `src/voice/useSpeechVoice.ts` uses only the browser's own speech engines: recognition turns
   speech into the visitor's message for the same send as typing, and synthesis reads the
   companion's answer aloud only when the visitor turns it on. A new answer interrupts the
