@@ -75,7 +75,6 @@ export function preparePsychologistMorphs(scene: THREE.Group): void {
   if (headIndex < 0) return;
 
   const world = new THREE.Vector3();
-  const target = new THREE.Vector3();
   const bounds = new THREE.Box3();
   bounds.makeEmpty();
   const headVertices: number[] = [];
@@ -149,6 +148,24 @@ export function preparePsychologistMorphs(scene: THREE.Group): void {
   }
   mouthCenterY = mouthIndices.length > 0 ? mouthCenterY / mouthIndices.length : 0;
 
+  /*
+   * The morph target is applied to the geometry's raw local position, before
+   * the head bone's skinning scales it up into the scene. Convert a world
+   * displacement back through the head bone's own skinning matrix, or the
+   * mouth vertices would fly hundreds of units up the face.
+   */
+  const headInverse = skinned.skeleton.boneInverses[headIndex];
+  const skinMatrix = new THREE.Matrix4().multiplyMatrices(
+    headBone.matrixWorld,
+    headInverse,
+  );
+  const rawToWorld = new THREE.Matrix4()
+    .copy(skinned.matrixWorld)
+    .multiply(skinned.bindMatrixInverse)
+    .multiply(skinMatrix)
+    .multiply(skinned.bindMatrix);
+  const worldToRaw = new THREE.Matrix3().setFromMatrix4(rawToWorld.invert());
+
   const build = (
     select: (world: THREE.Vector3, index: number) => THREE.Vector3 | null,
     iterate: number[],
@@ -159,11 +176,10 @@ export function preparePsychologistMorphs(scene: THREE.Group): void {
       world.applyMatrix4(skinned.matrixWorld);
       const move = select(world, index);
       if (!move) continue;
-      target.copy(world).add(move);
-      skinned.worldToLocal(target);
-      displacements[index * 3] = target.x - position.getX(index);
-      displacements[index * 3 + 1] = target.y - position.getY(index);
-      displacements[index * 3 + 2] = target.z - position.getZ(index);
+      const raw = move.applyMatrix3(worldToRaw);
+      displacements[index * 3] = raw.x;
+      displacements[index * 3 + 1] = raw.y;
+      displacements[index * 3 + 2] = raw.z;
     }
     return displacements;
   };
