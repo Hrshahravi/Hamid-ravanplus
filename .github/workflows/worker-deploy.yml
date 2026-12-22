@@ -30,6 +30,7 @@ on:
       - 'server/rooms.ts'
       - 'server/anonymous.ts'
       - 'server/caseRecord.ts'
+      - 'server/bookingApi.ts'
       - '.github/workflows/worker-deploy.yml'
 
 permissions:
@@ -134,6 +135,29 @@ jobs:
           fi
           if [ -n "$GOOGLE_CLIENT_SECRET" ]; then
             printf '%s' "$GOOGLE_CLIENT_SECRET" | npx --yes wrangler@4 secret put GOOGLE_CLIENT_SECRET
+          fi
+      # Optional clinic booking secrets: when the clinic has set them in the
+      # repository, they become Worker secrets and never reach a log or a file.
+      - name: Sync the optional clinic booking secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLINIC_API_TOKEN: ${{ secrets.CLINIC_API_TOKEN }}
+          CLINIC_CONTACT_KEY: ${{ secrets.CLINIC_CONTACT_KEY }}
+        shell: bash
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            exit 0
+          fi
+          if [ -n "$CLINIC_API_TOKEN" ]; then
+            printf '%s' "$CLINIC_API_TOKEN" | npx --yes wrangler@4 secret put CLINIC_API_TOKEN
+          else
+            echo "CLINIC_API_TOKEN is not configured; the clinic cannot read booking requests."
+          fi
+          if [ -n "$CLINIC_CONTACT_KEY" ]; then
+            printf '%s' "$CLINIC_CONTACT_KEY" | npx --yes wrangler@4 secret put CLINIC_CONTACT_KEY
+          else
+            echo "CLINIC_CONTACT_KEY is not configured; visitor booking requests answer 503."
           fi
       - name: Deploy the Worker
         env:

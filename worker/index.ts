@@ -62,6 +62,14 @@ import {
   validCorrection,
   type UserStatement,
 } from '../server/caseRecord.ts';
+import {
+  contactKeyBytes,
+  openContact,
+  publicBooking,
+  sealContact,
+  tokenMatches,
+  validateBookingPayload,
+} from '../server/bookingApi.ts';
 
 interface AiBinding {
   run: (model: string, input: unknown) => Promise<unknown>;
@@ -85,6 +93,8 @@ export interface Env {
   CHAT_MODEL?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  CLINIC_API_TOKEN?: string;
+  CLINIC_CONTACT_KEY?: string;
 }
 
 const MAX_BODY_BYTES = 8 * 1024;
@@ -113,7 +123,7 @@ const allow = (key: string, limit = RATE_LIMIT): boolean => {
 const cors = (origin: string) => ({
   'access-control-allow-origin': origin,
   'access-control-allow-credentials': 'true',
-  'access-control-allow-headers': 'content-type',
+  'access-control-allow-headers': 'authorization, content-type',
   'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'access-control-max-age': '86400',
   'x-content-type-options': 'nosniff',
@@ -318,6 +328,181 @@ async function logAccess(
   )
     .bind(`log_${crypto.randomUUID()}`, shareId, therapistId, userId, action, Date.now())
     .run();
+}
+
+const bearerOf = (request: Request): string => {
+  const header = request.headers.get('authorization') ?? '';
+  return header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+};
+
+const randomBookingReference = (): string => {
+  const value = crypto.getRandomValues(new Uint32Array(1))[0] % 9000;
+  return `RP-${new Date().getFullYear()}-${1000 + value}`;
+};
+
+/**
+ * The clinic's booking endpoints, on the same Worker and database.
+ *
+ * A visitor posts from the site with no token; the name and mobile number are
+ * sealed and only the clinic's bearer token can read the list or one contact.
+ * No list response ever carries a name or a phone number.
+ */
+async function handleBooking(
+  request: Request,
+  env: Env,
+  origin: string,
+  url: URL,
+): Promise<Response> {
+  const path = url.pathname;
+  const method = request.method;
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+
+  if (method === 'POST' && path === '/api/requests') {
+    if (!allow(`booking:${ip}`, 5)) {
+      return respond(429, { problem: 'Too many requests from this address. Try again later.' }, origin);
+    }
+    if (!env.DB) {
+      return respond(503, { problem: 'The account database is not configured on this deployment.' }, origin);
+    }
+    const contactKey = contactKeyBytes(env.CLINIC_CONTACT_KEY);
+    if (!contactKey) {
+      return respond(503, { problem: 'The clinic contact key is not configured on this deployment.' }, origin);
+    }
+    const body = await readJson(request);
+    if (!body.ok) return respond(body.status, { problem: body.problem }, origin);
+    const checked = validateBookingPayload(body.record);
+    if (!checked.ok) return respond(422, { problem: checked.problem }, origin);
+    const payload = checked.payload;
+    const db = env.DB;
+    let reference = '';
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const candidate = randomBookingReference();
+      const taken = await db
+        .prepare('SELECT reference FROM booking_requests WHERE reference = ?')
+        .bind(candidate)
+        .first<{ reference: string }>();
+      if (!taken) {
+        reference = candidate;
+        break;
+      }
+    }
+    if (!reference) {
+      return respond(503, { problem: 'A unique request reference could not be made; try again.' }, origin);
+    }
+    const stamp = new Date().toISOString();
+    const contact = await sealContact(contactKey, reference, {
+      fullName: payload.fullName,
+      mobile: payload.mobile,
+    });
+    await db
+      .prepare(
+        `INSERT INTO booking_requests
+           (reference, therapist_id, therapist_name_fa, mode, date, window, status, created_at, updated_at, contact)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending-confirmation', ?, ?, ?)`,
+      )
+      .bind(
+        reference,
+        payload.therapistId,
+        payload.therapistNameFa,
+        payload.mode,
+        payload.date,
+        payload.window,
+        stamp,
+        stamp,
+        contact,
+      )
+      .run();
+    return respond(
+      201,
+      {
+        request: {
+          reference,
+          therapistId: payload.therapistId,
+          therapistNameFa: payload.therapistNameFa,
+          mode: payload.mode,
+          date: payload.date,
+          window: payload.window,
+          status: 'pending-confirmation',
+          createdAt: stamp,
+          updatedAt: stamp,
+        },
+      },
+      origin,
+    );
+  }
+
+  if (!env.DB) {
+    return respond(503, { problem: 'The account database is not configured on this deployment.' }, origin);
+  }
+  const expected = (env.CLINIC_API_TOKEN ?? '').trim();
+  if (!expected) {
+    return respond(503, { problem: 'The clinic token is not configured on this deployment.' }, origin);
+  }
+  if (!(await tokenMatches(bearerOf(request), expected))) {
+    return respond(401, { problem: 'A clinic token is required.' }, origin);
+  }
+  if (!allow(`booking-read:${ip}`, 120)) {
+    return respond(429, { problem: 'Too many reads from this address.' }, origin);
+  }
+  const db = env.DB;
+
+  if (method === 'GET' && path === '/api/requests') {
+    const rows = await db
+      .prepare(
+        `SELECT reference, therapist_id, therapist_name_fa, mode, date, window, status, created_at, updated_at
+         FROM booking_requests ORDER BY created_at DESC LIMIT 500`,
+      )
+      .all<Record<string, unknown>>();
+    return respond(200, { requests: (rows.results ?? []).map(publicBooking) }, origin);
+  }
+
+  const contactMatch = /^\/api\/requests\/([A-Za-z0-9-]{4,40})\/contact$/.exec(path);
+  if (method === 'GET' && contactMatch) {
+    const contactKey = contactKeyBytes(env.CLINIC_CONTACT_KEY);
+    if (!contactKey) {
+      return respond(503, { problem: 'The clinic contact key is not configured on this deployment.' }, origin);
+    }
+    const row = await db
+      .prepare('SELECT contact FROM booking_requests WHERE reference = ?')
+      .bind(contactMatch[1])
+      .first<{ contact: string }>();
+    if (!row) return respond(404, { problem: 'No such request.' }, origin);
+    const contact = await openContact(contactKey, contactMatch[1], row.contact);
+    if (!contact) {
+      return respond(503, { problem: 'The request contact could not be opened.' }, origin);
+    }
+    return respond(200, { reference: contactMatch[1], ...contact }, origin);
+  }
+
+  const statusMatch = /^\/api\/requests\/([A-Za-z0-9-]{4,40})$/.exec(path);
+  if (method === 'PATCH' && statusMatch) {
+    const body = await readJson(request);
+    if (!body.ok) return respond(body.status, { problem: body.problem }, origin);
+    const status = body.record.status;
+    if (status !== 'confirmed' && status !== 'cancelled' && status !== 'pending-confirmation') {
+      return respond(
+        422,
+        { problem: 'The status must be pending-confirmation, confirmed or cancelled.' },
+        origin,
+      );
+    }
+    const stamp = new Date().toISOString();
+    await db
+      .prepare('UPDATE booking_requests SET status = ?, updated_at = ? WHERE reference = ?')
+      .bind(status, stamp, statusMatch[1])
+      .run();
+    const row = await db
+      .prepare(
+        `SELECT reference, therapist_id, therapist_name_fa, mode, date, window, status, created_at, updated_at
+         FROM booking_requests WHERE reference = ?`,
+      )
+      .bind(statusMatch[1])
+      .first<Record<string, unknown>>();
+    if (!row) return respond(404, { problem: 'No such request.' }, origin);
+    return respond(200, { request: publicBooking(row) }, origin);
+  }
+
+  return respond(404, { problem: 'No such endpoint.' }, origin);
 }
 
 /** Every private endpoint checks the session's own user before a row is read. */
@@ -969,9 +1154,15 @@ export default {
           thinking: 'off',
           db: Boolean(env.DB),
           google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+          booking: Boolean(env.DB && env.CLINIC_CONTACT_KEY),
+          clinic: Boolean(env.CLINIC_API_TOKEN),
         },
         origin,
       );
+    }
+
+    if (url.pathname.startsWith('/api/requests')) {
+      return handleBooking(request, env, origin, url);
     }
 
     if (url.pathname !== '/chat' || request.method !== 'POST') {

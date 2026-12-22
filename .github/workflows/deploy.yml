@@ -44,6 +44,9 @@ jobs:
           # The Worker's chat endpoint: `POST /chat`. An origin-only address
           # here sent every real message to `/` and the Worker answered 404.
           VITE_CHAT_API_URL: https://ravanplus-chat.hrshahravi.workers.dev/chat
+          # The booking endpoint on the same Worker; when it is unavailable the
+          # receipt says the request stayed local and did not reach the clinic.
+          VITE_BOOKING_API_URL: https://ravanplus-chat.hrshahravi.workers.dev
         run: npm run build
       - name: Verify build output
         run: |

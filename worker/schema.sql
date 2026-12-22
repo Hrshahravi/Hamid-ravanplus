@@ -119,3 +119,23 @@ CREATE TABLE IF NOT EXISTS account_merges (
   user_id TEXT NOT NULL,
   merged_at INTEGER NOT NULL
 );
+
+-- The clinic's booking requests. The visitor's name and mobile number are
+-- sealed with AES-GCM under CLINIC_CONTACT_KEY and bound to the reference; the
+-- clinic's list query never reads the contact column.
+CREATE TABLE IF NOT EXISTS booking_requests (
+  reference TEXT PRIMARY KEY,
+  therapist_id TEXT NOT NULL,
+  therapist_name_fa TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('online', 'in-person')),
+  date TEXT NOT NULL,
+  window TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending-confirmation'
+    CHECK (status IN ('pending-confirmation', 'confirmed', 'cancelled')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  contact TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS booking_requests_created ON booking_requests(created_at);
+CREATE INDEX IF NOT EXISTS booking_requests_status ON booking_requests(status, created_at);

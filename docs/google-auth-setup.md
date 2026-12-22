@@ -35,6 +35,11 @@ and no session token is kept in `localStorage`.
     Google account that already exists are merged only after the visitor's
     explicit confirmation; the Google account's own records are never
     overwritten).
+  - `POST /api/requests` (visitor booking request, sealed contact and D1
+    storage; answers 503 when the database or `CLINIC_CONTACT_KEY` is not
+    configured), `GET /api/requests` (clinic token, no name or phone number),
+    `GET /api/requests/:reference/contact` (clinic token, one sealed contact)
+    and `PATCH /api/requests/:reference` (clinic token, status only).
 - `src/api/accountClient.ts` — the browser's calls, always with credentials.
 - `src/components/PrivateCasePanel.tsx` — the private case file on the
   consultation page: make a summary, correct it, delete it, choose one

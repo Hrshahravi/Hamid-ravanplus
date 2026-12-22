@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { LocaleCode } from '../types/mindsync';
+import { deliverRequest } from '../api/bookingTransport';
 import {
   CREDENTIAL_FA,
   DEGREE_FA,
@@ -92,6 +93,9 @@ export interface BookingRequest {
   mobile?: string;
   status: 'pending-confirmation' | 'cancelled';
   createdAt: string;
+  /** Whether the clinic service accepted it; local-only never claims delivery. */
+  delivery?: 'local-only' | 'sent-to-clinic';
+  deliveryProblem?: string;
 }
 
 /*
@@ -767,7 +771,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     dialogRef.current?.focus();
   }, [open, step]);
 
-  const submit = () => {
+  const submit = async () => {
     if (!open || !date) return;
     const trimmedMobile = mobile.replace(/\s+/g, '');
     if (fullName.trim().length < 3 || !/^0?9\d{9}$/.test(trimmedMobile)) {
@@ -789,8 +793,24 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
       );
       return;
     }
+    const localReference = reference();
+    const delivered = await deliverRequest(
+      {
+        therapistId: open.id,
+        therapistNameFa: open.nameFa,
+        mode: bookingMode,
+        date,
+        window: windowSlot,
+        fullName: fullName.trim(),
+        mobile: trimmedMobile,
+      },
+      { baseUrl: import.meta.env?.VITE_BOOKING_API_URL },
+    );
     const request: BookingRequest = {
-      reference: reference(),
+      reference:
+        delivered.delivery === 'sent-to-clinic' && delivered.reference
+          ? delivered.reference
+          : localReference,
       therapistId: open.id,
       therapistNameFa: open.nameFa,
       mode: bookingMode,
@@ -800,16 +820,18 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
       mobile: trimmedMobile,
       status: 'pending-confirmation',
       createdAt: new Date().toISOString(),
+      delivery: delivered.delivery,
+      ...(delivered.problem ? { deliveryProblem: delivered.problem } : {}),
     };
     /*
      * Privacy: the name and mobile number are kept for this visit only.
      *
      * They were being written into localStorage with every request, which left a
      * real person's name and phone number on the device long after they had left
-     * the page. Nothing here can send them to the clinic anyway, so the saved
-     * record holds only what identifies the request — therapist, date, window,
-     * reference and status — and the contact details live in memory until the tab
-     * is closed.
+     * the page. The server keeps the contact sealed under its own key; this
+     * browser keeps only what identifies the request — therapist, date, window,
+     * reference, delivery and status — and the contact details live in memory
+     * until the tab is closed.
      */
     const { fullName: contactName, mobile: contactMobile, ...rest } = request;
     void contactName;
@@ -1282,8 +1304,8 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
           </h3>
           <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-xs leading-relaxed text-amber-100">
             {fa
-              ? 'این فهرست فقط در همین مرورگر ذخیره شده است و برای کلینیک ارسال نمی‌شود. هر درخواست تا زمانی که مرکز مشاوره بینش نوین آن را تأیید نکند، «در انتظار تأیید» است.'
-              : 'This list is stored in this browser only and is not sent to the clinic. Every request stays “awaiting confirmation” until the Binesh Novin centre confirms it.'}
+              ? 'این فهرست در همین مرورگر نگه داشته می‌شود. درخواستی که «ارسال‌شده به کلینیک» نشان داده شده به سرویس کلینیک رسیده و تا تأیید آن «در انتظار تأیید» است؛ درخواست «فقط در همین مرورگر» به کلینیک نرسیده است.'
+              : 'This list is kept in this browser. A request marked “sent to clinic” reached the clinic service and awaits its confirmation; one marked “stored here only” has not reached the clinic.'}
           </p>
           <ul className="space-y-2">
             {requests.map((request) => (
@@ -1303,7 +1325,9 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                 >
                   {request.status === 'cancelled'
                     ? fa ? 'لغو شده' : 'Cancelled'
-                    : fa ? 'در انتظار تأیید کلینیک' : 'Awaiting clinic confirmation'}
+                    : request.delivery === 'sent-to-clinic'
+                      ? fa ? 'ارسال‌شده؛ در انتظار تأیید کلینیک' : 'Sent; awaiting clinic confirmation'
+                      : fa ? 'فقط در همین مرورگر؛ به کلینیک نرسیده' : 'Stored here only; not sent to clinic'}
                 </span>
                 {request.status === 'pending-confirmation' && (
                   <button
@@ -1630,7 +1654,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   </button>
                   <button
                     type="button"
-                    onClick={submit}
+                    onClick={() => void submit()}
                     className="inline-flex min-h-[44px] flex-[2] items-center justify-center rounded-xl bg-emerald-200 text-sm font-semibold text-slate-950"
                   >
                     {fa ? 'ثبت درخواست' : 'Submit request'}
@@ -1647,9 +1671,13 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                 </p>
                 <p className="font-mono text-sm text-sky-100">{receipt.reference}</p>
                 <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-xs leading-relaxed text-amber-100">
-                  {fa
-                    ? 'این یک «درخواست» است، نه وقت تأییدشده. سامانهٔ نوبت‌دهی کلینیک به این نسخه متصل نیست؛ برای تأیید نهایی با مرکز مشاوره بینش نوین تماس بگیرید.'
-                    : 'This is a request, not a confirmed appointment. The clinic’s scheduling system is not connected to this build; contact the Binesh Novin centre to confirm.'}
+                  {receipt.delivery === 'sent-to-clinic'
+                    ? fa
+                      ? 'این یک «درخواست» است، نه وقت تأییدشده. درخواست به سرویس کلینیک رسید و تا تأیید کلینیک در انتظار است.'
+                      : 'This is a request, not a confirmed appointment. The clinic service received it and it awaits the clinic’s confirmation.'
+                    : fa
+                      ? 'این یک «درخواست» است، نه وقت تأییدشده. سرویس کلینیک در دسترس نبود؛ این درخواست فقط در همین مرورگر ذخیره شده و به کلینیک نرسیده است.'
+                      : 'This is a request, not a confirmed appointment. The clinic service was not available, so this request is stored only in this browser and has not reached the clinic.'}
                 </p>
                 <button
                   type="button"
