@@ -1,0 +1,48 @@
+name: Provision therapist access code
+
+# One colleague's access code is read from the repository secret
+# THERAPIST_ACCESS_CODE, hashed in Node and applied to D1 as a hash only.
+# The code is never printed, never committed and never part of an input.
+on:
+  workflow_dispatch:
+    inputs:
+      therapist:
+        description: 'Therapist id from src/data/therapists.ts (for example hatami)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Build the hash-only SQL
+        env:
+          THERAPIST_ACCESS_CODE: ${{ secrets.THERAPIST_ACCESS_CODE }}
+        shell: bash
+        run: |
+          if [ -z "$THERAPIST_ACCESS_CODE" ]; then
+            echo "THERAPIST_ACCESS_CODE is not configured in the repository secrets."
+            exit 1
+          fi
+          npx tsx scripts/provisionTherapist.ts --id "${{ inputs.therapist }}" --out therapist.sql
+          grep -q 'INSERT OR REPLACE INTO therapists' therapist.sql
+      - name: Apply the hash to the account database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets are missing; the therapist was not provisioned."
+            exit 1
+          fi
+          npx --yes wrangler@4 d1 execute ravanplus-auth --remote --file=therapist.sql --yes

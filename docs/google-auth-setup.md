@@ -84,23 +84,21 @@ colleague's row with their own access code. The `id` is the id used in
 `src/data/therapists.ts` (for example `hatami`), so the chosen colleague in the
 share form and the signed-in colleague are the same person.
 
-Hash the access code on a computer (the code itself is never stored):
+The access code is provisioned securely: it is read from the repository secret
+`THERAPIST_ACCESS_CODE` (or from stdin locally), never printed, hashed with
+SHA-256, and only the hash is written to D1 by the **Provision therapist access
+code** workflow:
 
 ```bash
-node -e "console.log(require('crypto').createHash('sha256').update(process.argv[1]).digest('hex'))" 'the-clinic-code'
+THERAPIST_ACCESS_CODE='the-clinic-code' npm run therapist:provision -- --id hatami
 ```
 
-Then, after the D1 binding exists, insert the row with the printed hash:
-
-```bash
-npx wrangler d1 execute ravanplus-auth --remote --command \
-  "INSERT OR REPLACE INTO therapists (id, display_name, directory_id, access_code_hash, created_at) VALUES ('hatami', 'منیره حاتمی', 'hatami', '<printed-hash>', CAST(strftime('%s','now') AS INTEGER) * 1000);"
-```
-
-The therapist signs in on the consultation page's «ورود درمانگر» panel with
-`the-clinic-code`, sees only records the visitor explicitly shared with that id,
-and the visitor can revoke any share afterwards. Keep the code out of source
-control and out of the browser bundle.
+Or run the **Provision therapist access code** workflow from GitHub Actions with
+the therapist id (for example `hatami`). The name and directory id come from the
+public directory, so no invented colleague can be provisioned. Keep the code out
+of source control and out of the browser bundle. Until the workflow succeeds,
+the table stays empty and a share is refused by the Worker with «No such
+therapist.».
 
 ## Google sign-in — still blocked on credentials
 
