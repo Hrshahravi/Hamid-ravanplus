@@ -152,8 +152,8 @@ export function preparePsychologistMorphs(scene: THREE.Group): void {
   const build = (
     select: (world: THREE.Vector3, index: number) => THREE.Vector3 | null,
     iterate: number[],
-  ): THREE.Float32Array => {
-    const displacements = new THREE.Float32Array(position.count * 3);
+  ): Float32Array => {
+    const displacements = new Float32Array(position.count * 3);
     for (const index of iterate) {
       skinned.getVertexPosition(index, world);
       world.applyMatrix4(skinned.matrixWorld);
