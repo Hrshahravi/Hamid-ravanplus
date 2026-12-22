@@ -149,19 +149,31 @@ export function contactKeyBytes(value: string | undefined): Uint8Array | null {
   }
 }
 
+const bytesOf = (bytes: Uint8Array): BufferSource => bytes as unknown as BufferSource;
+
 export async function sealContact(
   key: Uint8Array,
   reference: string,
   contact: BookingContact,
 ): Promise<string> {
-  const imported = await crypto.subtle.importKey('raw', key, { name: 'AES-GCM' }, false, ['encrypt']);
+  const imported = await crypto.subtle.importKey(
+    'raw',
+    bytesOf(key),
+    { name: 'AES-GCM' },
+    false,
+    ['encrypt'],
+  );
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const data = new TextEncoder().encode(JSON.stringify(contact));
   const encrypted = new Uint8Array(
     await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(reference) },
+      {
+        name: 'AES-GCM',
+        iv: bytesOf(iv),
+        additionalData: bytesOf(new TextEncoder().encode(reference)),
+      },
       imported,
-      data,
+      bytesOf(data),
     ),
   );
   return `v1.${base64UrlEncode(iv)}.${base64UrlEncode(encrypted)}`;
@@ -175,15 +187,21 @@ export async function openContact(
   const [version, ivPart, dataPart] = sealed.split('.');
   if (version !== 'v1' || !ivPart || !dataPart) return null;
   try {
-    const imported = await crypto.subtle.importKey('raw', key, { name: 'AES-GCM' }, false, ['decrypt']);
+    const imported = await crypto.subtle.importKey(
+      'raw',
+      bytesOf(key),
+      { name: 'AES-GCM' },
+      false,
+      ['decrypt'],
+    );
     const plain = await crypto.subtle.decrypt(
       {
         name: 'AES-GCM',
-        iv: base64UrlDecode(ivPart),
-        additionalData: new TextEncoder().encode(reference),
+        iv: bytesOf(base64UrlDecode(ivPart)),
+        additionalData: bytesOf(new TextEncoder().encode(reference)),
       },
       imported,
-      base64UrlDecode(dataPart),
+      bytesOf(base64UrlDecode(dataPart)),
     );
     const parsed = JSON.parse(new TextDecoder().decode(plain)) as {
       fullName?: unknown;
