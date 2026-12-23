@@ -13,13 +13,11 @@ root = textures_dir()
 fbx = os.path.join(root, 'Export', 'Business_Female_01_facial.fbx')
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.fbx(
-    filepath=fbx,
-    use_anim=True,
-    use_anim_optimize=False,
-    ignore_leaf_bones=False,
-    automatic_bone_orientation=False,
-)
+try:
+    bpy.ops.import_scene.fbx(filepath=fbx)
+except Exception as error:  # noqa: BLE001
+    print('FBX import attempt failed', error)
+    raise
 bpy.context.view_layer.update()
 
 texture_dir = os.path.join(root, 'Textures')
