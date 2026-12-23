@@ -19,10 +19,12 @@ import {
 /*
  * The people of the clinic rooms.
  *
- * The therapist is the same Noor as the chat and consultation pages: the shared
- * CC0 "Casual Woman" GLB (public/models/ravanplus-clinician.glb), seated in the
- * room's own chair or posed at its desk. The adolescent and the child keep the
- * Ready Player Me avatar and the smaller CC0 character so the other rooms still
+ * The therapist is the same Noor as the chat and consultation pages: the
+ * Microsoft Rocketbox Business_Female_01 (MIT) premium rig
+ * (public/models/ravanplus-noor-lite.glb, upgraded to the HD maps when ready,
+ * with the previous CC0 Grab3D woman as fallback), seated in the room's own
+ * chair or posed at its desk. The adolescent and the child keep the Ready
+ * Player Me avatar and the smaller CC0 character so the other rooms still
  * hold more than one person.
  *
  * Each is a real GLB under public/models, fetched once on first use and cloned
@@ -70,7 +72,8 @@ function load(file: string, renderer?: THREE.WebGLRenderer): Promise<Asset | nul
     // one parsed rig, with each room mounting its own clone.
     return loadPsychologistAsset(renderer, 'balanced').then((loaded) => {
       if (!loaded) return null;
-      const box = new THREE.Box3().setFromObject(loaded.scene);
+      loaded.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(loaded.scene, true);
       const height = box.getSize(new THREE.Vector3()).y;
       return {
         scene: loaded.scene,
@@ -125,13 +128,15 @@ const JOINTS: Record<string, string[]> = {
 };
 
 function bone(root: THREE.Object3D, joint: string): THREE.Object3D | null {
-  const names = JOINTS[joint] ?? [joint.toLowerCase()];
+  const names = (JOINTS[joint] ?? [joint.toLowerCase()]).map((part) =>
+    part.toLowerCase().replace(/[\s_-]/g, ''),
+  );
   let found: THREE.Object3D | null = null;
   root.traverse((node) => {
     if (found) return;
     const candidate = node as THREE.Bone;
     if (!candidate.isBone) return;
-    const name = candidate.name.toLowerCase();
+    const name = candidate.name.toLowerCase().replace(/[\s_-]/g, '');
     if (names.some((part) => name.endsWith(part))) found = candidate;
   });
   return found;
@@ -163,21 +168,34 @@ function pose(model: THREE.Group, { seat = 0, height, ownHeight }: Pose): void {
     node.rotation.y += y;
     node.rotation.z += z;
   };
+  const hipsBone = bone(model, 'hips');
+  const rocketbox = Boolean(hipsBone && hipsBone.name.toLowerCase().includes('bip01'));
+  const boundsOf = (target: THREE.Object3D) =>
+    new THREE.Box3().setFromObject(target, rocketbox);
 
   if (seat > 0) {
-    // Sitting: the thighs swing forward out of the hips, the knees close and the
-    // shins come down in front of the seat, so the feet reach the floor.
-    for (const side of ['left', 'right'] as const) {
-      turn(bone(model, `${side}Thigh`), 1.5, 0, 0);
-      turn(bone(model, `${side}Shin`), -1.45, 0, 0);
-      turn(bone(model, `${side}Foot`), 0.28, 0, 0);
-      // The upper arms rest beside the body, the forearms fold onto the lap.
-      turn(bone(model, `${side}Arm`), 0, 0, (side === 'left' ? 1 : -1) * 0.18);
-      turn(bone(model, `${side}ForeArm`), 0.55, 0, -0.1);
+    if (rocketbox) {
+      // Rocketbox Biped: the thigh's local Z is the sit hinge; the calf takes
+      // the opposite turn to hang down in front of the seat.
+      for (const side of ['left', 'right'] as const) {
+        turn(bone(model, `${side}Thigh`), 0, 0, 1.45);
+        turn(bone(model, `${side}Shin`), 0, 0, -1.45);
+      }
+    } else {
+      // Sitting: the thighs swing forward out of the hips, the knees close and the
+      // shins come down in front of the seat, so the feet reach the floor.
+      for (const side of ['left', 'right'] as const) {
+        turn(bone(model, `${side}Thigh`), 1.5, 0, 0);
+        turn(bone(model, `${side}Shin`), -1.45, 0, 0);
+        turn(bone(model, `${side}Foot`), 0.28, 0, 0);
+        // The upper arms rest beside the body, the forearms fold onto the lap.
+        turn(bone(model, `${side}Arm`), 0, 0, (side === 'left' ? 1 : -1) * 0.18);
+        turn(bone(model, `${side}ForeArm`), 0.55, 0, -0.1);
+      }
+      // A person who is sitting leans back a little rather than perching upright.
+      turn(bone(model, 'spine'), -0.06, 0, 0);
     }
-    // A person who is sitting leans back a little rather than perching upright.
-    turn(bone(model, 'spine'), -0.06, 0, 0);
-  } else {
+  } else if (!rocketbox) {
     for (const side of ['left', 'right'] as const) {
       // The arms come down out of the rest pose towards the body.
       turn(bone(model, `${side}Arm`), 0, 0, (side === 'left' ? 1 : -1) * 0.26);
@@ -188,11 +206,10 @@ function pose(model: THREE.Group, { seat = 0, height, ownHeight }: Pose): void {
   model.updateMatrixWorld(true);
 
   // A seated person is placed by the hips; a standing one by their feet.
-  const hips = seat > 0 ? bone(model, 'hips') : null;
-  if (hips) {
-    model.position.y += seat - hips.getWorldPosition(new THREE.Vector3()).y;
+  if (seat > 0 && hipsBone) {
+    model.position.y += seat - hipsBone.getWorldPosition(new THREE.Vector3()).y;
   } else {
-    model.position.y -= new THREE.Box3().setFromObject(model).min.y / scale;
+    model.position.y -= boundsOf(model).min.y / scale;
   }
 
   /*
@@ -201,7 +218,7 @@ function pose(model: THREE.Group, { seat = 0, height, ownHeight }: Pose): void {
    * by exactly that much: the feet rest on the floor instead of sinking in.
    */
   model.updateMatrixWorld(true);
-  const lowest = new THREE.Box3().setFromObject(model).min.y;
+  const lowest = boundsOf(model).min.y;
   if (lowest < -0.002) model.position.y -= lowest;
 }
 
@@ -268,7 +285,7 @@ export function Avatar({
     });
     if (human === 'therapist') {
       installPsychologistTargets(clone);
-      relaxPsychologistArms(clone, 0.22);
+      relaxPsychologistArms(clone);
     }
     const ownHeight = asset.height ?? spec.height;
     pose(clone, { seat, height: spec.height, ownHeight });

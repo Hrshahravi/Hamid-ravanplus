@@ -16,8 +16,9 @@ import { fabricFor, leatherFor } from './finishes';
  * breathes, looks up slowly and shifts a hand, so the room reads as occupied.
  *
  * They are hand-built rather than rigged GLB characters. The one psychologist,
- * Noor, is the shared rigged GLB in ./characters (public/models/
- * ravanplus-clinician.glb), seated in every room; these figures are the
+ * Noor, is the shared rigged premium GLB in ./characters
+ * (ravanplus-noor-lite.glb / ravanplus-noor-hd.glb, with the previous CC0
+ * Grab3D model as fallback), seated in every room; these figures are the
  * clients and group members around her, so a room still holds several people
  * without repeating the psychologist.
  */

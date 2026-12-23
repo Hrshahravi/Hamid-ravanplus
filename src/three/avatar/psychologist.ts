@@ -410,26 +410,36 @@ export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void
   root.traverse((node) => {
     const bone = node as THREE.Bone;
     if (!bone.isBone) return;
-    const name = bone.name.toLowerCase();
+    const raw = bone.name.toLowerCase();
+    const name = raw.replace(/[\s_-]/g, '');
+    const rocketbox = name.endsWith('lupperarm') || name.endsWith('rupperarm');
     const leftArm =
       name.endsWith('leftarm') ||
-      name.endsWith('l upperarm') ||
-      name.endsWith('left upperarm');
+      name.endsWith('lupperarm') ||
+      name.endsWith('leftupperarm');
     const rightArm =
       name.endsWith('rightarm') ||
-      name.endsWith('r upperarm') ||
-      name.endsWith('right upperarm');
+      name.endsWith('rupperarm') ||
+      name.endsWith('rightupperarm');
     const leftFore =
       name.endsWith('leftforearm') ||
-      name.endsWith('l forearm') ||
-      name.endsWith('left forearm');
+      name.endsWith('lforearm') ||
+      name.endsWith('leftforearm');
     const rightFore =
       name.endsWith('rightforearm') ||
-      name.endsWith('r forearm') ||
-      name.endsWith('right forearm');
+      name.endsWith('rforearm') ||
+      name.endsWith('rightforearm');
+    if (rocketbox) {
+      // Rocketbox: the upper arm's local Y is the front-back axis. Rotating
+      // around it by about 40 degrees brings the A-pose arm down naturally.
+      if (leftArm) bone.rotation.y += amount * 1.7;
+      else if (rightArm) bone.rotation.y -= amount * 1.7;
+      return;
+    }
     if (leftArm) bone.rotation.z += amount;
     else if (rightArm) bone.rotation.z -= amount;
     else if (leftFore || rightFore) bone.rotation.x += amount * 0.25;
+    void raw;
   });
 }
 

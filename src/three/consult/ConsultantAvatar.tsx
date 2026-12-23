@@ -21,16 +21,19 @@ import {
 } from '../avatar/psychologist';
 
 /*
- * The RavanPlus psychologist avatar is the shared CC0 "Casual Woman" GLB
- * (public/models/ravanplus-clinician.glb), the same woman the chat page and
- * the eight clinic rooms show. It is an AI assistant, not a licensed person.
+ * The RavanPlus psychologist avatar is the shared premium Noor: Microsoft
+ * Rocketbox Business_Female_01 (MIT), built by scripts/buildPremiumAvatar.py
+ * into public/models/ravanplus-noor-lite.glb and progressively upgraded to
+ * ravanplus-noor-hd.glb. The lite rig loads first and the previous CC0 Grab3D
+ * woman (ravanplus-clinician.glb) remains the fallback. It is an AI assistant,
+ * not a licensed person.
  *
- * The GLB ships with 54 bones (including fingers), 242k triangles, walk and
- * run clips and no facial blendshapes; the shared loader builds mouth, smile
- * and blink targets from the head's own vertices. The mouth follows the same
- * Persian viseme hook as before, driven by a browser boundary or the answer's
- * own letter clock. The model is lazy-loaded, and reduced motion, missing
- * WebGL or a failed asset shows a still card.
+ * Premium Noor has 80 bones (body, fingers and facial bones), 52 ARKit facial
+ * targets and five Persian visemes. The real morph targets drive blinking,
+ * eye gaze, brows, cheeks, jaw, lips and the smile/listening states; the
+ * fallback GLB keeps its runtime mouth/smile/blink targets. The model is
+ * lazy-loaded, adapts its pixel ratio to measured FPS, and reduced motion,
+ * missing WebGL or a failed asset shows a still card.
  */
 
 export type ConsultState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
@@ -171,11 +174,22 @@ function HumanFigure({
     armRight.current = rightArm;
     if (leftArm) armLeftBase.current.copy(leftArm.rotation);
     if (rightArm) armRightBase.current.copy(rightArm.rotation);
-    const bounds = new THREE.Box3().setFromObject(clone);
+    clone.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(clone, asset.level !== 'fallback');
     const height = bounds.getSize(new THREE.Vector3()).y;
     const scale = height > 0.1 ? 1.12 / height : 0.66;
     clone.scale.setScalar(scale);
     clone.position.y = -0.3 - bounds.min.y * scale;
+    if (typeof window !== 'undefined') {
+      (window as unknown as { __RAVANPLUS_NOOR__?: unknown }).__RAVANPLUS_NOOR__ = {
+        level: asset.level,
+        height,
+        scale,
+        minY: bounds.min.y,
+        maxY: bounds.max.y,
+        positionY: clone.position.y,
+      };
+    }
     clone.traverse((node) => {
       const bone = node as THREE.Bone;
       if (bone.isBone) {
