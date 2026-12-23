@@ -15,8 +15,7 @@ fbx = os.path.join(root, 'Export', 'Business_Female_01_facial.fbx')
 bpy.ops.wm.read_factory_settings(use_empty=True)
 try:
     bpy.ops.import_scene.fbx(
-        directory=os.path.dirname(fbx),
-        files=[{'name': os.path.basename(fbx)}],
+        filepath=fbx,
         use_anim=True,
         ignore_leaf_bones=False,
         automatic_bone_orientation=False,
