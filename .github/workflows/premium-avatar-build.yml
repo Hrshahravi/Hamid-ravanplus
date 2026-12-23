@@ -1,0 +1,86 @@
+name: Build premium Noor avatar
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/buildPremiumAvatar.py'
+      - '.github/workflows/premium-avatar-build.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: premium-avatar-build
+  cancel-in-progress: true
+
+jobs:
+  avatar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download Blender 4.5 LTS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xz-utils
+          curl -L --fail --retry 3 -o /tmp/blender.tar.xz https://download.blender.org/release/Blender4.5/blender-4.5.18-linux-x64.tar.xz
+          mkdir -p /tmp/blender
+          tar -xJf /tmp/blender.tar.xz -C /tmp/blender --strip-components=1
+          /tmp/blender/blender --version
+      - name: Download the Rocketbox Business_Female_01 asset
+        run: |
+          set -euo pipefail
+          root=/tmp/rocketbox/Business_Female_01
+          base=https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Avatars/Professions/Business_Female_01
+          mkdir -p "$root/Export" "$root/Textures"
+          curl -L --fail --retry 3 -o "$root/Export/Business_Female_01_facial.fbx" "$base/Export/Business_Female_01_facial.fbx"
+          for name in f014_body_color f014_body_normal f014_body_specular f014_head_color f014_head_normal f014_head_specular f014_opacity_color; do
+            curl -L --fail --retry 3 -o "$root/Textures/$name.tga" "$base/Textures/$name.tga"
+          done
+      - name: Build the raw premium GLB
+        run: /tmp/blender/blender --background --python scripts/buildPremiumAvatar.py -- /tmp/rocketbox/Business_Female_01 2>&1 | tee premium-avatar-build.log
+      - name: Compress to Meshopt + KTX2 and make the lite LOD
+        run: |
+          sudo apt-get install -y bzip2
+          curl -L --fail --retry 3 -o /tmp/ktx.tar.bz2 https://github.com/KhronosGroup/KTX-Software/releases/download/v4.4.2/KTX-Software-4.4.2-Linux-x86_64.tar.bz2
+          mkdir -p /tmp/ktx
+          tar -xjf /tmp/ktx.tar.bz2 -C /tmp/ktx
+          KTX_DIR=$(dirname "$(find /tmp/ktx -name ktx -type f | head -1)")
+          export PATH="$KTX_DIR:$PATH"
+          export LD_LIBRARY_PATH="$(dirname "$KTX_DIR")/lib:${LD_LIBRARY_PATH:-}"
+          ktx --version
+          npx --yes @gltf-transform/cli@4.5.0 resize docs/premium-avatar-raw.glb /tmp/noor-lite-raw.glb --width 1024 --height 1024
+          npx --yes @gltf-transform/cli@4.5.0 etc1s /tmp/noor-lite-raw.glb /tmp/noor-lite-ktx.glb
+          npx --yes @gltf-transform/cli@4.5.0 meshopt /tmp/noor-lite-ktx.glb public/models/ravanplus-noor-lite.glb
+          npx --yes @gltf-transform/cli@4.5.0 etc1s docs/premium-avatar-raw.glb /tmp/noor-high-ktx.glb
+          npx --yes @gltf-transform/cli@4.5.0 meshopt /tmp/noor-high-ktx.glb public/models/ravanplus-noor-hd.glb
+      - name: Verify the generated GLBs
+        run: |
+          ls -lh public/models/ravanplus-noor-lite.glb public/models/ravanplus-noor-hd.glb
+          test -s public/models/ravanplus-noor-lite.glb
+          test -s public/models/ravanplus-noor-hd.glb
+          npx --yes @gltf-transform/cli@4.5.0 inspect public/models/ravanplus-noor-lite.glb | head -80
+          npx --yes @gltf-transform/cli@4.5.0 inspect public/models/ravanplus-noor-hd.glb | head -80
+      - name: Commit the premium avatar
+        run: |
+          git config user.name "avatar build"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/models/ravanplus-noor-lite.glb public/models/ravanplus-noor-hd.glb docs/premium-avatar-build-report.json
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "chore(avatar): build the premium Rocketbox Noor"
+            git push
+          fi
+      - name: Show the build report
+        if: always()
+        run: |
+          if [ -f premium-avatar-build.log ]; then
+            grep -E '^(===|raw bytes|bounds|bones|vertices|shape keys|materials|images)' premium-avatar-build.log | head -40 || true
+          fi
