@@ -12,6 +12,7 @@ import {
   relaxPsychologistArms,
   retainPsychologistAsset,
   subscribePsychologistUpgrade,
+  type PsychologistAsset,
   type PsychologistLevel,
 } from '../avatar/psychologist';
 
@@ -292,8 +293,9 @@ export function Avatar({
 
   useEffect(() => {
     if (!asset || human !== 'therapist') return;
-    retainPsychologistAsset(asset);
-    return () => releasePsychologistAsset(asset);
+    const shared = asset as PsychologistAsset;
+    retainPsychologistAsset(shared);
+    return () => releasePsychologistAsset(shared);
   }, [asset, human]);
 
   useEffect(
