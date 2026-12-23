@@ -1,8 +1,8 @@
 {
   "source": "Microsoft Rocketbox Business_Female_01 (Business_Female_01_facial.fbx)",
   "license": "MIT",
-  "raw_file": "/home/runner/work/Hamid-ravanplus/Hamid-ravanplus/docs/premium-avatar-raw.glb",
-  "raw_bytes": 3007548,
+  "raw_file": "/tmp/premium-avatar-raw.glb",
+  "raw_bytes": 35443592,
   "world_bounds_before": {
     "min": [
       -0.6086205840110779,
@@ -192,66 +192,74 @@
     {
       "name": "Bitmaptexture",
       "size": [
-        0,
-        0
+        2048,
+        2048
       ],
-      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_body_specular.tga"
+      "has_data": true,
+      "filepath": "/tmp/rocketbox/Business_Female_01/Textures/f014_body_specular.tga"
     },
     {
       "name": "Bitmaptexture.001",
       "size": [
-        0,
-        0
+        2048,
+        2048
       ],
-      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_head_specular.tga"
+      "has_data": true,
+      "filepath": "/tmp/rocketbox/Business_Female_01/Textures/f014_head_specular.tga"
     },
     {
       "name": "Map #1",
       "size": [
-        0,
-        0
+        2048,
+        2048
       ],
-      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_body_color.tga"
+      "has_data": true,
+      "filepath": "/tmp/rocketbox/Business_Female_01/Textures/f014_body_color.tga"
     },
     {
       "name": "Map #103",
       "size": [
-        0,
-        0
+        2048,
+        2048
       ],
-      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_opacity_color.tga"
+      "has_data": true,
+      "filepath": "/tmp/rocketbox/Business_Female_01/Textures/f014_opacity_color.tga"
     },
     {
       "name": "Map #103.001",
       "size": [
-        0,
-        0
+        2048,
+        2048
       ],
-      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_opacity_color.tga"
+      "has_data": true,
+      "filepath": "/tmp/rocketbox/Business_Female_01/Textures/f014_opacity_color.tga"
     },
     {
       "name": "Map #88",
       "size": [
-        0,
-        0
+        2048,
+        2048
       ],
-      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_body_normal.tga"
+      "has_data": true,
+      "filepath": "/tmp/rocketbox/Business_Female_01/Textures/f014_body_normal.tga"
     },
     {
       "name": "Map #92",
       "size": [
-        0,
-        0
+        2048,
+        2048
       ],
-      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_head_normal.tga"
+      "has_data": true,
+      "filepath": "/tmp/rocketbox/Business_Female_01/Textures/f014_head_normal.tga"
     },
     {
       "name": "Map #98",
       "size": [
-        0,
-        0
+        2048,
+        2048
       ],
-      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_head_color.tga"
+      "has_data": true,
+      "filepath": "/tmp/rocketbox/Business_Female_01/Textures/f014_head_color.tga"
     }
   ]
 }
