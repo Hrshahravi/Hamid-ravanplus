@@ -1,0 +1,257 @@
+{
+  "source": "Microsoft Rocketbox Business_Female_01 (Business_Female_01_facial.fbx)",
+  "license": "MIT",
+  "raw_file": "/home/runner/work/Hamid-ravanplus/Hamid-ravanplus/docs/premium-avatar-raw.glb",
+  "raw_bytes": 3007548,
+  "world_bounds_before": {
+    "min": [
+      -0.6086205840110779,
+      -0.13263171911239624,
+      -0.0005008253501728177
+    ],
+    "max": [
+      0.6086965203285217,
+      0.17240305244922638,
+      1.739858627319336
+    ],
+    "size": [
+      1.2173171043395996,
+      0.3050347715616226,
+      1.7403594526695088
+    ]
+  },
+  "world_bounds_after": {
+    "min": [
+      -0.5945435762405396,
+      -0.14898046851158142,
+      -3.289958172558727e-08
+    ],
+    "max": [
+      0.5945435762405396,
+      0.14898043870925903,
+      1.6999999284744263
+    ],
+    "size": [
+      1.189087152481079,
+      0.29796090722084045,
+      1.699999961374008
+    ]
+  },
+  "scale_applied": 0.976809702956707,
+  "bones": [
+    "Bip01 Pelvis",
+    "Bip01 Spine",
+    "Bip01 Spine1",
+    "Bip01 Spine2",
+    "Bip01 Neck",
+    "Bip01 Head",
+    "Bip01 REye",
+    "Bip01 LEye",
+    "Bip01 MJaw",
+    "Bip01 MBottomLip",
+    "Bip01 MTongue",
+    "Bip01 LMouthBottom",
+    "Bip01 RMouthBottom",
+    "Bip01 RMasseter",
+    "Bip01 LMasseter",
+    "Bip01 MUpperLip",
+    "Bip01 RCaninus",
+    "Bip01 LCaninus",
+    "Bip01 REyeBlinkBottom",
+    "Bip01 LEyeBlinkBottom",
+    "Bip01 RUpperlip",
+    "Bip01 LUpperlip",
+    "Bip01 RMouthCorner",
+    "Bip01 LMouthCorner",
+    "Bip01 RCheek",
+    "Bip01 LCheek",
+    "Bip01 REyeBlinkTop",
+    "Bip01 LEyeBlinkTop",
+    "Bip01 RInnerEyebrow",
+    "Bip01 LInnerEyebrow",
+    "Bip01 MMiddleEyebrow",
+    "Bip01 ROuterEyebrow",
+    "Bip01 LOuterEyebrow",
+    "Bip01 MNose",
+    "Bip01 L Clavicle",
+    "Bip01 L UpperArm",
+    "Bip01 L Forearm",
+    "Bip01 L Hand",
+    "Bip01 L Finger0",
+    "Bip01 L Finger01",
+    "Bip01 L Finger02",
+    "Bip01 L Finger1",
+    "Bip01 L Finger11",
+    "Bip01 L Finger12",
+    "Bip01 L Finger2",
+    "Bip01 L Finger21",
+    "Bip01 L Finger22",
+    "Bip01 L Finger3",
+    "Bip01 L Finger31",
+    "Bip01 L Finger32",
+    "Bip01 L Finger4",
+    "Bip01 L Finger41",
+    "Bip01 L Finger42",
+    "Bip01 R Clavicle",
+    "Bip01 R UpperArm",
+    "Bip01 R Forearm",
+    "Bip01 R Hand",
+    "Bip01 R Finger0",
+    "Bip01 R Finger01",
+    "Bip01 R Finger02",
+    "Bip01 R Finger1",
+    "Bip01 R Finger11",
+    "Bip01 R Finger12",
+    "Bip01 R Finger2",
+    "Bip01 R Finger21",
+    "Bip01 R Finger22",
+    "Bip01 R Finger3",
+    "Bip01 R Finger31",
+    "Bip01 R Finger32",
+    "Bip01 R Finger4",
+    "Bip01 R Finger41",
+    "Bip01 R Finger42",
+    "Bip01 L Thigh",
+    "Bip01 L Calf",
+    "Bip01 L Foot",
+    "Bip01 L Toe0",
+    "Bip01 R Thigh",
+    "Bip01 R Calf",
+    "Bip01 R Foot",
+    "Bip01 R Toe0"
+  ],
+  "bone_count": 80,
+  "vertices": 4822,
+  "polygons": 8966,
+  "shape_keys": [
+    "Basis",
+    "AA_VI_10_aa",
+    "AA_VI_11_E",
+    "AA_VI_12_I",
+    "AA_VI_13_O",
+    "AA_VI_14_U",
+    "AK_01_BrowDownLeft",
+    "AK_02_BrowDownRight",
+    "AK_03_BrowInnerUp",
+    "AK_04_BrowOuterUpLeft",
+    "AK_05_BrowOuterUpRight",
+    "AK_06_CheekPuff",
+    "AK_07_CheekSquintLeft",
+    "AK_08_CheekSquintRight",
+    "AK_09_EyeBlinkLeft",
+    "AK_10_EyeBlinkRight",
+    "AK_11_EyeLookDownLeft",
+    "AK_12_EyeLookDownRight",
+    "AK_13_EyeLookInLeft",
+    "AK_14_EyeLookInRight",
+    "AK_15_EyeLookOutLeft",
+    "AK_16_EyeLookOutRight",
+    "AK_17_EyeLookUpLeft",
+    "AK_18_EyeLookUpRight",
+    "AK_19_EyeSquintLeft",
+    "AK_20_EyeSquintRight",
+    "AK_21_EyeWideLeft",
+    "AK_22_EyeWideRight",
+    "AK_23_JawForward",
+    "AK_24_JawLeft",
+    "AK_25_JawOpen",
+    "AK_26_JawRight",
+    "AK_27_MouthClose",
+    "AK_28_MouthDimpleLeft",
+    "AK_29_MouthDimpleRight",
+    "AK_30_MouthFrownLeft",
+    "AK_31_MouthFrownRight",
+    "AK_32_MouthFunnel",
+    "AK_33_MouthLeft",
+    "AK_34_MouthLowerDownLeft",
+    "AK_35_MouthLowerDownRight",
+    "AK_36_MouthPressLeft",
+    "AK_37_MouthPressRight",
+    "AK_38_MouthPucker",
+    "AK_39_MouthRight",
+    "AK_40_MouthRollLower",
+    "AK_41_MouthRollUpper",
+    "AK_42_MouthShrugLower",
+    "AK_43_MouthShrugUpper",
+    "AK_44_MouthSmileLeft",
+    "AK_45_MouthSmileRight",
+    "AK_46_MouthStretchLeft",
+    "AK_47_MouthStretchRight",
+    "AK_48_MouthUpperUpLeft",
+    "AK_49_MouthUpperUpRight",
+    "AK_50_NoseSneerLeft",
+    "AK_51_NoseSneerRight",
+    "AK_52_TongueOut"
+  ],
+  "materials": [
+    "f014_body",
+    "f014_head",
+    "f014_opacity"
+  ],
+  "images": [
+    {
+      "name": "Bitmaptexture",
+      "size": [
+        0,
+        0
+      ],
+      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_body_specular.tga"
+    },
+    {
+      "name": "Bitmaptexture.001",
+      "size": [
+        0,
+        0
+      ],
+      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_head_specular.tga"
+    },
+    {
+      "name": "Map #1",
+      "size": [
+        0,
+        0
+      ],
+      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_body_color.tga"
+    },
+    {
+      "name": "Map #103",
+      "size": [
+        0,
+        0
+      ],
+      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_opacity_color.tga"
+    },
+    {
+      "name": "Map #103.001",
+      "size": [
+        0,
+        0
+      ],
+      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_opacity_color.tga"
+    },
+    {
+      "name": "Map #88",
+      "size": [
+        0,
+        0
+      ],
+      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_body_normal.tga"
+    },
+    {
+      "name": "Map #92",
+      "size": [
+        0,
+        0
+      ],
+      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_head_normal.tga"
+    },
+    {
+      "name": "Map #98",
+      "size": [
+        0,
+        0
+      ],
+      "filepath": "/tmp/rocketbox/Business_Female_01/Export/D:/temp/Humans/with_opacity_version/f014/textures/f014_head_color.tga"
+    }
+  ]
+}
