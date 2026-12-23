@@ -1,0 +1,53 @@
+name: Measure premium Noor frame rate
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/measureNoorPerformance.mjs'
+      - '.github/workflows/noor-performance.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: noor-performance
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Serve the production build
+        run: |
+          npx vite preview --port 4173 --strictPort --host 127.0.0.1 > preview.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "preview server did not start" >&2
+          cat preview.log >&2
+          exit 1
+      - name: Measure the chat and consultation avatar
+        run: node scripts/measureNoorPerformance.mjs
+      - name: Commit the measurement
+        run: |
+          git config user.name "avatar build"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/noor-performance-report.json
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "chore(avatar): measure the premium Noor frame rate"
+            git push
+          fi
