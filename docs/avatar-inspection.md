@@ -3,75 +3,119 @@
 The shared psychologist is one woman across the chat, the consultation page and
 all eight clinic rooms.
 
-## The GLB
+## The premium asset (current)
 
-- File: `public/models/ravanplus-clinician.glb` — 13,013,836 bytes
-  (12.41 MiB), copied byte for byte from the download.
-- Source: Grab3D “Casual Woman” / `woman-rigged.glb`
-  - Page: https://grab3d.com/models/characters/woman/
-  - Download: https://grab3d.com/dl/woman-rigged/woman-rigged.glb
-  - Manifest: https://grab3d.com/dl/woman-rigged/manifest.json
-  - License: CC0 1.0 Universal — https://grab3d.com/dl/woman/LICENSE.txt
-  - AI disclosure: the page says the base mesh and textures were generated with
-    Meshy and then cleaned, scaled, textured and checked in Blender.
-- Geometry: 242,433 triangles, 171,151 vertices, one mesh (`char1`), one
-  material (`Material_1`), three JPEG images (360,883, 521,170 and 222,261
-  bytes), 2048-pixel textures, real-world size 0.905 × 0.368 × 1.700 m.
-- Rig: 54 joints (24 body joints plus 30 finger bones) and two clips, `walk`
-  and `run`, each 162 channels.
-- No facial morph targets are stored in the file — the manifest says nothing
-  about blendshapes. The file itself was inspected independently before any
-  Three.js scene loaded it: the JSON chunk reports `meshes with morphs 0`,
-  `morph targets 0`, joints 54, animations `walk, run`.
+- Model: **Microsoft Rocketbox — Business_Female_01**.
+- Repository: https://github.com/microsoft/Microsoft-Rocketbox
+- FBX: `Assets/Avatars/Professions/Business_Female_01/Export/Business_Female_01_facial.fbx`
+  (2,190,000 bytes) with the seven `Textures/f014_*.tga` maps.
+- License: **MIT** — https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE
+  Commercial use, modification and redistribution are permitted with the
+  licence notice.
+- Built by: `scripts/buildPremiumAvatar.py`
+  (`.github/workflows/premium-avatar-build.yml`), which selects the ARKit
+  shapes and the five Persian viseme shapes, sets the PBR materials, normalizes
+  the rig to 1.70 m with the feet on the floor, and exports the raw GLB. The
+  workflow then compresses it with `gltf-transform`:
+  - `resize` → 1024 maps for the lite LOD;
+  - `etc1s` → KTX2/Basis textures;
+  - `meshopt` → Meshopt geometry compression.
+- Delivered files:
+  - `public/models/ravanplus-noor-lite.glb` — **1,055,412 bytes**; 1024 KTX2
+    maps. This loads first on every device and is under the 15 MB initial
+    target.
+  - `public/models/ravanplus-noor-hd.glb` — **3,362,044 bytes**; 2048 KTX2
+    maps. This loads progressively on balanced/high devices.
+- Geometry and rig: 4,822 vertices, 8,966 polygons, one mesh with three
+  material primitives (`f014_body`, `f014_head`, `f014_opacity` for hair and
+  eyelashes), **80 joints** (body, face and four fingers with three segments
+  on each hand), seven KTX2 textures, no animation clips. The GLB extensions
+  are `EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_basisu`
+  and `KHR_materials_specular`.
+- Facial range: **57 real morph targets** per primitive — 52 ARKit blendshapes
+  (`AK_01_BrowDownLeft` … `AK_52_TongueOut`) and five Persian visemes
+  (`AA_VI_10_aa`, `AA_VI_11_E`, `AA_VI_12_I`, `AA_VI_13_O`, `AA_VI_14_U`).
+- Independent inspection: `docs/premium-avatar-audit.json` and
+  `docs/premium-avatar-build-report.json` record the FBX contents, the kept
+  shapes, the normalized bounds (0–1.70 m) and the image sizes. The binary
+  files themselves are checked by
+  `src/three/avatar/psychologistAsset.test.ts`.
 
 ## What was seen
 
-The figure was opened in the repository's temporary viewer on the preview:
-wavy auburn hair, gold earrings, an orange tailored blazer over a white top,
-navy wide-leg trousers and white sneakers; both hands with separate fingers are
-visible, and the face has large brown eyes and a closed lip shape. It is a
-high-quality realistic-styled character, not a MetaHuman/scan-photoreal human.
+The final visual-review run renders Noor in the chat and clinic:
+- an adult woman in a black tailored business suit over a white shirt, with
+  her hair tied back, realistic skin and face, natural eyes and brows, and
+  relaxed arms at her sides in the chat;
+- the same model, seated or at the desk, in the clinic rooms;
+- at the phone viewport the chat stage shows her torso and face without
+  cropping; the room camera shows the full seated figure.
+
+The current pictures are:
+- Chat desktop: `visual-review-ci/premium-chat-desktop.png`
+- Chat phone: `visual-review-ci/premium-chat-mobile.png`
+- Clinic rooms: `visual-review-ci/premium-room-*.png` (all eight)
+
+The earlier pictures (the Grab3D fallback and the Mint-built older assistant)
+are kept in `visual-review-ci/` and `docs/avatar-preview-*.png` for comparison.
 
 ## Facial movement
 
-Because the GLB has no blendshapes, `src/three/avatar/psychologist.ts` builds
-three relative morph targets from the head's own vertices on load:
-`mouthOpen`, `smile` and `blink`. The `mouthOpen` target is scaled by the
-existing Persian viseme (`aa`, `E`, `I`, `O`, `U`, `rest`) from
-`useSpeechVoice`; the same hook drives both the chat page and the consultation
-page. The room scenes use the same GLB and the same rig, posed by their own
-chair/desk seat, without the mouth target.
+The premium rig does not use CPU vertex deformation. `ConsultantAvatar` reads
+the GLB's real dictionary and drives the actual morph targets:
+- `AA_VI_10_aa` … `AA_VI_14_U` follow the Persian viseme from
+  `useSpeechVoice` (browser character boundary or the answer's letter clock),
+  with a small `AK_25_JawOpen` component under speech and `AK_32_MouthFunnel` /
+  `AK_38_MouthPucker` for rounded vowels.
+- `AK_09_EyeBlinkLeft` and `AK_10_EyeBlinkRight` close the eyes on a natural,
+  irregular blink clock.
+- `AK_11`–`AK_18` provide eye gaze: forward with a slow drift, up while
+  thinking, on the speaker while listening.
+- `AK_44`/`AK_45` smile gently when idle/listening, softer while speaking;
+  `AK_03`, `AK_01`/`AK_02`, `AK_04`/`AK_05`, `AK_07`/`AK_08`, `AK_21`/`AK_22`
+  and `AK_36`/`AK_37` shape the brows, cheeks, eyes and pressed lips for the
+  listening, thinking and speaking states.
+- The head, neck and arms are posed on the rig's own bones for subtle motion.
 
-## Pictures
+The previous production avatar (`public/models/ravanplus-clinician.glb`, CC0
+Grab3D “Casual Woman”, 13,013,836 bytes) is still bundled as the fallback. It
+has no facial blendshapes, so only that fallback path uses the three
+head-vertex targets (`mouthOpen`, `smile`, `blink`) built at load. The previous
+Mint-built `ravanplus-psychologist.glb` and Mixamo `psychologist.glb` remain as
+history and are not loaded.
 
-- Before (old Mint-built assistant): `docs/avatar-preview-front.png` and
-  `docs/avatar-preview-portrait.png` — white blouse, black trousers, 19,840
-  triangles; the file the pages loaded before this change.
-- After (shared Grab3D Noor, final visual review):
-  - `visual-review-ci/chat-hologram-desktop-1440.png` — chat page desktop,
-    Noor in the clinic, no stretched face and no spike after the skinning fix.
-  - `visual-review-ci/chat-hologram-mobile-390.png` and
-    `visual-review-ci/chat-mobile-390.png` — the phone chat page.
-  - `visual-review-ci/room-individual-therapy.png`,
-    `visual-review-ci/room-child-adolescent.png` and
-    `visual-review-ci/close-child-adolescent.png` — the same Noor in the
-    clinic rooms.
-  - The remaining `visual-review-ci/room-*.png` pictures are the other six
-    rooms from the same visual-review run.
+## Mobile behaviour
+
+- **Progressive loading:** the lite GLB loads first; the HD GLB starts after
+  the lite rig is mounted and replaces it through
+  `subscribePsychologistUpgrade` when ready. A failed premium load falls back
+  to the previous avatar; a failed asset shows the still card.
+- **Compression:** Meshopt for geometry and KTX2/Basis for textures. The
+  KTX2 transcoder is served from `public/basis/`; the loader sets
+  `MeshoptDecoder` and `KTX2Loader`.
+- **Adaptive resolution:** `QualitySync` measures two-second FPS windows and
+  changes the live renderer's pixel ratio with the existing low/balanced/high
+  presets, with the same hysteresis as the sanctuary.
+- **GPU cleanup:** the shared asset is reference-counted; the last unmount
+  disposes its geometries, materials and textures, and each clone disposes its
+  own skeleton texture.
+- **Fallback:** reduced motion, missing WebGL or a failed asset shows the
+  still card, without mounting a canvas.
 
 ## Honest limits
 
-- The source is AI-assisted and realistic-styled, not a bespoke or photoreal
-  scan. The browser previews are evidence of what the asset looks like; the
-  visual inspection above is from the preview viewer, not a claim of a studio
-  scan.
-- The runtime mouth, smile and blink targets are generated from a head-vertex
-  box. They are an approximation made for this app, not artist-authored
-  blendshapes; they were not yet verified on a physical phone or with real
-  microphone/voice output.
-- The file is 13 MB and 242k triangles with no Draco/Meshopt compression.
-  Lazy loading, the quality profile and the still-card fallback are in place,
-  but low-end mobile frame rate was not measured on a physical device.
-- The old Mint-built `public/models/ravanplus-psychologist.glb` and the old
-  Mixamo `public/models/psychologist.glb` remain in the repository as earlier
-  assets; the current pages no longer load them.
+- Rocketbox is a real-time research avatar: game-ready topology with 2048
+  source textures, not a film-grade high-poly sculpt or a MetaHuman scan. Its
+  realistic appearance comes from the high-resolution PBR maps and the ARKit
+  face set. It is a hand-built Rocketbox character under MIT, not a generic
+  downloaded placeholder.
+- The delivered GLBs have no keyframed body clips; the subtle motion is driven
+  in Three.js, while all facial movement uses the real ARKit/viseme morph
+  targets.
+- Physical iPhone Safari, iPad Safari and Android Chrome testing was not
+  possible in this environment. The automated checks run in Chromium at phone
+  and desktop viewports; the visual review uses headless software WebGL. The
+  performance report, when present, is an automated headless measurement and
+  is labelled as such.
+- The 4,822-vertex body is intentionally light for phones; the facial detail
+  and clothing read through the 1024/2048 KTX2 textures and normal maps.

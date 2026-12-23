@@ -784,20 +784,23 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
       <Chair at={[into(4.7), zc - 1.1]} facing={facingOuter} fabric="#4a555c" />
       <DeskObjects at={[desk[0], desk[1]]} y={0.78} facing={facingCorridor} />
 
-      {/* A monitor on the desk, angled to the psychologist. */}
+      {/* A monitor on the desk, angled to the psychologist and set to the side so
+          it does not hide her from the doorway. */}
       <group position={[desk[0], 0.78, desk[1]]} rotation={[0, facingCorridor, 0]}>
-        <mesh material={darkWoodFor()} position={[0, 0.012, 0]} castShadow>
-          <boxGeometry args={[0.34, 0.024, 0.22]} />
-        </mesh>
-        <mesh material={darkWoodFor()} position={[0, 0.15, -0.02]} castShadow>
-          <boxGeometry args={[0.05, 0.28, 0.06]} />
-        </mesh>
-        <mesh material={litSurface('#e8f4f2', 0.9)} position={[0, 0.36, -0.04]} castShadow>
-          <boxGeometry args={[0.92, 0.54, 0.035]} />
-        </mesh>
-        <mesh material={litSurface('#9ad3c8', 0.6)} position={[0, 0.36, -0.058]}>
-          <planeGeometry args={[0.84, 0.46]} />
-        </mesh>
+        <group position={[0.62, 0, 0]}>
+          <mesh material={darkWoodFor()} position={[0, 0.012, 0]} castShadow>
+            <boxGeometry args={[0.34, 0.024, 0.22]} />
+          </mesh>
+          <mesh material={darkWoodFor()} position={[0, 0.15, -0.02]} castShadow>
+            <boxGeometry args={[0.05, 0.28, 0.06]} />
+          </mesh>
+          <mesh material={litSurface('#e8f4f2', 0.9)} position={[0, 0.36, -0.04]} castShadow>
+            <boxGeometry args={[0.92, 0.54, 0.035]} />
+          </mesh>
+          <mesh material={litSurface('#9ad3c8', 0.6)} position={[0, 0.36, -0.058]}>
+            <planeGeometry args={[0.84, 0.46]} />
+          </mesh>
+        </group>
       </group>
 
       {/* Materials kept in order, and the professional library. */}

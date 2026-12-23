@@ -161,19 +161,24 @@ is signed, no card, count or profile may change because of the proposal.
   Composer: Enter sends, Shift+Enter starts a new line, the field and the send are closed while an
   answer is in flight, and a synchronous guard stops a repeated Enter sending twice.
 - `src/three/doctor/DoctorHologram.tsx` is the chat page's wrapper around the one
-  shared RavanPlus psychologist: the CC0 Grab3D woman in
-  `public/models/ravanplus-clinician.glb`, rendered by
-  `src/three/consult/ConsultantAvatar.tsx`. She is the same Noor on the chat
-  page, the consultation page and every clinic room; the room changes the
-  specialty, starters and accent, never the person. Her head and the runtime
-  `mouthOpen`/`smile`/`blink` targets follow the real conversation only
-  (`idle`, `listening`, `thinking`, `speaking`), and the mouth follows the
-  Persian viseme from `useSpeechVoice`; she carries no clinical authority and
-  never answers by itself. The GLB has 54 joints (including fingers), 242,433
-  triangles and `walk`/`run` clips, and no facial blendshapes of its own; the
-  file is inspected by `src/three/avatar/psychologistAsset.test.ts`. Without
-  WebGL or with reduced motion the same assistant is a still card, and the
-  state sentence stays readable.
+  shared RavanPlus psychologist, rendered by
+  `src/three/consult/ConsultantAvatar.tsx`. The primary asset is the Microsoft
+  Rocketbox Business_Female_01 (MIT) premium rig built by
+  `scripts/buildPremiumAvatar.py` into `public/models/ravanplus-noor-lite.glb`
+  (1024 KTX2 maps + Meshopt) and progressively upgraded to
+  `ravanplus-noor-hd.glb` (2048 maps); the previous CC0 Grab3D woman in
+  `public/models/ravanplus-clinician.glb` is the fallback. She is the same Noor
+  on the chat page, the consultation page and every clinic room; the room
+  changes the specialty, starters and accent, never the person. The premium GLB
+  has 80 joints (body, fingers and facial bones), 57 real blendshapes (52 ARKit
+  + five Persian visemes in `AA_VI_10_aa` … `AA_VI_14_U`) and no animation
+  clips; its real targets drive blinking, eye gaze, brows, cheeks, jaw, lips
+  and the smile/listening states, while only the fallback path uses the runtime
+  `mouthOpen`/`smile`/`blink` targets. The files are inspected by
+  `src/three/avatar/psychologistAsset.test.ts`; `QualitySync` adapts the live
+  pixel ratio, and shared GPU resources are released on the last unmount.
+  Without WebGL or with reduced motion the same assistant is a still card, and
+  the state sentence stays readable.
 - `src/voice/useSpeechVoice.ts` uses only the browser's own speech engines: recognition turns
   speech into the visitor's message for the same send as typing, and synthesis reads the
   companion's answer aloud only when the visitor turns it on. A new answer interrupts the

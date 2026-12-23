@@ -1,119 +1,183 @@
-# RavanPlus — one female clinic psychologist: final report
+# RavanPlus — premium Noor: final report
 
 ## Result
 
-One shared female psychologist, **Noor / نور**, now appears in the
-companion chat, the consultation page and all eight clinic rooms. The old
-procedural chat hologram and the old Mixamo room therapist are replaced; the
-pages use one shared GLB and one shared `ConsultantAvatar` implementation.
-The room changes the specialty, starters and accent; it never changes the
-person. Gemma 4 and the `/chat` contract are unchanged.
+The shared psychologist **Noor / نور** is now the **Microsoft Rocketbox
+Business_Female_01** rig, built for the browser and rendered in real time with
+Three.js / React Three Fiber / WebGL on mobile. One identity is used in the
+companion chat, the consultation page and all eight clinic rooms through the
+same `ConsultantAvatar` implementation; Gemma 4, the `/chat` contract, room
+specialties, Persian UI, therapist profiles/portraits and session/privacy
+behaviour are unchanged. The previous CC0 Grab3D avatar remains bundled as the
+fallback and is only loaded if the premium GLB cannot be read.
 
-## Exact GLB
+## Exact source and license
 
-- File: `public/models/ravanplus-clinician.glb`
-- Download: https://grab3d.com/dl/woman-rigged/woman-rigged.glb
-- Page: https://grab3d.com/models/characters/woman/
-- Manifest: https://grab3d.com/dl/woman-rigged/manifest.json
-- License: CC0 1.0 Universal — https://grab3d.com/dl/woman/LICENSE.txt
-- Source: Grab3D **Casual Woman** / `woman-rigged.glb`; AI-assisted
-  (Meshy base and textures, then cleaned, textured and rigged in Blender).
-- Size: **13,013,836 bytes** (12.41 MiB).
-- Geometry: **242,433 triangles**, 171,151 vertices, one mesh (`char1`), one
-  material (`Material_1`), three JPEG images (360,883 / 521,170 / 222,261
-  bytes), 2048 textures, dimensions 0.905 × 0.368 × 1.700 m.
-- Rig: **54 joints** (24 body + 30 finger bones), full-body, two clips
-  `walk` and `run` (162 channels each).
-- No facial morph targets in the file. The app builds three relative targets
-  (`mouthOpen`, `smile`, `blink`) from the head's own vertices in
-  `src/three/avatar/psychologist.ts`; the existing Persian viseme hook drives
-  `mouthOpen`. The first implementation used the skinned local space and
-  stretched the mouth into a vertical spike; the fixed version converts each
-  world displacement through the inverse of the Head bone's own skin matrix
-  before storing it in the morph target.
-- Before: old Mint-built `public/models/ravanplus-psychologist.glb`
-  (1,852,892 bytes, 19,840 triangles) and old Mixamo
-  `public/models/psychologist.glb`; both remain in the repository as earlier
-  assets, no current page loads them.
+- Model: **Microsoft Rocketbox — Business_Female_01**.
+- Repository: https://github.com/microsoft/Microsoft-Rocketbox
+- FBX (2,190,000 bytes):
+  https://github.com/microsoft/Microsoft-Rocketbox/blob/master/Assets/Avatars/Professions/Business_Female_01/Export/Business_Female_01_facial.fbx
+- Textures: `Assets/Avatars/Professions/Business_Female_01/Textures/f014_*.tga`
+  (seven 2048 px maps: diffuse/normal/specular/gloss/opacity/etc.).
+- License: **MIT** —
+  https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE
+  (commercial use, modification and redistribution permitted with the licence
+  notice).
+- It is a hand-authored, realistic adult female Rocketbox character in a black
+  tailored business suit; not an AI-generated or generic placeholder, and not
+  a MetaHuman scan. Source metadata is preserved as GLB `extras` by the build
+  script.
+
+## Delivered assets and sizes
+
+| File | Bytes | Maps / use |
+| --- | ---: | --- |
+| `public/models/ravanplus-noor-lite.glb` | **1,055,412** | 1024 KTX2; loads first on every device (< 15 MB initial budget) |
+| `public/models/ravanplus-noor-hd.glb` | **3,362,044** | 2048 KTX2; progressive upgrade on balanced/high devices |
+| `public/models/ravanplus-clinician.glb` | **13,013,836** | Previous CC0 Grab3D woman; fallback only |
+
+- Both premium GLBs: **80 joints** (body, facial and finger bones), **4,822
+  vertices**, **8,966 polygons**, one mesh with three material primitives
+  (`f014_body`, `f014_head`, `f014_opacity`), **7 KTX2 textures**, **57 real
+  morph targets** per primitive (52 ARKit `AK_*` + five Persian visemes
+  `AA_VI_10_aa` … `AA_VI_14_U`), no animation clips. Extensions:
+  `EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_basisu`,
+  `KHR_materials_specular`.
+- Independent inspection: `docs/premium-avatar-audit.json` (FBX audit) and
+  `docs/premium-avatar-build-report.json` (build bounds/shapes), plus
+  `src/three/avatar/psychologistAsset.test.ts`, which checks the binary files.
+
+## Asset pipeline
+
+- `scripts/auditPremiumAvatar.py` + `.github/workflows/premium-avatar-audit.yml`
+  download Rocketbox and audit the FBX with Blender **4.5.18**.
+- `scripts/buildPremiumAvatar.py` +
+  `.github/workflows/premium-avatar-build.yml`:
+  1. import `Business_Female_01_facial.fbx` in Blender 4.5.18 (official Linux
+     build), map the FBX texture paths to the downloaded TGA maps, clear the
+     actions, keep `Basis`, 52 `AK_*` shapes and five `AA_VI_*` visemes;
+  2. set PBR materials (metallic 0, roughness 0.58 body/head, 0.48
+     opacity, CLIP opacity for hair/eyelashes, double-sided off);
+  3. normalize bounds to 1.70 m, centred with feet at 0, and export the raw
+     GLB (35,443,592 bytes);
+  4. compress with KTX-Software **4.4.2** (`etc1s`) and
+     `@gltf-transform/cli@4.5.0`: `resize` to 1024 px for lite, `etc1s` to
+     KTX2/Basis, and `meshopt` for geometry.
+- No paid APIs or desktop runtime are needed to use the result; the generated
+  GLBs are committed so the app only downloads them.
 
 ## Integration
 
-- `src/three/doctor/DoctorHologram.tsx` is now a small wrapper around
-  `ConsultantAvatar` (`variant="chat"`); it keeps the `doctor-hologram`,
-  `doctor-hologram-state` and `doctor-hologram-fallback` test ids.
-- `src/three/consult/ConsultantAvatar.tsx` is the shared assistant; it uses
-  the same GLB, clinic room, Persian viseme and still fallback on the chat,
-  consultation and rooms.
-- `src/three/rooms/characters.tsx` uses the new GLB for `therapist`;
-  `src/three/rooms/interiors.tsx` uses `<Avatar human="therapist">` in
-  recovery, family, individual, calm, group, assessment and trauma rooms,
-  and `childRoom.tsx` already did. All eight rooms now show Noor.
-- `src/data/consultants.ts`: all eight rooms use the same `Noor / نور`
-  identity; each specialty now matches its room's own name, including the
-  three historical ids (`clinical-psychology` = assessment, `sex-therapy` =
-  meditation/calming, `anxiety-stress` = group therapy).
-- The general chat also shows Noor; the consultation page's disclosure
-  labels her as an AI assistant, not a licensed psychologist.
-- The 44 clinical profiles and therapist portraits (`src/data/therapists.ts`,
-  `src/data/portraits.ts`, `public/portraits/`) are untouched.
+- `src/three/avatar/psychologist.ts`: one shared loader for lite/HD/fallback
+  using `MeshoptDecoder` and `KTX2Loader` (`public/basis/`), progressive HD
+  upgrade (`subscribePsychologistUpgrade`), per-asset reference-counted GPU
+  disposal and clone skeleton disposal; React Three Fiber aliases for Rocketbox
+  bone names; arms relaxed for the resting A-pose.
+- `src/three/consult/ConsultantAvatar.tsx`: drives Noor's **real morph
+  targets** for blink (`AK_09`/`AK_10`), eye gaze (`AK_11`–`AK_18`), brows,
+  cheeks, eyes, pressed lips, smile (`AK_44`/`AK_45`), jaw (`AK_25`) and the
+  five Persian visemes, with subtle head/neck motion. The premium path uses no
+  procedural vertex deformation; only the fallback path builds
+  `mouthOpen`/`smile`/`blink` head targets. `data-avatar-ready` reports
+  readiness and `window.__RAVANPLUS_NOOR__` exposes level/bounds metrics for
+  automated checks.
+- `src/three/rooms/characters.tsx`, `interiors.tsx` and `childRoom.tsx`: the
+  `therapist` in all eight rooms uses the same Noor asset, seated on the room's
+  own chair/desk with Rocketbox sitting rotations and scaled by its measured
+  height; the other room people keep their own rigs. In the assessment room the
+  desk monitor was moved aside so the psychologist is visible from the doorway.
+- `src/three/doctor/DoctorHologram.tsx`: unchanged wrapper test ids
+  (`doctor-hologram`, `doctor-hologram-state`, `doctor-hologram-fallback`).
+- `src/three/QualitySync.tsx`: `QualityWatcher` + `RenderScaleSync` measure
+  2-second FPS windows and adapt the live canvas pixel ratio using the existing
+  low/balanced/high presets with hysteresis. `src/three/rooms/RoomsExperience.tsx`
+  and `RoomsScene.tsx` pass the live profile through.
+- Chat delay: the initial GLB load stays delayed 1.2 s after first paint so the
+  composer and an in-flight answer are not blocked.
+- `public/noor-viewer.html`: debug viewer for the premium GLB (80 bones, 171
+  morph dictionary entries, 7 KTX2 images, no clips).
 
-## Animation and response checks
+## Performance and adaptive quality
 
-- Walk/run clips are in the GLB; the room scenes pose the seated therapist
-  with the rig's bones. The chat/consultant page drives head listening and
-  speaking motion, arm gestures, blinking and the `mouthOpen` viseme target.
-- The chat page delays the 13 MB GLB load by 1.2 s after first paint so an
-  in-flight answer and the composer are not blocked; `data-avatar-ready`
-  reports when the rig is ready.
-- A live inspector sent one Persian message on the Worker: exactly one
-  `POST /chat`, one user bubble and one assistant answer; no duplicate
-  answer, no second request, no unhandled rejection. The E2E suite covers
-  the same path with two submits in one tick, retry, room isolation and
-  source labels.
-- The consultation page has a separate send path and its own transcript;
-  its Worker tests and E2E stub tests pass.
+Automated measurement (`.github/workflows/noor-performance.yml`,
+`scripts/measureNoorPerformance.mjs`) ran in **GitHub Actions headless Chromium
+with software WebGL (SwiftShader)**, not on physical devices. Report:
+`docs/noor-performance-report.json` (measured 2026-12-23).
+
+| Page | Viewport | FPS (SwiftShader) | Avg / p95 frame ms | Avatar level |
+| --- | --- | ---: | --- | --- |
+| Chat | 390×844 | **33.6** | 30 / 50 | hd (progressive lite→hd) |
+| Chat | 1280×800 | **30.4** | 33.3 / 49.9 | hd |
+| Consultation | 390×844 | **33.8** | 29.9 / 50 | hd |
+
+JS heap: 82 MB used / 93 MB total; no page errors. The 30 FPS mid-range target
+is met even in a software renderer in this environment; the 45–60 FPS flagship
+target was not measured on physical hardware.
 
 ## Checks and deployment
 
-- Final code commit: `915962b` on `main` (pushed to `personal` /
-  `Hrshahravi`); this report is the following docs-only commit.
-- `build` job (TypeScript + full unit suite + Vite build): **passed**.
-- `deploy` job (GitHub Pages): **passed**; live site:
-  https://hrshahravi.github.io/Hamid-ravanplus/
-- `e2e` job on `6649cc7` (the same avatar/chat code before the final
-  specialty strings): **passed** — 92 passed, 2 skipped, 0 failed.
-- `shots` job on `6649cc7` (8 rooms + chat visual review): **passed**.
-- The final `915962b` e2e/shots runs were started with the final specialty
-  and picture changes; the final live-site room check confirmed all eight
-  rooms show `هوش مصنوعی · نور` and the room's own specialty.
-- FreeMilk preview: `publish_preview` **succeeded**:
+Commits for this mission on `main`, pushed to `personal` (`Hrshahravi`):
+`10d27b8` build pipeline, `5aef916` texture paths, `9ce7266` built GLBs,
+`961bb04` premium driving/progressive loader/adaptive quality, `89dc1cb` and
+`1a16b9b` type fixes, `1dd47cf` docs, `dff9e46`/`04787fc` seating/scale fixes,
+`1befdda` FPS probe, `d08a625` FPS report. The commit that adds this report
+also carries the final screenshot set and docs; it is the last commit of the
+mission in `git log`.
+
+Checks on `1befdda` (same runtime code as this report's commit except the
+assessment-room monitor offset and docs/screenshots):
+- **build** (TypeScript + unit tests + Vite build): passed.
+- **e2e** (Playwright): passed.
+- **shots** (visual review: chat, corridor, all eight rooms, social):
+  passed; reports `canvases: 1`, `hologram: canvas mounted`.
+- **measure** (headless FPS probe): passed; report above.
+- **deploy** (GitHub Pages): passed — https://hrshahravi.github.io/Hamid-ravanplus/
+- FreeMilk preview (`publish_preview`):
   https://hamid-ravanplus-fqbz--preview.freemilk.app
-- Public FreeMilk Publish (Project Details) still needs the account sign-in in
-  Settings; that is the only remaining step and it is the user's own account
-  action.
+- Public FreeMilk Publish in Project Details still requires the user's FreeMilk
+  account sign-in in Settings.
+- The final commit with the monitor offset and docs is checked by the same
+  workflows after pushing; the outcome is reported in the chat answer.
+
+## Physical-device testing status
+
+- **iPhone Safari, iPad Safari, Android Chrome:** not run. This environment has
+  no physical devices; automated browser tests run in headless Chromium
+  (software WebGL). Their results must not be read as physical-device results.
+- **WebGL initialisation:** automated canvas mount verified in Chromium at
+  phone and desktop viewports; physical-device GPU init not tested.
+- **Orientation changes:** not explicitly exercised in the automated suite;
+  room layout uses responsive viewport sizing. Physical rotation not tested.
+- **Audio / microphone permissions:** the existing `useSpeechVoice` path is
+  unchanged and covered by its unit tests; a real microphone permission prompt
+  and speech-synthesis sync were not run on a physical phone. Persian viseme
+  driving is unit-tested through the viseme mapping and seen in the browser
+  visual review only for the idle/listening frames.
+- **All eight rooms:** verified in the automated visual review pictures (same
+  Noor, seated at each room's furniture); physical-device rendering not tested.
+- **Memory / thermal / long session:** not measured beyond the headless heap
+  sample above.
 
 ## Pictures
 
-- Before (old Mint-built assistant): `docs/avatar-preview-front.png`,
-  `docs/avatar-preview-portrait.png`.
-- After, chat page desktop: `visual-review-ci/chat-hologram-desktop-1440.png`.
-- After, chat page phone: `visual-review-ci/chat-hologram-mobile-390.png`,
-  `visual-review-ci/chat-mobile-390.png`.
-- After, clinic rooms: `visual-review-ci/room-*.png` (all eight) and
-  `visual-review-ci/close-child-adolescent.png`.
-- All after pictures are from the visual-review workflow's real browser
-  render, not hand-made; the chat picture was regenerated after the skinning
-  fix.
+- Premium Noor, chat desktop: `visual-review-ci/premium-chat-desktop.png`
+- Premium Noor, chat phone: `visual-review-ci/premium-chat-mobile.png`
+- Premium Noor, all eight clinic rooms:
+  `visual-review-ci/premium-room-child-adolescent.png`,
+  `premium-room-clinical-psychology.png`, `premium-room-individual-therapy.png`,
+  `premium-room-couples-family.png`, `premium-room-sex-therapy.png`,
+  `premium-room-anxiety-stress.png`, `premium-room-trauma-grief.png`,
+  `premium-room-addiction.png`
+- Earlier Grab3D fallback and Mint-built pictures remain in
+  `visual-review-ci/` and `docs/avatar-preview-*.png` for comparison.
 
 ## Honest limits
 
-- The GLB is realistic-styled and AI-assisted, not a scan/MetaHuman.
-- The runtime mouth, smile and blink targets are generated from a head-vertex
-  box, not artist-authored blendshapes; they were rendered in the browser
-  preview but a physical phone microphone/voice session was not run.
-- The file is 13 MB and 242k triangles with no Draco/Meshopt compression;
-  low-end phone frame rate was not measured.
-- The live site was verified structurally (DOM, room identity, speciality,
-  canvas mounted, one message/one answer); the test browser was in static
-  mode, so its WebGL frames are evidenced by the workflow pictures, not by a
-  live painted screen on this device.
+- Rocketbox is a real-time research avatar: game-ready topology with 2048 px
+  source textures, not a film-grade high-poly sculpt or scan. The visual quality
+  comes from the PBR maps and the 57 ARKit/Persian blendshapes.
+- The premium GLBs have no keyframed body clips; subtle motion is driven in
+  Three.js while all facial movement uses real morph targets.
+- Physical iPhone/iPad/Android performance, Safari WebGL/KTX2 behaviour and
+  microphone permissions remain to be confirmed on real devices.
+- **No roadmap ticket was implemented or changed** in this mission.
