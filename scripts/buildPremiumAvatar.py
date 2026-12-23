@@ -22,6 +22,19 @@ meshes = [obj for obj in bpy.data.objects if obj.type == 'MESH']
 if armature is None or not meshes:
     raise RuntimeError('The FBX did not contain the armature and mesh')
 
+# The FBX carries the author's Windows texture paths. Point each image at the
+# downloaded Rocketbox textures before anything is exported.
+texture_dir = os.path.join(root, 'Textures')
+for image in bpy.data.images:
+    name = os.path.basename(image.filepath.replace('\\', '/'))
+    candidate = os.path.join(texture_dir, name)
+    if os.path.isfile(candidate):
+        image.filepath = candidate
+        try:
+            image.reload()
+        except Exception as error:  # noqa: BLE001
+            print('image reload failed', image.name, error)
+
 # No stale action pose: the app drives the face and the room poses itself.
 if armature.animation_data:
     armature.animation_data_clear()
@@ -139,7 +152,7 @@ for mesh_obj in meshes:
         minimum_after[axis] = min(minimum_after[axis], mesh_min[axis])
         maximum_after[axis] = max(maximum_after[axis], mesh_max[axis])
 
-out = os.path.join(os.getcwd(), 'docs', 'premium-avatar-raw.glb')
+out = os.path.join('/tmp', 'premium-avatar-raw.glb')
 os.makedirs(os.path.dirname(out), exist_ok=True)
 bpy.ops.export_scene.gltf(
     filepath=out,
@@ -184,7 +197,12 @@ report = {
     'shape_keys': shape_keys,
     'materials': [material.name for material in bpy.data.materials],
     'images': [
-        {'name': image.name, 'size': list(image.size), 'filepath': image.filepath}
+        {
+            'name': image.name,
+            'size': list(image.size),
+            'has_data': image.has_data,
+            'filepath': image.filepath,
+        }
         for image in bpy.data.images
     ],
 }

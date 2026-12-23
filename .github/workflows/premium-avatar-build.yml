@@ -55,10 +55,10 @@ jobs:
           export PATH="$KTX_DIR:$PATH"
           export LD_LIBRARY_PATH="$(dirname "$KTX_DIR")/lib:${LD_LIBRARY_PATH:-}"
           ktx --version
-          npx --yes @gltf-transform/cli@4.5.0 resize docs/premium-avatar-raw.glb /tmp/noor-lite-raw.glb --width 1024 --height 1024
+          npx --yes @gltf-transform/cli@4.5.0 resize /tmp/premium-avatar-raw.glb /tmp/noor-lite-raw.glb --width 1024 --height 1024
           npx --yes @gltf-transform/cli@4.5.0 etc1s /tmp/noor-lite-raw.glb /tmp/noor-lite-ktx.glb
           npx --yes @gltf-transform/cli@4.5.0 meshopt /tmp/noor-lite-ktx.glb public/models/ravanplus-noor-lite.glb
-          npx --yes @gltf-transform/cli@4.5.0 etc1s docs/premium-avatar-raw.glb /tmp/noor-high-ktx.glb
+          npx --yes @gltf-transform/cli@4.5.0 etc1s /tmp/premium-avatar-raw.glb /tmp/noor-high-ktx.glb
           npx --yes @gltf-transform/cli@4.5.0 meshopt /tmp/noor-high-ktx.glb public/models/ravanplus-noor-hd.glb
       - name: Verify the generated GLBs
         run: |
