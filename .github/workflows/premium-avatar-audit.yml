@@ -25,8 +25,9 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
           blender --version
+          blender --background --python-expr "import sys, numpy; print(sys.executable, numpy.__version__)"
       - name: Download the Rocketbox Business_Female_01 asset
         run: |
           set -euo pipefail
