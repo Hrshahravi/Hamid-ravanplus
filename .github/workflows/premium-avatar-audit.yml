@@ -1,0 +1,60 @@
+name: Audit premium Noor avatar
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/auditPremiumAvatar.py'
+      - '.github/workflows/premium-avatar-audit.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: premium-avatar-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+      - name: Download the Rocketbox Business_Female_01 asset
+        run: |
+          set -euo pipefail
+          root=/tmp/rocketbox/Business_Female_01
+          base=https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets/Avatars/Professions/Business_Female_01
+          mkdir -p "$root/Export" "$root/Textures"
+          curl -L --fail --retry 3 -o "$root/Export/Business_Female_01_facial.fbx" "$base/Export/Business_Female_01_facial.fbx"
+          for name in f014_body_color f014_body_normal f014_body_specular f014_head_color f014_head_normal f014_head_specular f014_opacity_color; do
+            curl -L --fail --retry 3 -o "$root/Textures/$name.tga" "$base/Textures/$name.tga"
+          done
+          ls -lh "$root/Export" "$root/Textures"
+      - name: Inspect the FBX with Blender
+        run: blender --background --python scripts/auditPremiumAvatar.py -- /tmp/rocketbox/Business_Female_01 2>&1 | tee premium-avatar-audit.log
+      - name: Commit the audit
+        run: |
+          git config user.name "avatar build"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/premium-avatar-audit.json
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "chore(avatar): audit the Rocketbox premium candidate"
+            git push
+          fi
+      - name: Show the audit summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f premium-avatar-audit.log ]; then
+            grep -E '^(===|objects|armature|bone names|mesh|  keys|  materials|material|image|action)' premium-avatar-audit.log | head -120 || true
+          fi
