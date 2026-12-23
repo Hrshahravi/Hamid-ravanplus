@@ -12,6 +12,7 @@ import {
   relaxPsychologistArms,
   retainPsychologistAsset,
   subscribePsychologistUpgrade,
+  type PsychologistLevel,
 } from '../avatar/psychologist';
 
 /*
@@ -49,8 +50,10 @@ const MODELS: Record<Human, ModelSpec> = {
 interface Asset {
   scene: THREE.Group;
   /** The model's own height, so it is scaled by its real size. */
-  height: number;
-  animations: THREE.AnimationClip[];
+  height?: number;
+  animations?: THREE.AnimationClip[];
+  /** Set for the shared Noor; the other room people have no level. */
+  level?: PsychologistLevel;
 }
 
 const pending = new Map<string, Promise<Asset | null>>();
@@ -72,6 +75,7 @@ function load(file: string, renderer?: THREE.WebGLRenderer): Promise<Asset | nul
         scene: loaded.scene,
         height: height > 0.4 ? height : 1.7,
         animations: [],
+        level: loaded.level,
       };
     });
   }
@@ -238,7 +242,15 @@ export function Avatar({
     () =>
       subscribePsychologistUpgrade((upgraded) => {
         if (human !== 'therapist') return;
-        setAsset((current) => (current && current.level === 'lite' ? upgraded : current));
+        setAsset((current) =>
+          current && current.level === 'lite'
+            ? {
+                ...current,
+                scene: upgraded.scene,
+                level: upgraded.level,
+              }
+            : current,
+        );
       }),
     [human],
   );
@@ -257,20 +269,22 @@ export function Avatar({
       installPsychologistTargets(clone);
       relaxPsychologistArms(clone, 0.22);
     }
-    pose(clone, { seat, height: spec.height, ownHeight: asset.height });
+    const ownHeight = asset.height ?? spec.height;
+    pose(clone, { seat, height: spec.height, ownHeight });
     // The pose placed the clone in the model's own units, so its offset is scaled
     // with it: scaling a clone without scaling its offset lifts a seated person
     // off the seat and drops a standing one through the floor.
-    clone.scale.multiplyScalar(spec.height / asset.height);
-    clone.position.multiplyScalar(spec.height / asset.height);
+    clone.scale.multiplyScalar(spec.height / ownHeight);
+    clone.position.multiplyScalar(spec.height / ownHeight);
     head.current = bone(clone, 'head');
 
     // A model that brings its own animation keeps it, for standing only: its
     // clips are standing cycles, so a seated person uses the pose above.
     mixer.current = null;
-    if (asset.animations.length > 0 && animate && seat === 0) {
+    const animations = asset.animations ?? [];
+    if (animations.length > 0 && animate && seat === 0) {
       const player = new THREE.AnimationMixer(clone);
-      player.clipAction(asset.animations[0]).play();
+      player.clipAction(animations[0]).play();
       mixer.current = player;
     }
     return clone;
