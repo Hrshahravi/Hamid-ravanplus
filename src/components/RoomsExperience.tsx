@@ -98,9 +98,10 @@ export function RoomsExperience({
         >
           <RoomsScene
             lang={lang}
-            profile={profile === 'high' ? 'high' : 'balanced'}
+            profile={profile as Exclude<QualityProfile, 'accessible'>}
             activeRoomId={activeRoomId}
             onSelect={setActiveRoomId}
+            onQualityChange={setProfile}
           />
           </Suspense>
         </SceneBoundary>

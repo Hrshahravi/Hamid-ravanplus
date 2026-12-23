@@ -3,6 +3,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { LocaleCode } from '../../types/mindsync';
 import { QUALITY_SETTINGS, QualityProfile } from '../quality';
+import { QualityWatcher, RenderScaleSync } from '../QualitySync';
+
+const keepProfile = () => {};
 import {
   artFor,
   lightPool,
@@ -2062,12 +2065,14 @@ export default function RoomsScene({
   activeRoomId,
   onSelect,
   onFailure,
+  onQualityChange,
 }: {
   lang: LocaleCode;
   profile: Exclude<QualityProfile, 'accessible'>;
   activeRoomId: string | null;
   onSelect: (id: string | null) => void;
   onFailure?: () => void;
+  onQualityChange?: (profile: Exclude<QualityProfile, 'accessible'>) => void;
 }) {
   const [slot, setSlot] = useState(0);
   const [lost, setLost] = useState(false);
@@ -2135,6 +2140,8 @@ export default function RoomsScene({
           >
             <color attach="background" args={['#101410']} />
             <fog attach="fog" args={['#101410', 36, 84]} />
+            <RenderScaleSync profile={profile} />
+            <QualityWatcher profile={profile} onChange={onQualityChange ?? keepProfile} />
             <StudioLight />
             {/*
               A lower ambient fill under a stronger key light: the walls fall off

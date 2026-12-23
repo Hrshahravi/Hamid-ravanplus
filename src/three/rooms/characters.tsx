@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
+  disposePsychologistClone,
   installPsychologistTargets,
-  preparePsychologistMorphs,
+  loadPsychologistAsset,
   PSYCHOLOGIST_MODEL,
+  releasePsychologistAsset,
   relaxPsychologistArms,
+  retainPsychologistAsset,
+  subscribePsychologistUpgrade,
 } from '../avatar/psychologist';
 
 /*
@@ -56,20 +60,27 @@ function modelUrl(file: string): string {
   return new URL(file, document.baseURI).href;
 }
 
-function load(file: string): Promise<Asset | null> {
+function load(file: string, renderer?: THREE.WebGLRenderer): Promise<Asset | null> {
+  if (file === PSYCHOLOGIST_MODEL) {
+    // The same shared request as the chat and consultation pages: one Noor,
+    // one parsed rig, with each room mounting its own clone.
+    return loadPsychologistAsset(renderer, 'balanced').then((loaded) => {
+      if (!loaded) return null;
+      const box = new THREE.Box3().setFromObject(loaded.scene);
+      const height = box.getSize(new THREE.Vector3()).y;
+      return {
+        scene: loaded.scene,
+        height: height > 0.4 ? height : 1.7,
+        animations: [],
+      };
+    });
+  }
   const cached = pending.get(file);
   if (cached) return cached;
   const request = new Promise<Asset | null>((resolve) => {
     new GLTFLoader().load(
       modelUrl(file),
       (gltf) => {
-        if (file === PSYCHOLOGIST_MODEL) {
-          try {
-            preparePsychologistMorphs(gltf.scene);
-          } catch {
-            // The rig still renders; only the room's unused mouth shapes are lost.
-          }
-        }
         const box = new THREE.Box3().setFromObject(gltf.scene);
         const height = box.getSize(new THREE.Vector3()).y;
         resolve({
@@ -93,19 +104,19 @@ function load(file: string): Promise<Asset | null> {
  * when a contains match found the thigh while the shin was asked for.
  */
 const JOINTS: Record<string, string[]> = {
-  hips: ['hips'],
+  hips: ['hips', 'pelvis'],
   head: ['head'],
   spine: ['spine2', 'spine_02'],
-  leftThigh: ['leftupleg', 'thigh_l'],
-  rightThigh: ['rightupleg', 'thigh_r'],
-  leftShin: ['leftleg', 'calf_l', 'shin_l'],
-  rightShin: ['rightleg', 'calf_r', 'shin_r'],
-  leftFoot: ['leftfoot', 'foot_l'],
-  rightFoot: ['rightfoot', 'foot_r'],
-  leftArm: ['leftarm', 'upperarm_l'],
-  rightArm: ['rightarm', 'upperarm_r'],
-  leftForeArm: ['leftforearm', 'lowerarm_l'],
-  rightForeArm: ['rightforearm', 'lowerarm_r'],
+  leftThigh: ['leftupleg', 'thigh_l', 'l thigh'],
+  rightThigh: ['rightupleg', 'thigh_r', 'r thigh'],
+  leftShin: ['leftleg', 'calf_l', 'shin_l', 'l calf'],
+  rightShin: ['rightleg', 'calf_r', 'shin_r', 'r calf'],
+  leftFoot: ['leftfoot', 'foot_l', 'l foot'],
+  rightFoot: ['rightfoot', 'foot_r', 'r foot'],
+  leftArm: ['leftarm', 'upperarm_l', 'l upperarm'],
+  rightArm: ['rightarm', 'upperarm_r', 'r upperarm'],
+  leftForeArm: ['leftforearm', 'lowerarm_l', 'l forearm'],
+  rightForeArm: ['rightforearm', 'lowerarm_r', 'r forearm'],
 };
 
 function bone(root: THREE.Object3D, joint: string): THREE.Object3D | null {
@@ -207,6 +218,7 @@ export function Avatar({
   animate?: boolean;
 }) {
   const spec = MODELS[human];
+  const gl = useThree((state) => state.gl);
   const [asset, setAsset] = useState<Asset | null>(null);
   const head = useRef<THREE.Object3D | null>(null);
   const mixer = useRef<THREE.AnimationMixer | null>(null);
@@ -214,13 +226,22 @@ export function Avatar({
 
   useEffect(() => {
     let alive = true;
-    load(spec.file).then((loaded) => {
+    load(spec.file, gl).then((loaded) => {
       if (alive) setAsset(loaded);
     });
     return () => {
       alive = false;
     };
-  }, [spec.file]);
+  }, [spec.file, gl]);
+
+  useEffect(
+    () =>
+      subscribePsychologistUpgrade((upgraded) => {
+        if (human !== 'therapist') return;
+        setAsset((current) => (current && current.level === 'lite' ? upgraded : current));
+      }),
+    [human],
+  );
 
   const figure = useMemo(() => {
     if (!asset) return null;
@@ -234,7 +255,7 @@ export function Avatar({
     });
     if (human === 'therapist') {
       installPsychologistTargets(clone);
-      relaxPsychologistArms(clone);
+      relaxPsychologistArms(clone, 0.22);
     }
     pose(clone, { seat, height: spec.height, ownHeight: asset.height });
     // The pose placed the clone in the model's own units, so its offset is scaled
@@ -255,13 +276,20 @@ export function Avatar({
     return clone;
   }, [asset, seat, animate, spec.height, spec.file]);
 
+  useEffect(() => {
+    if (!asset || human !== 'therapist') return;
+    retainPsychologistAsset(asset);
+    return () => releasePsychologistAsset(asset);
+  }, [asset, human]);
+
   useEffect(
     () => () => {
+      if (figure && human === 'therapist') disposePsychologistClone(figure);
       head.current = null;
       mixer.current?.stopAllAction();
       mixer.current = null;
     },
-    [],
+    [figure, human],
   );
 
   useFrame((state, delta) => {

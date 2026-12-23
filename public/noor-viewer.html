@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RavanPlus avatar viewer</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0c1118; color: #e6f0ff; font: 13px/1.4 system-ui; }
+      #stage { position: fixed; inset: 0; }
+      #hud { position: fixed; left: 10px; top: 10px; right: 10px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 2; }
+      button { min-height: 40px; border: 0; border-radius: 12px; padding: 0 14px; background: rgba(255,255,255,.12); color: #e6f0ff; font: inherit; }
+      button.on { background: #bfe8ff; color: #06131c; }
+      #note { position: fixed; left: 10px; bottom: 10px; right: 10px; z-index: 2; opacity: .8; }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.187.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.187.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div id="hud">
+      <button id="turn" class="on">Auto turn</button>
+      <button id="walk">Walk</button>
+      <button id="run">Run</button>
+      <button id="rest" class="on">Rest</button>
+      <button id="front">Front</button>
+      <button id="side">Side</button>
+    </div>
+    <div id="note">ravanplus-noor-lite.glb</div>
+    <script type="module">
+      import * as THREE from 'three';
+      import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+      import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+      import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+      const stage = document.getElementById('stage');
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+      stage.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#101923');
+      const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 50);
+      camera.position.set(0, 1.2, 3.4);
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 0.95, 0);
+      controls.enableDamping = true;
+
+      scene.add(new THREE.HemisphereLight('#ffffff', '#3a2a1f', 1.4));
+      const key = new THREE.DirectionalLight('#fff0dd', 2.6);
+      key.position.set(1.8, 3.2, 2.4);
+      scene.add(key);
+      const fill = new THREE.DirectionalLight('#bfe0ff', 1.2);
+      fill.position.set(-2.2, 1.6, 2.0);
+      scene.add(fill);
+      const rim = new THREE.DirectionalLight('#9fd8ff', 1.4);
+      rim.position.set(0, 2.0, -2.5);
+      scene.add(rim);
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(1.4, 48),
+        new THREE.MeshStandardMaterial({ color: '#3d4650', roughness: 0.9 }),
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.001;
+      scene.add(floor);
+      const grid = new THREE.GridHelper(3, 12, '#43617a', '#263a4c');
+      scene.add(grid);
+
+      let mixer = null;
+      let actions = {};
+      let model = null;
+      let current = 'rest';
+      let autoTurn = true;
+
+      function play(name) {
+        current = name;
+        document.getElementById('walk').classList.toggle('on', name === 'walk');
+        document.getElementById('run').classList.toggle('on', name === 'run');
+        document.getElementById('rest').classList.toggle('on', name === 'rest');
+        for (const [key, action] of Object.entries(actions)) {
+          action.enabled = key === name;
+          if (key === name) action.reset().play();
+          else action.stop();
+        }
+      }
+
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      loader.setKTX2Loader(
+        new KTX2Loader()
+          .setTranscoderPath(new URL('basis/', document.baseURI).href)
+          .detectSupport(renderer),
+      );
+      loader.load('/models/ravanplus-noor-lite.glb', (gltf) => {
+        model = gltf.scene;
+        scene.add(model);
+        const box = new THREE.Box3().setFromObject(model);
+        const size = box.getSize(new THREE.Vector3());
+        const scale = 1.7 / Math.max(size.y, 0.1);
+        model.scale.setScalar(scale);
+        model.position.y = -box.min.y * scale;
+        controls.target.set(0, (size.y * scale) / 2, 0);
+        camera.position.set(0, 1.15, 3.2);
+
+        const names = [];
+        const morphs = [];
+        const materials = [];
+        model.traverse((node) => {
+          if (node.isBone) names.push(node.name);
+          if (node.isMesh) {
+            node.castShadow = true;
+            node.receiveShadow = true;
+            for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+              if (material) materials.push(material.name);
+              if (material && material.map) material.map.colorSpace = THREE.SRGBColorSpace;
+            }
+            if (node.morphTargetDictionary) morphs.push(...Object.keys(node.morphTargetDictionary));
+          }
+        });
+        mixer = new THREE.AnimationMixer(model);
+        actions = {};
+        for (const clip of gltf.animations) {
+          actions[clip.name] = mixer.clipAction(clip);
+          actions[clip.name].setLoop(THREE.LoopRepeat, Infinity);
+        }
+        play('rest');
+        window.__AVATAR__ = {
+          gltf,
+          model,
+          scene,
+          camera,
+          controls,
+          renderer,
+          bones: names,
+          morphs,
+          materials,
+          anims: gltf.animations.map((clip) => ({ name: clip.name, duration: clip.duration })),
+          bbox: { min: box.min.toArray(), max: box.max.toArray(), size: size.toArray() },
+        };
+        document.getElementById('note').textContent =
+          `ravanplus-noor-lite.glb · ${names.length} bones · ${morphs.length} morphs · ${gltf.animations.map((a) => a.name).join(', ') || 'no clips'}`;
+      }, undefined, (error) => {
+        document.getElementById('note').textContent = `load failed: ${error && error.message ? error.message : error}`;
+      });
+
+      document.getElementById('turn').onclick = (event) => {
+        autoTurn = !autoTurn;
+        event.currentTarget.classList.toggle('on', autoTurn);
+      };
+      document.getElementById('walk').onclick = () => play('walk');
+      document.getElementById('run').onclick = () => play('run');
+      document.getElementById('rest').onclick = () => play('rest');
+      document.getElementById('front').onclick = () => {
+        autoTurn = false;
+        document.getElementById('turn').classList.remove('on');
+        if (model) model.rotation.y = 0;
+        camera.position.set(0, 1.15, 3.3);
+        controls.target.set(0, 0.95, 0);
+      };
+      document.getElementById('side').onclick = () => {
+        autoTurn = false;
+        document.getElementById('turn').classList.remove('on');
+        if (model) model.rotation.y = 0;
+        camera.position.set(3.1, 1.15, 0.2);
+        controls.target.set(0, 0.95, 0);
+      };
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      const clock = new THREE.Clock();
+      function tick() {
+        const delta = Math.min(clock.getDelta(), 0.05);
+        if (mixer) mixer.update(delta);
+        if (model && autoTurn) model.rotation.y += delta * 0.35;
+        controls.update();
+        renderer.render(scene, camera);
+        requestAnimationFrame(tick);
+      }
+      tick();
+    </script>
+  </body>
+</html>

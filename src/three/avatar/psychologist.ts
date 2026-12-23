@@ -1,54 +1,215 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { QualityProfile } from '../quality';
 
 /*
- * The one RavanPlus psychologist: Noor, the same woman in the chat, the
- * consultation page and every one of the eight clinic rooms.
+ * One RavanPlus psychologist: Noor.
  *
- * The GLB is the CC0 "Casual Woman" from Grab3D (woman-rigged.glb), saved as
- * public/models/ravanplus-clinician.glb. It is a 242,433-triangle rig with
- * 54 bones (24 body and 30 finger bones), 2048 textures, a orange blazer and
- * two clips, walk and run. The file itself has no facial blendshapes, so the
- * mouth, smile and blink are built here from the head's own vertices on load:
- * the lip vertices are given three relative morph targets that the same
- * viseme hook the old GLB used can drive. Nothing is painted over the face.
+ * Primary character: Microsoft Rocketbox Business_Female_01 (MIT licence),
+ * built by scripts/buildPremiumAvatar.py from
+ * Assets/Avatars/Professions/Business_Female_01/Export/
+ * Business_Female_01_facial.fbx and its 2048 textures:
+ *
+ * - 80-bone full skeleton, including fingers and the facial bones;
+ * - 52 ARKit facial blendshapes (AK_01..AK_52) and five Persian visemes
+ *   (AA_VI_10_aa, AA_VI_11_E, AA_VI_12_I, AA_VI_13_O, AA_VI_14_U);
+ * - PBR skin/head materials with normal maps and a cut-out opacity material
+ *   for the hair and eyelashes;
+ * - Meshopt geometry compression and KTX2/Basis texture compression.
+ *
+ * The lite LOD loads first (1024 texture maps, under the 15 MB budget) and the
+ * HD maps follow progressively on balanced/high devices. The previous CC0
+ * Grab3D woman (ravanplus-clinician.glb) stays as the fallback; only its
+ * fallback path uses the runtime head-vertex mouth/smile/blink targets. No
+ * procedural vertex deformation is used on the premium facial rig.
  */
 
-export const PSYCHOLOGIST_MODEL = 'models/ravanplus-clinician.glb';
+export const PSYCHOLOGIST_FALLBACK_MODEL = 'models/ravanplus-clinician.glb';
+export const PSYCHOLOGIST_LITE_MODEL = 'models/ravanplus-noor-lite.glb';
+export const PSYCHOLOGIST_HD_MODEL = 'models/ravanplus-noor-hd.glb';
+export const PSYCHOLOGIST_MODEL = PSYCHOLOGIST_LITE_MODEL;
 
-/** The three facial targets built from this GLB's head geometry. */
+export type PsychologistLevel = 'lite' | 'hd' | 'fallback';
+
+/** The three facial targets built only for the fallback GLB. */
 export const PSYCHOLOGIST_TARGETS = ['mouthOpen', 'smile', 'blink'] as const;
 
 export interface PsychologistAsset {
   scene: THREE.Group;
+  level: PsychologistLevel;
 }
 
-let request: Promise<PsychologistAsset | null> | null = null;
+let liteRequest: Promise<PsychologistAsset | null> | null = null;
+let hdRequest: Promise<PsychologistAsset | null> | null = null;
+let fallbackRequest: Promise<PsychologistAsset | null> | null = null;
+let liteAsset: PsychologistAsset | null = null;
+let hdAsset: PsychologistAsset | null = null;
+const upgradeListeners = new Set<(asset: PsychologistAsset) => void>();
+const assetUsers = new WeakMap<PsychologistAsset, number>();
 
-export function loadPsychologistAsset(): Promise<PsychologistAsset | null> {
-  if (request) return request;
-  request = new Promise((resolve) => {
-    const url = new URL(PSYCHOLOGIST_MODEL, document.baseURI).href;
-    new GLTFLoader().load(
+function createLoader(renderer?: THREE.WebGLRenderer): GLTFLoader {
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  if (renderer) {
+    const ktx2 = new KTX2Loader()
+      .setTranscoderPath(new URL('basis/', document.baseURI).href)
+      .detectSupport(renderer);
+    loader.setKTX2Loader(ktx2);
+  }
+  return loader;
+}
+
+function loadFile(
+  file: string,
+  renderer: THREE.WebGLRenderer | undefined,
+  level: PsychologistLevel,
+): Promise<PsychologistAsset | null> {
+  return new Promise((resolve) => {
+    const url = new URL(file, document.baseURI).href;
+    createLoader(renderer).load(
       url,
       (gltf) => {
-        try {
-          preparePsychologistMorphs(gltf.scene);
-        } catch {
-          // The rig still renders; only the runtime mouth shapes are lost.
+        if (level === 'fallback') {
+          try {
+            preparePsychologistMorphs(gltf.scene);
+          } catch {
+            // The fallback rig still renders without its runtime mouth targets.
+          }
         }
-        resolve({ scene: gltf.scene });
+        resolve({ scene: gltf.scene, level });
       },
       undefined,
       () => resolve(null),
     );
   });
-  return request;
 }
 
 /**
- * Adds the facial morph targets to the source scene before any clone is made.
- * Every clone then shares the same geometry and only its own influence array.
+ * Loads the lite Noor first and starts the HD maps in the background on
+ * balanced/high devices. The previous production avatar is loaded only when
+ * the premium GLB cannot be read at all.
+ */
+export function loadPsychologistAsset(
+  renderer?: THREE.WebGLRenderer,
+  quality: QualityProfile = 'balanced',
+): Promise<PsychologistAsset | null> {
+  if (hdAsset) return Promise.resolve(hdAsset);
+  if (!liteRequest) {
+    liteRequest = loadFile(PSYCHOLOGIST_LITE_MODEL, renderer, 'lite').then((asset) => {
+      if (asset) {
+        liteAsset = asset;
+        if (quality !== 'low') void loadPsychologistHigh(renderer);
+        return asset;
+      }
+      if (!fallbackRequest) {
+        fallbackRequest = loadFile(PSYCHOLOGIST_FALLBACK_MODEL, renderer, 'fallback');
+      }
+      return fallbackRequest;
+    });
+  } else if (quality !== 'low') {
+    void liteRequest.then((asset) => {
+      if (asset && asset.level === 'lite') void loadPsychologistHigh(renderer);
+    });
+  }
+  return liteRequest;
+}
+
+/** Loads the 2048 KTX2 HD maps after the lite rig has appeared. */
+export function loadPsychologistHigh(
+  renderer?: THREE.WebGLRenderer,
+): Promise<PsychologistAsset | null> {
+  if (hdAsset) return Promise.resolve(hdAsset);
+  if (hdRequest) return hdRequest;
+  hdRequest = loadFile(PSYCHOLOGIST_HD_MODEL, renderer, 'hd').then((asset) => {
+    if (!asset) return null;
+    hdAsset = asset;
+    for (const listener of Array.from(upgradeListeners)) listener(asset);
+    return asset;
+  });
+  return hdRequest;
+}
+
+/** Notifies a mounted avatar when the progressive HD rig is ready. */
+export function subscribePsychologistUpgrade(
+  listener: (asset: PsychologistAsset) => void,
+): () => void {
+  upgradeListeners.add(listener);
+  if (hdAsset) listener(hdAsset);
+  return () => {
+    upgradeListeners.delete(listener);
+  };
+}
+
+/** Counts the mounted avatars that share one GLB's geometry and materials. */
+export function retainPsychologistAsset(asset: PsychologistAsset): void {
+  assetUsers.set(asset, (assetUsers.get(asset) ?? 0) + 1);
+}
+
+/**
+ * Frees the shared GPU resources when the last Noor on that asset unmounts, so
+ * opening and closing the chat does not keep the buffers alive.
+ */
+export function releasePsychologistAsset(asset: PsychologistAsset): void {
+  const remaining = (assetUsers.get(asset) ?? 1) - 1;
+  if (remaining > 0) {
+    assetUsers.set(asset, remaining);
+    return;
+  }
+  assetUsers.delete(asset);
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  const geometries = new Set<THREE.BufferGeometry>();
+  asset.scene.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (mesh.isMesh) {
+      if (mesh.geometry) geometries.add(mesh.geometry);
+      const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of list) {
+        if (!material) continue;
+        materials.add(material);
+        for (const value of Object.values(material)) {
+          if (value && (value as THREE.Texture).isTexture) {
+            textures.add(value as THREE.Texture);
+          }
+        }
+      }
+    }
+    const skinned = node as THREE.SkinnedMesh;
+    if (skinned.isSkinnedMesh && skinned.skeleton) {
+      const skeleton = skinned.skeleton as THREE.Skeleton & { dispose?: () => void };
+      skeleton.dispose?.();
+    }
+  });
+  for (const material of materials) material.dispose();
+  for (const texture of textures) texture.dispose();
+  for (const geometry of geometries) geometry.dispose();
+  if (asset === liteAsset) {
+    liteAsset = null;
+    liteRequest = null;
+  }
+  if (asset === hdAsset) {
+    hdAsset = null;
+    hdRequest = null;
+  }
+  if (asset.level === 'fallback') fallbackRequest = null;
+}
+
+/** Frees a clone's own skeleton texture when that figure unmounts. */
+export function disposePsychologistClone(root: THREE.Object3D): void {
+  root.traverse((node) => {
+    const mesh = node as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh || !mesh.skeleton) return;
+    const skeleton = mesh.skeleton as THREE.Skeleton & { dispose?: () => void };
+    skeleton.dispose?.();
+  });
+}
+
+/**
+ * Adds the facial morph controls to the fallback GLB's source scene before
+ * any clone is made. Premium GLBs already carry their real ARKit targets, so
+ * this returns early for them.
  */
 export function preparePsychologistMorphs(scene: THREE.Group): void {
   scene.updateMatrixWorld(true);
@@ -187,11 +348,7 @@ export function preparePsychologistMorphs(scene: THREE.Group): void {
   const mouthOpen = build((point) => {
     const lower = point.y <= mouthCenterY;
     const vertical = lower ? -0.012 : 0.006;
-    return new THREE.Vector3(
-      (point.x - center.x) * 0.12,
-      vertical,
-      -0.004,
-    );
+    return new THREE.Vector3((point.x - center.x) * 0.12, vertical, -0.004);
   }, mouthIndices);
 
   const smile = build((point) => {
@@ -216,26 +373,37 @@ export function preparePsychologistMorphs(scene: THREE.Group): void {
   for (const material of materials) material.needsUpdate = true;
 }
 
-/** Gives a clone its own influence array for the three facial targets. */
+/**
+ * Gives a clone its own influence array and keeps the real dictionary names
+ * on premium GLBs. A fallback clone gets the three runtime target names.
+ */
 export function installPsychologistTargets(root: THREE.Object3D): void {
   root.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
     const count = mesh.geometry.morphAttributes.position?.length ?? 0;
-    if (count !== PSYCHOLOGIST_TARGETS.length) return;
-    mesh.morphTargetDictionary = {
-      mouthOpen: 0,
-      smile: 1,
-      blink: 2,
-    };
-    // A fresh array per mesh: SkeletonUtils.clone may copy the source's array
-    // by reference, which would make two avatars share one mouth.
+    if (count === 0) return;
+    if (count === PSYCHOLOGIST_TARGETS.length) {
+      mesh.morphTargetDictionary = { mouthOpen: 0, smile: 1, blink: 2 };
+      mesh.morphTargetInfluences = new Array<number>(count).fill(0);
+      return;
+    }
+    if (!mesh.morphTargetDictionary) {
+      const dictionary: Record<string, number> = {};
+      for (let index = 0; index < count; index += 1) {
+        const attribute = mesh.geometry.morphAttributes.position?.[index];
+        dictionary[attribute?.name ?? `target_${index}`] = index;
+      }
+      mesh.morphTargetDictionary = dictionary;
+    }
+    // A fresh array per mesh: SkeletonUtils.clone may copy the source array
+    // by reference, which would make two avatars share one face.
     mesh.morphTargetInfluences = new Array<number>(count).fill(0);
   });
 }
 
 /**
- * Brings the A-pose arms of the Grab3D rig down beside the body. It is a pose
+ * Brings the A-pose arms of the selected rig down beside the body. It is a pose
  * offset added to the rest rotation, so the rig's own proportions are kept.
  */
 export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void {
@@ -243,20 +411,53 @@ export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void
     const bone = node as THREE.Bone;
     if (!bone.isBone) return;
     const name = bone.name.toLowerCase();
-    if (name === 'leftarm') bone.rotation.z += amount;
-    else if (name === 'rightarm') bone.rotation.z -= amount;
-    else if (name === 'leftforearm' || name === 'rightforearm') bone.rotation.x += amount * 0.25;
+    const leftArm =
+      name.endsWith('leftarm') ||
+      name.endsWith('l upperarm') ||
+      name.endsWith('left upperarm');
+    const rightArm =
+      name.endsWith('rightarm') ||
+      name.endsWith('r upperarm') ||
+      name.endsWith('right upperarm');
+    const leftFore =
+      name.endsWith('leftforearm') ||
+      name.endsWith('l forearm') ||
+      name.endsWith('left forearm');
+    const rightFore =
+      name.endsWith('rightforearm') ||
+      name.endsWith('r forearm') ||
+      name.endsWith('right forearm');
+    if (leftArm) bone.rotation.z += amount;
+    else if (rightArm) bone.rotation.z -= amount;
+    else if (leftFore || rightFore) bone.rotation.x += amount * 0.25;
   });
 }
 
-/** Finds a bone by its case-insensitive name, for the avatar's own motion. */
+/** Finds a bone by name, accepting both Grab3D and Rocketbox naming. */
 export function psychologistBone(root: THREE.Object3D, name: string): THREE.Bone | null {
-  const wanted = name.toLowerCase();
+  const wanted = name.toLowerCase().replace(/[\s_-]/g, '');
+  const suffixGroups: Record<string, string[]> = {
+    leftarm: ['leftarm', 'lupperarm'],
+    rightarm: ['rightarm', 'rupperarm'],
+    leftforearm: ['leftforearm', 'lforearm'],
+    rightforearm: ['rightforearm', 'rforearm'],
+    head: ['head'],
+    hips: ['hips', 'pelvis'],
+    leftthigh: ['leftupleg', 'lthigh'],
+    rightthigh: ['rightupleg', 'rthigh'],
+    leftshin: ['leftleg', 'lcalf'],
+    rightshin: ['rightleg', 'rcalf'],
+    leftfoot: ['leftfoot', 'lfoot'],
+    rightfoot: ['rightfoot', 'rfoot'],
+  };
+  const aliases = suffixGroups[wanted] ?? [wanted];
   let found: THREE.Bone | null = null;
   root.traverse((node) => {
     if (found) return;
     const bone = node as THREE.Bone;
-    if (bone.isBone && bone.name.toLowerCase() === wanted) found = bone;
+    if (!bone.isBone) return;
+    const candidate = bone.name.toLowerCase().replace(/[\s_-]/g, '');
+    if (aliases.some((alias) => candidate.endsWith(alias))) found = bone;
   });
   return found;
 }
