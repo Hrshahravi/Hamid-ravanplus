@@ -42,6 +42,23 @@ existing Persian viseme (`aa`, `E`, `I`, `O`, `U`, `rest`) from
 page. The room scenes use the same GLB and the same rig, posed by their own
 chair/desk seat, without the mouth target.
 
+## Pictures
+
+- Before (old Mint-built assistant): `docs/avatar-preview-front.png` and
+  `docs/avatar-preview-portrait.png` — white blouse, black trousers, 19,840
+  triangles; the file the pages loaded before this change.
+- After (shared Grab3D Noor, final visual review):
+  - `visual-review-ci/chat-hologram-desktop-1440.png` — chat page desktop,
+    Noor in the clinic, no stretched face and no spike after the skinning fix.
+  - `visual-review-ci/chat-hologram-mobile-390.png` and
+    `visual-review-ci/chat-mobile-390.png` — the phone chat page.
+  - `visual-review-ci/room-individual-therapy.png`,
+    `visual-review-ci/room-child-adolescent.png` and
+    `visual-review-ci/close-child-adolescent.png` — the same Noor in the
+    clinic rooms.
+  - The remaining `visual-review-ci/room-*.png` pictures are the other six
+    rooms from the same visual-review run.
+
 ## Honest limits
 
 - The source is AI-assisted and realistic-styled, not a bespoke or photoreal

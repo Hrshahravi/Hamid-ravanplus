@@ -19,8 +19,8 @@ test('all eight clinic rooms share the same female psychologist identity', () =>
     assert.equal(consultant.roomId, room.id);
     assert.equal(consultantName(consultant, 'fa'), PSYCHOLOGIST_NAME_FA);
     assert.equal(consultantName(consultant, 'en'), PSYCHOLOGIST_NAME_EN);
-    assert.ok(consultantSpecialty(consultant, 'fa').length > 0, room.id);
-    assert.ok(consultantSpecialty(consultant, 'en').length > 0, room.id);
+    assert.equal(consultantSpecialty(consultant, 'fa'), room.nameFa, room.id);
+    assert.equal(consultantSpecialty(consultant, 'en'), room.nameEn, room.id);
   }
 });
 
