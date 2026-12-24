@@ -1,5 +1,43 @@
 # RavanPlus — premium Noor: final report
 
+## Visual remediation (latest pass)
+
+The first premium Noor pass shipped inside a flat beige `ClinicRoom` box with
+uniform roughness, a squeezed 1.12 m figure, no shadows/IBL and a low-resolution
+capture; the screenshots read as a showroom mannequin rather than a clinic
+companion. The diagnosis, candidate-asset evaluation (Renderpeople, HumanForge /
+MakeHuman CC0, Ready Player Me, MetaHuman, Blender Studio Rain vs Rocketbox MIT)
+and the rebuilt architecture are recorded in
+`docs/noor-visual-upgrade.md`.
+
+What changed in this pass:
+- `src/three/consult/ClinicStage.tsx` replaces the beige box with a real clinic
+  room built from the shared finishes: window with sky view, curtains and
+  marble sill; floating walnut shelf with books and greenery; walnut slat wall,
+  framed artwork, marble-topped console with lit lamp and vase; floor lamp,
+  ficus, parquet floor, rug and contact shadows.
+- `ConsultantAvatar.tsx`: 1.70 m real scale, framing presets (bust / waist /
+  full / face via `?noor=face` and `?noor=full`), studio IBL + ACES tone
+  mapping, warm key + cool fill + lamp + rim lighting, percentage/soft shadows
+  on balanced/high, a DPR floor for 1x screens, and natural blinking, saccades,
+  breathing, head/neck, shoulder/arm/hand motion while keeping the existing
+  real ARKit + Persian viseme lip-sync.
+- `psychologist.ts`: per-material PBR tuning (matte wool suit, controlled skin
+  sheen with stronger normal maps, alpha-cut matte hair) and a relaxed forearm
+  bend; the Grab3D fallback is unchanged.
+- `RoomsScene.tsx` / `characters.tsx`: closer, tighter room cameras and fov;
+  Noor now breathes, blinks and smiles through her real morph targets in all
+  eight rooms.
+- Acceptance capture: `e2e/chat-visual.spec.ts` at 2x device scale waits for
+  HD and captures face close-up, full body, chat and consultation on phone and
+  desktop; `e2e/visual-review.spec.ts` captures all eight rooms on phone and
+  desktop. Final pictures are `visual-review-ci/noor-v2-*.png`.
+
+The Rocketbox MIT rig remains the shipped character in this pass and is
+documented as a temporary base, with the exact MetaHuman/HumanForge replacement
+path and contract described in `docs/noor-visual-upgrade.md`. The previous live
+version is recoverable from commit `dcb7d96` (and earlier tags in git history).
+
 ## Result
 
 The shared psychologist **Noor / نور** is now the **Microsoft Rocketbox

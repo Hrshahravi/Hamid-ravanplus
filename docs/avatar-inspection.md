@@ -43,21 +43,21 @@ all eight clinic rooms.
 
 ## What was seen
 
-The final visual-review run renders Noor in the chat and clinic:
+The visual remediation pass (`docs/noor-visual-upgrade.md`) replaced the old
+flat beige showroom stage with a real clinic room set, real scale, IBL and
+cinematic lighting, and captured face/full-body/room studies at 2x phone
+density and desktop size:
 - an adult woman in a black tailored business suit over a white shirt, with
-  her hair tied back, realistic skin and face, natural eyes and brows, and
-  relaxed arms at her sides in the chat;
-- the same model, seated or at the desk, in the clinic rooms;
-- at the phone viewport the chat stage shows her torso and face without
-  cropping; the room camera shows the full seated figure.
+  her hair tied back, realistic skin texture, brown eyes, brows and lips, in a
+  complete clinic interior (window, shelf, slat wall, console, lamps, ficus,
+  rug and artwork);
+- relaxed arms and natural head/blink/breathing motion on the chat and
+  consultation stages, and seated/breathed/blinking in all eight clinic rooms;
+- face close-up, full body, phone and desktop views in `visual-review-ci/noor-v2-*.png`.
 
-The current pictures are:
-- Chat desktop: `visual-review-ci/premium-chat-desktop.png`
-- Chat phone: `visual-review-ci/premium-chat-mobile.png`
-- Clinic rooms: `visual-review-ci/premium-room-*.png` (all eight)
-
-The earlier pictures (the Grab3D fallback and the Mint-built older assistant)
-are kept in `visual-review-ci/` and `docs/avatar-preview-*.png` for comparison.
+The earlier pictures (`visual-review-ci/premium-*.png`, `room-*.png`,
+`docs/avatar-preview-*.png`) are kept for comparison as the previous
+implementations.
 
 ## Facial movement
 

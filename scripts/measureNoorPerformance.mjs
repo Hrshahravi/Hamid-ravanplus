@@ -75,6 +75,7 @@ async function measure(name, viewport, hash, selector) {
       deviceMemory: navigator.deviceMemory ?? null,
       hardwareConcurrency: navigator.hardwareConcurrency ?? null,
       nodeLevel: window.__RAVANPLUS_NOOR__?.level ?? null,
+      canvas: canvas ? { width: canvas.width, height: canvas.height } : null,
       memory,
     };
   });

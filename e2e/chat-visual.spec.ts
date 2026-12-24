@@ -45,6 +45,13 @@ async function shootAvatar(page: Page, testId: string, file: string): Promise<vo
   await stage.screenshot({ path: path.join(OUT, file) });
 }
 
+async function hideStickyChrome(page: Page): Promise<void> {
+  // On desktop the app's sticky top bar covers the top of an element
+  // screenshot after Playwright scrolls it into view; hide it for the studio
+  // crop only (the page screenshots keep the real chrome).
+  await page.addStyleTag({ content: 'header { visibility: hidden !important; }' });
+}
+
 test('screenshot the chat page and the doctor hologram', async ({ page }) => {
   test.skip(!RENDER_SHOTS, 'the visual-review workflow renders these pictures');
   test.setTimeout(600_000);
@@ -127,20 +134,24 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
     });
     await waitForHighQuality(page);
     await page.waitForTimeout(1800);
+    await page.screenshot({ path: path.join(OUT, 'chat-desktop-1440.png'), fullPage: true });
+    await hideStickyChrome(page);
     await page.getByTestId('doctor-hologram').screenshot({
       path: path.join(OUT, 'chat-hologram-desktop-1440.png'),
     });
-    await page.screenshot({ path: path.join(OUT, 'chat-desktop-1440.png'), fullPage: true });
 
     await page.goto('/?noor=face#/chat');
     await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+    await hideStickyChrome(page);
     await shootAvatar(page, 'doctor-hologram', 'chat-face-desktop-1440.png');
 
     await page.goto('/?noor=full#/chat');
     await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+    await hideStickyChrome(page);
     await shootAvatar(page, 'doctor-hologram', 'chat-full-desktop-1440.png');
 
     await page.goto('/#/consult');
+    await hideStickyChrome(page);
     await shootAvatar(page, 'consult-avatar', 'chat-consult-desktop-1440.png');
   } finally {
     fs.writeFileSync(path.join(OUT, 'chat-notes.txt'), `${notes.join('\n')}\n`);
