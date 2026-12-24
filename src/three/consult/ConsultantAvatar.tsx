@@ -699,7 +699,7 @@ function Scene({
       {/* Cinematic clinic lighting kept cheap for phones: a warm key, a soft
           cool rim, ambient/hemisphere fill and the studio reflections. Real
           shadows are replaced by the baked contact shadows in the set. */}
-      <StageEnvironment />
+      <StageEnvironment enabled={profile === 'high'} />
       <ambientLight intensity={0.26} color="#fff0dd" />
       <hemisphereLight args={['#f7ead8', '#332a22', 0.52]} />
       <directionalLight position={[-2.4, 2.8, 1.8]} intensity={2.7} color="#ffe6c8" />

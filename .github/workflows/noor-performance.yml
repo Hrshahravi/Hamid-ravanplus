@@ -6,6 +6,10 @@ on:
     paths:
       - 'scripts/measureNoorPerformance.mjs'
       - '.github/workflows/noor-performance.yml'
+      - 'src/three/consult/**'
+      - 'src/three/avatar/**'
+      - 'src/three/rooms/finishes.ts'
+      - 'src/three/quality.ts'
 
 permissions:
   contents: write
