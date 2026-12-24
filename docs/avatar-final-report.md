@@ -124,20 +124,21 @@ Commits for this mission on `main`, pushed to `personal` (`Hrshahravi`):
 also carries the final screenshot set and docs; it is the last commit of the
 mission in `git log`.
 
-Checks on `1befdda` (same runtime code as this report's commit except the
-assessment-room monitor offset and docs/screenshots):
+Checks on the final code commit `6ec2f26` (and the same results on `1befdda`
+before the assessment-room monitor offset):
 - **build** (TypeScript + unit tests + Vite build): passed.
 - **e2e** (Playwright): passed.
 - **shots** (visual review: chat, corridor, all eight rooms, social):
   passed; reports `canvases: 1`, `hologram: canvas mounted`.
-- **measure** (headless FPS probe): passed; report above.
+- **measure** (headless FPS probe, on `1befdda`): passed; report above.
 - **deploy** (GitHub Pages): passed — https://hrshahravi.github.io/Hamid-ravanplus/
 - FreeMilk preview (`publish_preview`):
   https://hamid-ravanplus-fqbz--preview.freemilk.app
 - Public FreeMilk Publish in Project Details still requires the user's FreeMilk
   account sign-in in Settings.
-- The final commit with the monitor offset and docs is checked by the same
-  workflows after pushing; the outcome is reported in the chat answer.
+- The final code commit `6ec2f26` passed all four workflows (build, e2e, shots,
+  deploy); the assessment-room visual-review picture was replaced afterwards
+  with the one from that passing run.
 
 ## Physical-device testing status
 
