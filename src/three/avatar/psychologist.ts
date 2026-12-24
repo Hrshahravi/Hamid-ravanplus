@@ -93,9 +93,10 @@ function tunePremiumMaterials(root: THREE.Object3D): void {
         physical.alphaTest = 0.34;
         physical.depthWrite = true;
         physical.side = THREE.DoubleSide;
-        physical.roughness = 0.78;
+        physical.roughness = 0.9;
         physical.metalness = 0;
-        physical.envMapIntensity = 0.55;
+        physical.specularIntensity = 0.25;
+        physical.envMapIntensity = 0.35;
       } else {
         continue;
       }
@@ -479,6 +480,15 @@ export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void
       // around it by about 40 degrees brings the A-pose arm down naturally.
       if (leftArm) bone.rotation.y += amount * 1.7;
       else if (rightArm) bone.rotation.y -= amount * 1.7;
+      else if (leftFore) {
+        // A relaxed elbow: forearms come in towards the hips and slightly
+        // forward instead of hanging dead straight like a mannequin.
+        bone.rotation.y += amount * 0.38;
+        bone.rotation.z -= amount * 0.28;
+      } else if (rightFore) {
+        bone.rotation.y -= amount * 0.38;
+        bone.rotation.z -= amount * 0.28;
+      }
       return;
     }
     if (leftArm) bone.rotation.z += amount;

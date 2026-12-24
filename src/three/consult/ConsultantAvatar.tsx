@@ -701,11 +701,11 @@ function Scene({
           lit floor-lamp pool and a soft rim that separates her hair and
           shoulders from the room. */}
       <StageEnvironment />
-      <ambientLight intensity={0.2} color="#fff0dd" />
-      <hemisphereLight args={['#f7ead8', '#332a22', 0.34]} />
+      <ambientLight intensity={0.16} color="#fff0dd" />
+      <hemisphereLight args={['#f7ead8', '#332a22', 0.3]} />
       <directionalLight
-        position={[-2.1, 3.0, 2.6]}
-        intensity={2.9}
+        position={[-2.4, 2.8, 1.6]}
+        intensity={3.1}
         color="#ffe6c8"
         castShadow={profile !== 'low'}
         shadow-mapSize={shadowSize}
@@ -717,11 +717,11 @@ function Scene({
         shadow-camera-near={0.2}
         shadow-camera-far={9}
       />
-      <pointLight position={[-1.42, 1.62, -1.5]} intensity={6.5} color="#ffd7a4" distance={5.5} decay={2} />
-      <pointLight position={[1.8, 1.7, 1.4]} intensity={3.4} color="#dbe8ff" distance={6} decay={2} />
+      <pointLight position={[-1.08, 1.62, -1.45]} intensity={5.8} color="#ffd7a4" distance={5.5} decay={2} />
+      <pointLight position={[1.8, 1.7, 1.6]} intensity={2.3} color="#dbe8ff" distance={6} decay={2} />
       <spotLight
-        position={[0.9, 2.5, -1.3]}
-        intensity={20}
+        position={[1.0, 2.4, -1.2]}
+        intensity={22}
         angle={0.75}
         penumbra={0.9}
         distance={7}
