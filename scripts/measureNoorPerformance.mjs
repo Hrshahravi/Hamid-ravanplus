@@ -7,7 +7,8 @@ import fs from 'node:fs';
  * This runs in Chromium with software WebGL (SwiftShader) in GitHub Actions. It
  * is not a substitute for a physical iPhone, iPad or Android device; it exists
  * so the repository records a reproducible measurement next to the automated
- * browser checks, and states the renderer it actually used.
+ * browser checks, and states the renderer it actually used. It also records
+ * the canvas resolution after the adaptive quality watcher has settled.
  */
 const base = process.env.NOOR_URL || 'http://127.0.0.1:4173/';
 const report = {

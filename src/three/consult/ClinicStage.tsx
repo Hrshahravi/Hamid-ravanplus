@@ -4,15 +4,12 @@ import * as THREE from 'three';
 import {
   artFor,
   bronzeSurface,
-  ceramicFor,
   darkBronze,
   darkWood,
-  fabricFor,
   litSurface,
-  marbleSurface,
   metricPlane,
   microcementSurface,
-  parquetFloor,
+  oakPlanks,
   plasterSurface,
   rugFor,
   skyView,
@@ -70,6 +67,56 @@ function leafGreen(hex: string): THREE.MeshStandardMaterial {
   return material;
 }
 
+const simpleMaterials = new Map<string, THREE.MeshStandardMaterial>();
+
+/** Cheap standard materials for the small prop details on mobile. */
+function stageCeramic(hex: string): THREE.MeshStandardMaterial {
+  const key = `ceramic-${hex}`;
+  const cached = simpleMaterials.get(key);
+  if (cached) return cached;
+  const material = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.32, metalness: 0.02 });
+  simpleMaterials.set(key, material);
+  return material;
+}
+
+function stageFabric(hex: string): THREE.MeshStandardMaterial {
+  const key = `fabric-${hex}`;
+  const cached = simpleMaterials.get(key);
+  if (cached) return cached;
+  const material = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.95, metalness: 0 });
+  simpleMaterials.set(key, material);
+  return material;
+}
+
+let stageFloorMaterial: THREE.MeshStandardMaterial | null = null;
+
+function stageFloor(): THREE.MeshStandardMaterial {
+  if (!stageFloorMaterial) {
+    stageFloorMaterial = new THREE.MeshStandardMaterial({
+      color: '#b99b76',
+      map: oakPlanks(),
+      roughness: 0.62,
+      metalness: 0.02,
+      envMapIntensity: 0.4,
+    });
+  }
+  return stageFloorMaterial;
+}
+
+let stageStoneMaterial: THREE.MeshStandardMaterial | null = null;
+
+function stageStone(): THREE.MeshStandardMaterial {
+  if (!stageStoneMaterial) {
+    stageStoneMaterial = new THREE.MeshStandardMaterial({
+      color: '#e6dfd3',
+      roughness: 0.34,
+      metalness: 0.02,
+      envMapIntensity: 0.5,
+    });
+  }
+  return stageStoneMaterial;
+}
+
 /** The shared studio reflections for the stage, so skin and brass read as real. */
 export function StageEnvironment() {
   const scene = useThree((state) => state.scene);
@@ -103,34 +150,36 @@ function ContactShadow({
 }
 
 function Plant({ at }: { at: [number, number] }) {
-  const pot = ceramicFor('#d8cfbc');
+  const pot = stageCeramic('#d8cfbc');
   const stems = darkBronze();
-  const leaves = useMemo(
-    () =>
-      Array.from({ length: 16 }, (_, index) => {
-        const angle = (index / 16) * Math.PI * 2 + index * 0.63;
-        const height = 0.72 + (index % 5) * 0.17;
-        const reach = 0.1 + (index % 4) * 0.06;
-        return {
-          position: [Math.cos(angle) * reach, height, Math.sin(angle) * reach] as [number, number, number],
-          rotation: [
-            Math.sin(angle) * 0.55,
-            angle,
-            Math.cos(angle) * 0.5 + 0.35,
-          ] as [number, number, number],
-          scale: [0.26 + (index % 2) * 0.06, 1.15 + (index % 3) * 0.22, 0.06] as [number, number, number],
-          tone: index % 3 === 0 ? '#365c42' : index % 3 === 1 ? '#456f50' : '#527a58',
-        };
-      }),
-    [],
-  );
+  const leafMesh = useMemo(() => {
+    const mesh = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.095, 6, 4),
+      leafGreen('#456f50'),
+      14,
+    );
+    const dummy = new THREE.Object3D();
+    for (let index = 0; index < 14; index += 1) {
+      const angle = (index / 14) * Math.PI * 2 + index * 0.63;
+      const height = 1.02 + (index % 5) * 0.17;
+      const reach = (0.1 + (index % 4) * 0.06) * 1.4;
+      dummy.position.set(Math.cos(angle) * reach, height, Math.sin(angle) * reach);
+      dummy.rotation.set(Math.sin(angle) * 0.55, angle, Math.cos(angle) * 0.5 + 0.35);
+      dummy.scale.set(0.28 + (index % 2) * 0.06, 1.15 + (index % 3) * 0.22, 0.06);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    return mesh;
+  }, []);
+  useEffect(() => () => leafMesh.geometry.dispose(), [leafMesh]);
   return (
     <group position={[at[0], 0, at[1]]}>
       <mesh position={[0, 0.22, 0]} castShadow material={pot}>
-        <cylinderGeometry args={[0.16, 0.12, 0.44, 20]} />
+        <cylinderGeometry args={[0.16, 0.12, 0.44, 16]} />
       </mesh>
-      <mesh position={[0, 0.44, 0]} material={ceramicFor('#3c332a')}>
-        <cylinderGeometry args={[0.15, 0.15, 0.02, 20]} />
+      <mesh position={[0, 0.44, 0]} material={stageCeramic('#3c332a')}>
+        <cylinderGeometry args={[0.15, 0.15, 0.02, 16]} />
       </mesh>
       {[0, 1, 2].map((index) => {
         const angle = index * 2.1;
@@ -141,22 +190,11 @@ function Plant({ at }: { at: [number, number] }) {
             rotation={[Math.sin(angle) * 0.16, 0, Math.cos(angle) * 0.16]}
             material={stems}
           >
-            <cylinderGeometry args={[0.009, 0.014, 1.05, 8]} />
+            <cylinderGeometry args={[0.009, 0.014, 1.05, 6]} />
           </mesh>
         );
       })}
-      {leaves.map((item, index) => (
-        <mesh
-          key={`leaf-${index}`}
-          position={[item.position[0] * 1.4, item.position[1] + 0.3, item.position[2] * 1.4]}
-          rotation={item.rotation}
-          scale={item.scale}
-          castShadow
-          material={leafGreen(item.tone)}
-        >
-          <sphereGeometry args={[0.095, 8, 6]} />
-        </mesh>
-      ))}
+      <primitive object={leafMesh} />
       <ContactShadow at={[0, 0]} size={[0.95, 0.9]} />
     </group>
   );
@@ -212,7 +250,7 @@ function TableLamp({ at, y = 1.07 }: { at: [number, number]; y?: number }) {
 function ConsoleVase({ at, accentHex }: { at: [number, number]; accentHex: string }) {
   return (
     <group position={[at[0], 1.07, at[1]]}>
-      <mesh position={[0, 0.13, 0]} castShadow material={ceramicFor(accentHex)}>
+      <mesh position={[0, 0.13, 0]} castShadow material={stageCeramic(accentHex)}>
         <cylinderGeometry args={[0.065, 0.095, 0.26, 20]} />
       </mesh>
       {[-0.16, 0, 0.14].map((turn, index) => (
@@ -264,15 +302,15 @@ function WallShelf({ at, accentHex }: { at: [number, number]; accentHex: string 
           position={[book.x, 0.018 + book.h / 2, 0]}
           rotation={[0, 0, book.lean]}
           castShadow
-          material={fabricFor(book.color)}
+          material={stageFabric(book.color)}
         >
           <boxGeometry args={[book.w, book.h, 0.15]} />
         </mesh>
       ))}
-      <mesh position={[0.04, 0.11, 0.01]} castShadow material={ceramicFor(accentHex)}>
+      <mesh position={[0.04, 0.11, 0.01]} castShadow material={stageCeramic(accentHex)}>
         <cylinderGeometry args={[0.045, 0.065, 0.18, 16]} />
       </mesh>
-      <mesh position={[0.22, 0.06, 0.04]} castShadow material={ceramicFor('#d9cfbc')}>
+      <mesh position={[0.22, 0.06, 0.04]} castShadow material={stageCeramic('#d9cfbc')}>
         <cylinderGeometry args={[0.07, 0.055, 0.1, 16]} />
       </mesh>
       {[0, 1, 2, 3].map((index) => (
@@ -297,8 +335,8 @@ export function ClinicStage({ accentHex }: { accentHex: string }) {
   const wood = darkWood();
   const walnut = walnutSurface();
   const bronze = bronzeSurface();
-  const oak = parquetFloor();
-  const marble = marbleSurface();
+  const oak = stageFloor();
+  const marble = stageStone();
   const rug = rugFor('#494b40');
 
   const floorGeometry = useStageGeometry(() => metricPlane(8, 7, 2.4, 0, -0.4));
@@ -308,6 +346,17 @@ export function ClinicStage({ accentHex }: { accentHex: string }) {
   const rugGeometry = useStageGeometry(() => metricPlane(3.6, 2.6, 1.25, 0, -0.65));
   const wainscotGeometry = useStageGeometry(() => tiledPlane(7.6, 1.05, 1.4));
   const grounded = softShadow();
+  const slatMesh = useMemo(() => {
+    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.058, 2.6, 0.055), walnutSurface(), 8);
+    const matrix = new THREE.Matrix4();
+    for (let index = 0; index < 8; index += 1) {
+      matrix.makeTranslation(-0.455 + index * 0.13, 1.42, 0.03);
+      mesh.setMatrixAt(index, matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    return mesh;
+  }, []);
+  useEffect(() => () => slatMesh.geometry.dispose(), [slatMesh]);
 
   return (
     <group>
@@ -374,11 +423,7 @@ export function ClinicStage({ accentHex }: { accentHex: string }) {
         <mesh position={[0, 1.42, -0.02]} material={microBack()} receiveShadow>
           <boxGeometry args={[1.12, 2.64, 0.05]} />
         </mesh>
-        {Array.from({ length: 8 }, (_, index) => (
-          <mesh key={`slat-${index}`} position={[-0.455 + index * 0.13, 1.42, 0.03]} castShadow material={walnut}>
-            <boxGeometry args={[0.058, 2.6, 0.055]} />
-          </mesh>
-        ))}
+        <primitive object={slatMesh} />
       </group>
       <mesh position={[0.64, 1.6, -2.3]} material={litSurface('#ffe1b2', 0.8)}>
         <boxGeometry args={[0.016, 1.52, 0.02]} />
@@ -415,16 +460,16 @@ export function ClinicStage({ accentHex }: { accentHex: string }) {
             <boxGeometry args={[0.04, 0.5, 0.36]} />
           </mesh>
         ))}
-        <mesh position={[-0.44, 1.17, 0]} castShadow material={ceramicFor('#e3d9c5')}>
+        <mesh position={[-0.44, 1.17, 0]} castShadow material={stageCeramic('#e3d9c5')}>
           <cylinderGeometry args={[0.09, 0.11, 0.045, 20]} />
         </mesh>
-        <mesh position={[-0.44, 1.205, 0]} castShadow material={ceramicFor('#ccb894')}>
+        <mesh position={[-0.44, 1.205, 0]} castShadow material={stageCeramic('#ccb894')}>
           <cylinderGeometry args={[0.06, 0.055, 0.06, 16]} />
         </mesh>
-        <mesh position={[-0.14, 1.16, 0.02]} castShadow material={fabricFor('#6c7460')}>
+        <mesh position={[-0.14, 1.16, 0.02]} castShadow material={stageFabric('#6c7460')}>
           <boxGeometry args={[0.26, 0.1, 0.2]} />
         </mesh>
-        <mesh position={[-0.14, 1.23, 0.02]} material={fabricFor('#8a7a60')}>
+        <mesh position={[-0.14, 1.23, 0.02]} material={stageFabric('#8a7a60')}>
           <boxGeometry args={[0.22, 0.05, 0.17]} />
         </mesh>
       </group>

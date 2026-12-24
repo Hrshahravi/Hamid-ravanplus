@@ -694,40 +694,16 @@ function Scene({
   accentHex: string;
   view: StageView;
 }) {
-  const shadowSize: [number, number] = profile === 'high' ? [1024, 1024] : [512, 512];
   return (
     <>
-      {/* Cinematic clinic lighting: a warm window-side key, a cool fill, a
-          lit floor-lamp pool and a soft rim that separates her hair and
-          shoulders from the room. */}
+      {/* Cinematic clinic lighting kept cheap for phones: a warm key, a soft
+          cool rim, ambient/hemisphere fill and the studio reflections. Real
+          shadows are replaced by the baked contact shadows in the set. */}
       <StageEnvironment />
-      <ambientLight intensity={0.16} color="#fff0dd" />
-      <hemisphereLight args={['#f7ead8', '#332a22', 0.3]} />
-      <directionalLight
-        position={[-2.4, 2.8, 1.6]}
-        intensity={3.1}
-        color="#ffe6c8"
-        castShadow={profile !== 'low'}
-        shadow-mapSize={shadowSize}
-        shadow-bias={-0.0004}
-        shadow-camera-left={-2.2}
-        shadow-camera-right={2.2}
-        shadow-camera-top={2.6}
-        shadow-camera-bottom={-1.2}
-        shadow-camera-near={0.2}
-        shadow-camera-far={9}
-      />
-      <pointLight position={[-1.08, 1.62, -1.45]} intensity={5.8} color="#ffd7a4" distance={5.5} decay={2} />
-      <pointLight position={[1.8, 1.7, 1.6]} intensity={2.3} color="#dbe8ff" distance={6} decay={2} />
-      <spotLight
-        position={[1.0, 2.4, -1.2]}
-        intensity={22}
-        angle={0.75}
-        penumbra={0.9}
-        distance={7}
-        decay={2}
-        color="#ffd2a8"
-      />
+      <ambientLight intensity={0.26} color="#fff0dd" />
+      <hemisphereLight args={['#f7ead8', '#332a22', 0.52]} />
+      <directionalLight position={[-2.4, 2.8, 1.8]} intensity={2.7} color="#ffe6c8" />
+      <directionalLight position={[1.4, 2.2, -2.0]} intensity={1.0} color="#ffd2a8" />
       <RenderScaleSync profile={profile} />
       <QualityWatcher profile={profile} onChange={onQualityChange} />
       <StageCamera view={view} />
@@ -874,7 +850,6 @@ export function ConsultantAvatar({
             <Canvas
               dpr={dpr}
               camera={camera}
-              shadows={profile === 'high' ? 'soft' : profile === 'balanced' ? 'percentage' : false}
               gl={{ antialias: profile !== 'low', powerPreference: 'low-power' }}
               onCreated={({ gl }) => {
                 gl.toneMapping = THREE.ACESFilmicToneMapping;
