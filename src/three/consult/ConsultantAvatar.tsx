@@ -696,14 +696,13 @@ function Scene({
 }) {
   return (
     <>
-      {/* Cinematic clinic lighting kept cheap for phones: a warm key, a soft
-          cool rim, ambient/hemisphere fill and the studio reflections. Real
-          shadows are replaced by the baked contact shadows in the set. */}
+      {/* Cinematic clinic lighting kept cheap for phones: a warm key,
+          ambient/hemisphere fill and the studio reflections on high quality.
+          Real shadows are replaced by the baked contact shadows in the set. */}
       <StageEnvironment enabled={profile === 'high'} />
-      <ambientLight intensity={0.26} color="#fff0dd" />
-      <hemisphereLight args={['#f7ead8', '#332a22', 0.52]} />
+      <ambientLight intensity={0.34} color="#fff0dd" />
+      <hemisphereLight args={['#f7ead8', '#332a22', 0.62]} />
       <directionalLight position={[-2.4, 2.8, 1.8]} intensity={2.7} color="#ffe6c8" />
-      <directionalLight position={[1.4, 2.2, -2.0]} intensity={1.0} color="#ffd2a8" />
       <RenderScaleSync profile={profile} />
       <QualityWatcher profile={profile} onChange={onQualityChange} />
       <StageCamera view={view} />
@@ -816,9 +815,7 @@ export function ConsultantAvatar({
         : 1;
     const base = renderPixelRatio(profile, device);
     if (profile === 'low') return Math.max(0.6, base * 0.82);
-    // On a 1x display the shared profile would render the stage below native
-    // resolution and blur Noor's face; keep the clinic stage at least 1.25x.
-    return Math.min(1.4, Math.max(base, Math.min(1.25, device)));
+    return base;
   }, [draw3d, profile]);
   const camera = chat
     ? { position: [0.06, 1.5, 1.0] as [number, number, number], fov: 30 }
@@ -850,7 +847,7 @@ export function ConsultantAvatar({
             <Canvas
               dpr={dpr}
               camera={camera}
-              gl={{ antialias: profile !== 'low', powerPreference: 'low-power' }}
+              gl={{ antialias: profile === 'high', powerPreference: 'low-power' }}
               onCreated={({ gl }) => {
                 gl.toneMapping = THREE.ACESFilmicToneMapping;
                 gl.toneMappingExposure = 1.08;
