@@ -245,6 +245,11 @@ export function Avatar({
   const head = useRef<THREE.Object3D | null>(null);
   const mixer = useRef<THREE.AnimationMixer | null>(null);
   const phase = useMemo(() => (at[0] * 0.7 + at[1] * 1.3) % 6, [at]);
+  const spineBone = useRef<THREE.Bone | null>(null);
+  const spineBase = useRef(new THREE.Euler());
+  const faceBlink = useRef<Array<{ mesh: THREE.Mesh; index: number }>>([]);
+  const faceSmile = useRef<Array<{ mesh: THREE.Mesh; index: number }>>([]);
+  const blinkTimer = useRef({ next: 2.4 + ((at[0] * 3 + at[1]) % 3), t: -1 });
 
   useEffect(() => {
     let alive = true;
@@ -289,6 +294,21 @@ export function Avatar({
     }
     const ownHeight = asset.height ?? spec.height;
     pose(clone, { seat, height: spec.height, ownHeight });
+    if (human === 'therapist') {
+      spineBone.current = bone(clone, 'spine') as THREE.Bone | null;
+      if (spineBone.current) spineBase.current.copy(spineBone.current.rotation);
+      faceBlink.current = [];
+      faceSmile.current = [];
+      clone.traverse((node) => {
+        const mesh = node as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
+        for (const [rawName, index] of Object.entries(mesh.morphTargetDictionary)) {
+          const name = rawName.toLowerCase();
+          if (/eyeblink|^blink$/i.test(name)) faceBlink.current.push({ mesh, index });
+          else if (/smile/i.test(name)) faceSmile.current.push({ mesh, index });
+        }
+      });
+    }
     // The pose placed the clone in the model's own units, so its offset is scaled
     // with it: scaling a clone without scaling its offset lifts a seated person
     // off the seat and drops a standing one through the floor.
@@ -319,6 +339,9 @@ export function Avatar({
     () => () => {
       if (figure && human === 'therapist') disposePsychologistClone(figure);
       head.current = null;
+      spineBone.current = null;
+      faceBlink.current = [];
+      faceSmile.current = [];
       mixer.current?.stopAllAction();
       mixer.current = null;
     },
@@ -338,6 +361,35 @@ export function Avatar({
     if (head.current) {
       head.current.rotation.y = Math.sin(time * 0.21) * 0.09 + turnTowards;
       head.current.rotation.x = Math.sin(time * 0.17 + 1.2) * 0.03;
+    }
+    if (spineBone.current) {
+      spineBone.current.rotation.x = spineBase.current.x + Math.sin(time * 1.05) * 0.008;
+    }
+    if (human === 'therapist') {
+      const clock = blinkTimer.current;
+      let blink = 0;
+      if (clock.t < 0) {
+        if (time > clock.next) {
+          clock.t = 0;
+          clock.next = time + 2.7 + Math.abs(Math.sin(time * 1.37)) * 2.3;
+        }
+      } else {
+        clock.t += delta;
+        const frame = clock.t;
+        if (frame < 0.06) blink = frame / 0.06;
+        else if (frame < 0.13) blink = 1;
+        else if (frame < 0.3) blink = 1 - (frame - 0.13) / 0.17;
+        else clock.t = -1;
+      }
+      for (const control of faceBlink.current) {
+        const influences = control.mesh.morphTargetInfluences;
+        if (influences) influences[control.index] = blink;
+      }
+      const smile = 0.07 + Math.sin(time * 0.55) * 0.025;
+      for (const control of faceSmile.current) {
+        const influences = control.mesh.morphTargetInfluences;
+        if (influences) influences[control.index] = smile;
+      }
     }
   });
 

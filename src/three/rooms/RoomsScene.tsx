@@ -1994,11 +1994,11 @@ function ClinicCamera({ view }: { view: View }) {
       const side = roomSide(id);
       const z = roomCenterZ(roomSlot(id));
       return {
-        position: new THREE.Vector3(side * 3.35, 1.74, z + 3.35),
-        target: new THREE.Vector3(side * 9.1, 1.3, z - 2.3),
+        position: new THREE.Vector3(side * 3.75, 1.72, z + 3.0),
+        target: new THREE.Vector3(side * 9.0, 1.28, z - 2.1),
         // Wide enough for four working areas, short of the barrel distortion a
         // 76-degree lens gave the walls.
-        fov: 68,
+        fov: 63,
       };
     }
     const roomView =
@@ -2012,8 +2012,8 @@ function ClinicCamera({ view }: { view: View }) {
             // the desk, the person behind it, the far wall and the ceiling all
             // sit in the frame, and the near floor does not fill the lower half.
             return {
-              position: new THREE.Vector3(side * 4.05, 1.62, z + 2.45),
-              target: new THREE.Vector3(side * 9.35, 1.42, z - 0.75),
+              position: new THREE.Vector3(side * 4.35, 1.62, z + 2.2),
+              target: new THREE.Vector3(side * 9.35, 1.34, z - 0.65),
             };
           })();
     if (roomView) return roomView;
@@ -2041,7 +2041,7 @@ function ClinicCamera({ view }: { view: View }) {
     const aspect = size.width / Math.max(1, size.height);
     // A room may ask for its own lens: the child room holds four working areas
     // and needs the wider one to show them.
-    const fov = goal.fov ?? (aspect < 0.8 ? 60 : aspect < 1.2 ? 55 : 49);
+    const fov = goal.fov ?? (aspect < 0.8 ? 54 : aspect < 1.2 ? 50 : 46);
     const perspective = camera as THREE.PerspectiveCamera;
     if (Math.abs(perspective.fov - fov) > 0.05) {
       perspective.fov = fov;
@@ -2124,7 +2124,7 @@ export default function RoomsScene({
                * its grain in the brightest part of the room.
                */
               gl.toneMapping = THREE.ACESFilmicToneMapping;
-              gl.toneMappingExposure = 0.98;
+              gl.toneMappingExposure = 1.02;
               gl.shadowMap.type = THREE.PCFSoftShadowMap;
               if (gl.outputColorSpace !== THREE.SRGBColorSpace) {
                 gl.outputColorSpace = THREE.SRGBColorSpace;

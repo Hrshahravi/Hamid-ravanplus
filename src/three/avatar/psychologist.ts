@@ -61,6 +61,47 @@ function createLoader(renderer?: THREE.WebGLRenderer): GLTFLoader {
   return loader;
 }
 
+function tunePremiumMaterials(root: THREE.Object3D): void {
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) {
+      if (!material) continue;
+      const physical = material as THREE.MeshPhysicalMaterial;
+      if (physical.name === 'f014_body') {
+        // Tailored wool and trousers: matte, with only a soft cloth sheen.
+        physical.roughness = 0.84;
+        physical.metalness = 0;
+        physical.specularIntensity = 0.38;
+        physical.envMapIntensity = 0.85;
+      } else if (physical.name === 'f014_head') {
+        // Skin and eyes: a little oilier so the key light and the studio
+        // environment give the eyes, lips and cheekbones real highlights.
+        physical.roughness = 0.47;
+        physical.metalness = 0;
+        physical.specularIntensity = 0.92;
+        physical.clearcoat = 0.06;
+        physical.clearcoatRoughness = 0.38;
+        physical.envMapIntensity = 1.15;
+      } else if (physical.name === 'f014_opacity') {
+        // Hair and lashes: alpha-cut cards with correct depth instead of
+        // sorted transparency that flickers and blurs on mobile.
+        physical.transparent = false;
+        physical.alphaTest = 0.34;
+        physical.depthWrite = true;
+        physical.side = THREE.DoubleSide;
+        physical.roughness = 0.64;
+        physical.metalness = 0;
+        physical.envMapIntensity = 0.75;
+      } else {
+        continue;
+      }
+      physical.needsUpdate = true;
+    }
+  });
+}
+
 function loadFile(
   file: string,
   renderer: THREE.WebGLRenderer | undefined,
@@ -77,6 +118,8 @@ function loadFile(
           } catch {
             // The fallback rig still renders without its runtime mouth targets.
           }
+        } else {
+          tunePremiumMaterials(gltf.scene);
         }
         resolve({ scene: gltf.scene, level });
       },

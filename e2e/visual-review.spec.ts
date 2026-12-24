@@ -99,12 +99,19 @@ test('the corridor and the eight rooms, as they render', async ({ page }) => {
     await shootScene(page, 'close-child-adolescent');
     await page.getByTestId('rooms-back').click();
 
-    // One desktop view of the reference room, to judge the composition wide.
+    // A desktop view of every room, to judge the composition wide and see the
+    // same Noor integrated in all eight clinic interiors.
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForTimeout(1200);
-    await page.getByTestId('room-individual-therapy').click();
-    await page.waitForTimeout(2800);
-    await shootScene(page, 'desktop-individual-therapy');
+    for (const id of ROOM_IDS) {
+      await page.getByTestId(`room-${id}`).click();
+      await expect(page.getByTestId('rooms-active')).toBeVisible();
+      await page.waitForTimeout(2300);
+      await shootScene(page, `desktop-${id}`);
+      await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
+      await page.getByTestId('rooms-back').click();
+      await expect(page.getByTestId('rooms-active')).toHaveCount(0);
+    }
   } finally {
     fs.writeFileSync(path.join(OUT, 'notes.txt'), `${notes.join('\n')}\n`);
   }

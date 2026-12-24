@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -9,7 +10,9 @@ import path from 'node:path';
  * This build has no chat API address, so the answer in these pictures comes
  * from the local engine and is labelled as the local engine on the page: none of
  * these pictures is evidence about the model. What they show is the page layout,
- * the room header, the room introduction and the 3D doctor itself.
+ * the room header, the room introduction and the 3D Noor herself — including
+ * her face at close range and her full figure through the `?noor=face` and
+ * `?noor=full` inspection framings of the same live stage.
  */
 
 const OUT = 'visual-review';
@@ -23,9 +26,17 @@ const RENDER_SHOTS = Boolean(process.env.VISUAL_REVIEW);
  */
 test.use({ storageState: { cookies: [], origins: [] } });
 
+async function shootAvatar(page: Page, testId: string, file: string): Promise<void> {
+  const stage = page.getByTestId(testId);
+  await expect(stage).toBeVisible();
+  await expect(stage).toHaveAttribute('data-avatar-ready', 'true', { timeout: 30_000 });
+  await page.waitForTimeout(2200);
+  await stage.screenshot({ path: path.join(OUT, file) });
+}
+
 test('screenshot the chat page and the doctor hologram', async ({ page }) => {
   test.skip(!RENDER_SHOTS, 'the visual-review workflow renders these pictures');
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   fs.mkdirSync(OUT, { recursive: true });
   const notes: string[] = [];
   page.on('pageerror', (error) => notes.push(`pageerror: ${error.message}`));
@@ -38,7 +49,7 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
     await page.goto('/#/chat');
     await expect(page.getByTestId('companion-chat-page')).toBeVisible();
     await expect(page.getByTestId('doctor-hologram-state')).toBeVisible();
-    // The shared 13 MB rig is lazy-loaded just after the page's first paint.
+    // The shared rig is lazy-loaded just after the page's first paint.
     await expect(page.getByTestId('doctor-hologram')).toHaveAttribute('data-avatar-ready', 'true', {
       timeout: 30_000,
     });
@@ -62,7 +73,23 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
     await hologram.screenshot({ path: path.join(OUT, 'chat-hologram-mobile-390-b.png') });
     await page.screenshot({ path: path.join(OUT, 'chat-mobile-390.png'), fullPage: true });
 
+    // The same live stage in its close face and full-body framings.
+    await page.goto('/?noor=face#/chat');
+    await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+    await shootAvatar(page, 'doctor-hologram', 'chat-face-mobile-390.png');
+
+    await page.goto('/?noor=full#/chat');
+    await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+    await shootAvatar(page, 'doctor-hologram', 'chat-full-mobile-390.png');
+
+    // The consultation page uses the same Noor and the same clinic stage.
+    await page.goto('/#/consult');
+    await shootAvatar(page, 'consult-avatar', 'chat-consult-mobile-390.png');
+
     // One answer, labelled as the local engine: no model is claimed here.
+    await page.goto('/#/chat');
+    await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+    await page.waitForTimeout(1200);
     await page.locator('#companion-input').fill('امشب خوابم نمی‌برد و ذهنم آرام نیست.');
     await page.locator('#companion-input').press('Enter');
     await expect(page.getByTestId('companion-source')).toHaveText('موتور محلی — هوش مصنوعی متصل نیست');
@@ -88,6 +115,17 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
       path: path.join(OUT, 'chat-hologram-desktop-1440.png'),
     });
     await page.screenshot({ path: path.join(OUT, 'chat-desktop-1440.png'), fullPage: true });
+
+    await page.goto('/?noor=face#/chat');
+    await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+    await shootAvatar(page, 'doctor-hologram', 'chat-face-desktop-1440.png');
+
+    await page.goto('/?noor=full#/chat');
+    await expect(page.getByTestId('companion-chat-page')).toBeVisible();
+    await shootAvatar(page, 'doctor-hologram', 'chat-full-desktop-1440.png');
+
+    await page.goto('/#/consult');
+    await shootAvatar(page, 'consult-avatar', 'chat-consult-desktop-1440.png');
   } finally {
     fs.writeFileSync(path.join(OUT, 'chat-notes.txt'), `${notes.join('\n')}\n`);
   }

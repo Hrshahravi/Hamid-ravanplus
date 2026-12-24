@@ -8,6 +8,7 @@ import type { AvatarViseme } from '../../voice/avatarVisemes';
 import { detectQualityProfile, isWebGLAvailable, renderPixelRatio } from '../quality';
 import type { QualityProfile } from '../quality';
 import { QualityWatcher, RenderScaleSync } from '../QualitySync';
+import { ClinicStage, StageEnvironment } from './ClinicStage';
 import {
   disposePsychologistClone,
   installPsychologistTargets,
@@ -126,12 +127,28 @@ function HumanFigure({
   const mouthFunnel = useRef<FaceControl[]>([]);
   const mouthPucker = useRef<FaceControl[]>([]);
   const [asset, setAsset] = useState<PsychologistAsset | null>(null);
-  const nextBlink = useRef(2.2);
-  const blinkLeft = useRef(0);
+  const blinkClock = useRef({ t: -1, next: 2.2, double: false });
   const armLeft = useRef<THREE.Bone | null>(null);
   const armRight = useRef<THREE.Bone | null>(null);
   const armLeftBase = useRef(new THREE.Euler());
   const armRightBase = useRef(new THREE.Euler());
+  const spine = useRef<THREE.Bone | null>(null);
+  const spineBase = useRef(new THREE.Euler());
+  const neck = useRef<THREE.Bone | null>(null);
+  const neckBase = useRef(new THREE.Euler());
+  const clavicleLeft = useRef<THREE.Bone | null>(null);
+  const clavicleRight = useRef<THREE.Bone | null>(null);
+  const clavicleLeftBase = useRef(new THREE.Euler());
+  const clavicleRightBase = useRef(new THREE.Euler());
+  const forearmLeft = useRef<THREE.Bone | null>(null);
+  const forearmRight = useRef<THREE.Bone | null>(null);
+  const forearmLeftBase = useRef(new THREE.Euler());
+  const forearmRightBase = useRef(new THREE.Euler());
+  const handLeft = useRef<THREE.Bone | null>(null);
+  const handRight = useRef<THREE.Bone | null>(null);
+  const handLeftBase = useRef(new THREE.Euler());
+  const handRightBase = useRef(new THREE.Euler());
+  const gaze = useRef({ yaw: 0, pitch: 0, next: 0 });
 
   useEffect(() => {
     let alive = true;
@@ -174,12 +191,46 @@ function HumanFigure({
     armRight.current = rightArm;
     if (leftArm) armLeftBase.current.copy(leftArm.rotation);
     if (rightArm) armRightBase.current.copy(rightArm.rotation);
+
+    const namedBones = new Map<string, THREE.Bone>();
+    clone.traverse((node) => {
+      const bone = node as THREE.Bone;
+      if (!bone.isBone) return;
+      namedBones.set(bone.name.toLowerCase().replace(/[\s_-]/g, ''), bone);
+    });
+    const findBone = (...suffixes: string[]): THREE.Bone | null => {
+      for (const suffix of suffixes) {
+        for (const [name, bone] of namedBones) {
+          if (name.endsWith(suffix)) return bone;
+        }
+      }
+      return null;
+    };
+    const bind = (
+      bone: THREE.Bone | null,
+      target: { current: THREE.Bone | null },
+      base: { current: THREE.Euler },
+    ) => {
+      target.current = bone;
+      if (bone) base.current.copy(bone.rotation);
+    };
+    bind(findBone('spine2', 'spine1', 'spine'), spine, spineBase);
+    bind(findBone('neck'), neck, neckBase);
+    bind(findBone('lclavicle', 'leftshoulder'), clavicleLeft, clavicleLeftBase);
+    bind(findBone('rclavicle', 'rightshoulder'), clavicleRight, clavicleRightBase);
+    bind(findBone('lforearm', 'leftforearm'), forearmLeft, forearmLeftBase);
+    bind(findBone('rforearm', 'rightforearm'), forearmRight, forearmRightBase);
+    bind(findBone('lhand', 'lefthand'), handLeft, handLeftBase);
+    bind(findBone('rhand', 'righthand'), handRight, handRightBase);
+
     clone.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(clone, asset.level !== 'fallback');
     const height = bounds.getSize(new THREE.Vector3()).y;
-    const scale = height > 0.1 ? 1.12 / height : 0.66;
+    // Real human scale in metres: the clinic stage is built around a 1.70 m
+    // standing figure, so the old squeezed 1.12 m showroom scale is gone.
+    const scale = height > 0.1 ? 1.7 / height : 1;
     clone.scale.setScalar(scale);
-    clone.position.y = -0.3 - bounds.min.y * scale;
+    clone.position.set(0, -bounds.min.y * scale, 0);
     if (typeof window !== 'undefined') {
       (window as unknown as { __RAVANPLUS_NOOR__?: unknown }).__RAVANPLUS_NOOR__ = {
         level: asset.level,
@@ -284,6 +335,14 @@ function HumanFigure({
       jaw.current = null;
       armLeft.current = null;
       armRight.current = null;
+      spine.current = null;
+      neck.current = null;
+      clavicleLeft.current = null;
+      clavicleRight.current = null;
+      forearmLeft.current = null;
+      forearmRight.current = null;
+      handLeft.current = null;
+      handRight.current = null;
       visemeControls.current = {};
       fallbackMouthControls.current = [];
       smileControls.current = [];
@@ -310,25 +369,42 @@ function HumanFigure({
   useFrame((frame, delta) => {
     const time = frame.clock.elapsedTime;
     const state = stateRef.current;
-    const ease = 1 - Math.exp(-delta * 4);
-    let blink = 0;
+    const ease = 1 - Math.exp(-delta * 3.4);
+    const breath = Math.sin(time * 1.12);
 
-    if (body.current) body.current.position.y = Math.sin(time * 0.9) * 0.004;
+    // Breathing and weight: a still frame should still look alive.
+    if (body.current) body.current.position.y = breath * 0.0022;
+    if (spine.current) spine.current.rotation.x = spineBase.current.x + breath * 0.011;
+    if (neck.current) neck.current.rotation.x = neckBase.current.x + breath * 0.004;
+    if (clavicleLeft.current) {
+      clavicleLeft.current.rotation.z =
+        clavicleLeftBase.current.z +
+        breath * 0.007 +
+        (state === 'speaking' ? Math.sin(time * 1.5) * 0.004 : 0);
+    }
+    if (clavicleRight.current) {
+      clavicleRight.current.rotation.z =
+        clavicleRightBase.current.z -
+        breath * 0.007 -
+        (state === 'speaking' ? Math.sin(time * 1.5) * 0.004 : 0);
+    }
 
     if (head.current) {
-      let yaw = Math.sin(time * 0.32) * 0.06;
-      let pitch = Math.sin(time * 0.24 + 1) * 0.015;
+      let yaw = Math.sin(time * 0.31) * 0.055 + Math.sin(time * 0.13 + 2) * 0.018;
+      let pitch = Math.sin(time * 0.23 + 1) * 0.014;
       let roll = 0;
       if (state === 'listening') {
-        yaw = Math.sin(time * 0.5) * 0.03;
-        pitch = 0.05;
-        roll = 0.07;
+        yaw = Math.sin(time * 0.45) * 0.025;
+        pitch = 0.04 + Math.sin(time * 1.15) * 0.022;
+        roll = 0.06 + Math.sin(time * 0.4) * 0.015;
       } else if (state === 'thinking') {
-        yaw = -0.05 + Math.sin(time * 0.4) * 0.03;
-        pitch = -0.06;
+        yaw = -0.06 + Math.sin(time * 0.37) * 0.03;
+        pitch = -0.07;
+        roll = Math.sin(time * 0.3) * 0.03;
       } else if (state === 'speaking') {
-        yaw = Math.sin(time * 0.6) * 0.045;
-        pitch = Math.sin(time * 2.8) * 0.02;
+        yaw = Math.sin(time * 0.58) * 0.04;
+        pitch = Math.sin(time * 2.6) * 0.018;
+        roll = Math.sin(time * 0.7 + 1) * 0.02;
       } else if (state === 'error') {
         pitch = 0.03;
       }
@@ -337,14 +413,33 @@ function HumanFigure({
       head.current.rotation.z += (headBase.current.z + roll - head.current.rotation.z) * ease;
     }
 
-    if (time > nextBlink.current) {
-      blinkLeft.current = 0.16;
-      const gap = state === 'thinking' || state === 'error' ? 2.2 : 3.4;
-      nextBlink.current = time + gap + Math.abs(Math.sin(time * 1.3)) * 1.8;
-    }
-    if (blinkLeft.current > 0) {
-      blinkLeft.current = Math.max(0, blinkLeft.current - delta);
-      blink = blinkLeft.current > 0.08 ? 0.95 : (blinkLeft.current / 0.08) * 0.95;
+    // A natural blink clock: a quick close, a held beat and a slower open,
+    // with an occasional double blink. The old constant-width pulse read as a
+    // twitch in the review pictures.
+    const blinkState = blinkClock.current;
+    let blink = 0;
+    if (blinkState.t < 0) {
+      if (time > blinkState.next) {
+        blinkState.t = 0;
+        blinkState.double = Math.abs(Math.sin(time * 12.9898)) > 0.82;
+      }
+    } else {
+      blinkState.t += delta;
+      const phase = blinkState.t;
+      if (phase < 0.055) blink = phase / 0.055;
+      else if (phase < 0.115) blink = 1;
+      else if (phase < 0.27) blink = 1 - (phase - 0.115) / 0.155;
+      else if (blinkState.double) {
+        blinkState.double = false;
+        blinkState.t = 0;
+      } else {
+        blinkState.t = -1;
+        blinkState.next =
+          time +
+          2.8 +
+          Math.abs(Math.sin(time * 0.7)) * 2.0 +
+          Math.abs(Math.sin(time * 2.3)) * 0.9;
+      }
     }
 
     /*
@@ -359,7 +454,7 @@ function HumanFigure({
       (name) => (visemeControls.current[name]?.length ?? 0) > 0,
     );
     for (const name of ['aa', 'E', 'I', 'O', 'U'] as const) {
-      easeFace(visemeControls.current[name] ?? [], viseme === name ? 0.72 : 0, shapeEase);
+      easeFace(visemeControls.current[name] ?? [], viseme === name ? 0.68 : 0, shapeEase);
     }
     const mouthAmount: Record<AvatarViseme, number> = {
       aa: 0.55,
@@ -373,31 +468,40 @@ function HumanFigure({
       state === 'speaking'
         ? hasVisemeShapes
           ? viseme === 'rest'
-            ? 0.10 + 0.20 * Math.abs(Math.sin(time * 6.8))
+            ? 0.08 + 0.16 * Math.abs(Math.sin(time * 6.8))
             : 0
           : viseme === 'rest'
-            ? 0.18 + 0.24 * Math.abs(Math.sin(time * 6.8))
+            ? 0.16 + 0.2 * Math.abs(Math.sin(time * 6.8))
             : mouthAmount[viseme] * (0.88 + 0.12 * Math.abs(Math.sin(time * 9)))
         : 0;
     easeFace(fallbackMouthControls.current, fallbackOpen, shapeEase);
 
     // A calm smile when idle/listening, softer while reading the answer.
     const smileTarget =
-      state === 'listening' ? 0.18 : state === 'idle' ? 0.13 : state === 'speaking' ? 0.08 : 0;
+      state === 'listening' ? 0.2 : state === 'idle' ? 0.15 : state === 'speaking' ? 0.09 : 0;
     easeFace(smileControls.current, smileTarget, Math.min(1, delta * 6));
 
-    // Eye contact: forward with a slow drift; glance up while thinking and
-    // keep the eyes on the speaker while listening.
-    const gazeYaw =
-      state === 'thinking'
-        ? -0.16 + Math.sin(time * 0.35) * 0.08
-        : Math.sin(time * 0.22) * 0.12;
-    const gazePitch =
-      state === 'thinking'
-        ? 0.16
-        : state === 'listening'
-          ? 0.04
-          : Math.sin(time * 0.18) * 0.03;
+    // Eye contact with small saccades: mostly on the speaker, up and aside
+    // while thinking, drifting gently otherwise.
+    const gazeState = gaze.current;
+    if (time > gazeState.next) {
+      gazeState.next = time + 1.7 + Math.abs(Math.sin(time * 0.83)) * 2.4;
+      if (state === 'thinking') {
+        gazeState.yaw = -0.16 + Math.sin(time * 0.4) * 0.06;
+        gazeState.pitch = 0.16;
+      } else if (state === 'listening') {
+        gazeState.yaw = Math.sin(time * 0.5) * 0.022;
+        gazeState.pitch = 0.015;
+      } else if (state === 'speaking') {
+        gazeState.yaw = Math.sin(time * 0.37) * 0.07;
+        gazeState.pitch = Math.sin(time * 0.29) * 0.03;
+      } else {
+        gazeState.yaw = Math.sin(time * 0.47) * 0.12;
+        gazeState.pitch = Math.sin(time * 0.31) * 0.035;
+      }
+    }
+    const gazeYaw = gazeState.yaw;
+    const gazePitch = gazeState.pitch;
     const lookRight = Math.max(0, gazeYaw) * 0.45;
     const lookLeft = Math.max(0, -gazeYaw) * 0.45;
     easeFace(gazeInLeft.current, lookRight, shapeEase);
@@ -426,7 +530,7 @@ function HumanFigure({
       state === 'speaking' ? 0.06 : state === 'idle' || state === 'listening' ? 0.12 : 0,
       expressionEase,
     );
-    easeFace(eyeWide.current, state === 'listening' ? 0.08 : 0, expressionEase);
+    easeFace(eyeWide.current, state === 'listening' ? 0.07 : 0, expressionEase);
     easeFace(mouthPress.current, state === 'thinking' ? 0.12 : 0, expressionEase);
 
     // A small jaw opening under the viseme shapes gives the speech its depth.
@@ -461,15 +565,33 @@ function HumanFigure({
       jaw.current.rotation.x +=
         (jawBase.current + jawOpenBone - jaw.current.rotation.x) * Math.min(1, delta * 12);
     }
-    // The hands stay relaxed at the sides and lift a little with an answer.
+
+    // Shoulders, arms and hands stay relaxed and make small answering
+    // movements instead of freezing at the sides.
     const gesture =
       state === 'speaking'
-        ? Math.sin(time * 1.8) * 0.035
+        ? Math.sin(time * 1.7) * 0.038
         : state === 'listening'
-          ? 0.012 + Math.sin(time * 0.8) * 0.008
+          ? 0.01 + Math.sin(time * 0.8) * 0.008
           : Math.sin(time * 0.55) * 0.008;
     if (armLeft.current) armLeft.current.rotation.z = armLeftBase.current.z + gesture;
     if (armRight.current) armRight.current.rotation.z = armRightBase.current.z - gesture;
+    if (forearmLeft.current) {
+      forearmLeft.current.rotation.x =
+        forearmLeftBase.current.x + gesture * 0.7 + Math.sin(time * 0.6) * 0.01;
+    }
+    if (forearmRight.current) {
+      forearmRight.current.rotation.x =
+        forearmRightBase.current.x + gesture * 0.7 + Math.sin(time * 0.64 + 0.8) * 0.01;
+    }
+    if (handLeft.current) {
+      handLeft.current.rotation.x = handLeftBase.current.x + Math.sin(time * 1.05) * 0.022;
+      handLeft.current.rotation.z = handLeftBase.current.z + Math.sin(time * 0.83 + 1) * 0.018;
+    }
+    if (handRight.current) {
+      handRight.current.rotation.x = handRightBase.current.x + Math.sin(time * 0.97 + 0.5) * 0.022;
+      handRight.current.rotation.z = handRightBase.current.z + Math.sin(time * 0.76 + 0.4) * 0.018;
+    }
     for (const control of blinkControls.current) {
       if (control.mesh.morphTargetInfluences) control.mesh.morphTargetInfluences[control.index] = blink;
     }
@@ -483,71 +605,71 @@ function HumanFigure({
   );
 }
 
-/** The consultation room: warm walls, a soft lamp, a window and a plant. */
-function ClinicRoom({ accentHex }: { accentHex: string }) {
-  return (
-    <>
-      <mesh position={[0, 0, -1.4]}>
-        <planeGeometry args={[5, 3.6]} />
-        <meshStandardMaterial color="#d8c8b2" roughness={0.96} />
-      </mesh>
-      <mesh position={[0, -1.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[5, 3.4]} />
-        <meshStandardMaterial color="#7d6752" roughness={0.9} />
-      </mesh>
-      <mesh position={[-1.9, 0.1, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[3.4, 3.6]} />
-        <meshStandardMaterial color="#e3d6c2" roughness={0.96} />
-      </mesh>
-      <mesh position={[1.9, 0.1, 0]} rotation={[0, -Math.PI / 2, 0]}>
-        <planeGeometry args={[3.4, 3.6]} />
-        <meshStandardMaterial color="#cfbfa9" roughness={0.96} />
-      </mesh>
-      <mesh position={[-1.86, 0.42, -0.4]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[1.25, 1.75]} />
-        <meshStandardMaterial color="#f3ead6" emissive="#f4e5c3" emissiveIntensity={0.55} roughness={0.4} />
-      </mesh>
-      <mesh position={[1.25, -0.72, -0.75]}>
-        <boxGeometry args={[1.2, 0.68, 0.5]} />
-        <meshStandardMaterial color="#8b6c4d" roughness={0.75} />
-      </mesh>
-      <mesh position={[0.72, -0.1, -0.72]}>
-        <cylinderGeometry args={[0.015, 0.015, 0.56, 10]} />
-        <meshStandardMaterial color="#4a3a2a" roughness={0.5} metalness={0.4} />
-      </mesh>
-      <mesh position={[0.72, 0.2, -0.72]}>
-        <coneGeometry args={[0.16, 0.2, 20, 1, true]} />
-        <meshStandardMaterial color="#f0dfba" roughness={0.7} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh position={[-1.35, -0.83, -0.7]}>
-        <cylinderGeometry args={[0.14, 0.11, 0.3, 16]} />
-        <meshStandardMaterial color="#9a6f58" roughness={0.8} />
-      </mesh>
-      {[0, 1, 2].map((index) => (
-        <mesh
-          key={`leaf-${index}`}
-          position={[-1.35 + (index - 1) * 0.07, -0.5 + (index % 2) * 0.09, -0.7]}
-          rotation={[0.2, 0, (index - 1) * 0.5]}
-        >
-          <coneGeometry args={[0.06, 0.34, 8]} />
-          <meshStandardMaterial color="#3f6e4c" roughness={0.85} />
-        </mesh>
-      ))}
-      {/* A tiny room-specific lamp, so the active room is felt and not only read. */}
-      <pointLight position={[1.3, 0.9, 0.2]} intensity={2.4} color={accentHex} distance={4} decay={2} />
-      <mesh position={[-1.86, 1.35, -0.42]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[0.18, 0.18]} />
-        <meshStandardMaterial color={accentHex} emissive={accentHex} emissiveIntensity={0.8} roughness={0.5} />
-      </mesh>
-    </>
-  );
+/** Framing presets for the stage. `face` and `full` are inspection views. */
+type StageView = 'bust' | 'face' | 'full';
+
+function readStageView(): StageView {
+  if (typeof window === 'undefined') return 'bust';
+  const value = new URLSearchParams(window.location.search).get('noor');
+  return value === 'face' || value === 'full' ? value : 'bust';
 }
 
-function Framed({ lookAtY = 0.68 }: { lookAtY?: number }) {
-  const camera = useThree((state) => state.camera);
+interface CameraGoal {
+  position: [number, number, number];
+  target: [number, number, number];
+  fov: number;
+}
+
+function cameraGoal(view: StageView, aspect: number): CameraGoal {
+  if (view === 'face') {
+    return { position: [0, 1.53, 0.72], target: [0, 1.5, 0], fov: 24 };
+  }
+  if (view === 'full') {
+    return { position: [0.55, 1.08, 3.5], target: [0, 0.9, 0], fov: 30 };
+  }
+  if (aspect > 1.7) {
+    // Wide, short stage (the chat strip): a close head-and-shoulders portrait.
+    return { position: [0.06, 1.5, 1.0], target: [0, 1.48, 0], fov: 30 };
+  }
+  if (aspect > 1.05) {
+    return { position: [0.16, 1.46, 1.38], target: [0, 1.38, 0], fov: 30 };
+  }
+  // Portrait consultation stage: waist up, with the clinic around her.
+  return { position: [0.28, 1.38, 1.9], target: [0, 1.25, 0], fov: 31 };
+}
+
+function StageCamera({ view }: { view: StageView }) {
+  const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera;
+  const size = useThree((state) => state.size);
+  const goal = useMemo(
+    () => cameraGoal(view, size.width / Math.max(1, size.height)),
+    [view, size.width, size.height],
+  );
+  const target = useMemo(() => new THREE.Vector3(...goal.target), [goal]);
+  const look = useRef(new THREE.Vector3(...goal.target));
+  const first = useRef(true);
+
   useEffect(() => {
-    camera.lookAt(0, lookAtY, 0);
-  }, [camera, lookAtY]);
+    if (first.current) {
+      first.current = false;
+      camera.position.set(...goal.position);
+      look.current.copy(target);
+      camera.lookAt(look.current);
+    }
+    if (Math.abs(camera.fov - goal.fov) > 0.05) {
+      camera.fov = goal.fov;
+      camera.updateProjectionMatrix();
+    }
+  }, [camera, goal, target]);
+
+  useFrame((_, delta) => {
+    const ease = 1 - Math.exp(-4.5 * delta);
+    camera.position.x += (goal.position[0] - camera.position.x) * ease;
+    camera.position.y += (goal.position[1] - camera.position.y) * ease;
+    camera.position.z += (goal.position[2] - camera.position.z) * ease;
+    look.current.lerp(target, ease);
+    camera.lookAt(look.current);
+  });
   return null;
 }
 
@@ -560,7 +682,7 @@ function Scene({
   loadDelay,
   onQualityChange,
   accentHex,
-  lookAtY,
+  view,
 }: {
   stateRef: { current: ConsultState };
   visemeRef: { current: AvatarViseme };
@@ -570,18 +692,44 @@ function Scene({
   loadDelay: number;
   onQualityChange: (profile: Exclude<QualityProfile, 'accessible'>) => void;
   accentHex: string;
-  lookAtY: number;
+  view: StageView;
 }) {
   return (
     <>
-      <ambientLight intensity={0.5} />
-      <hemisphereLight args={['#f4edd8', '#7b6249', 0.7]} />
-      <pointLight position={[-1.6, 1.5, 1.4]} intensity={22} color="#ffe8c0" distance={9} decay={2} />
-      <pointLight position={[1.4, 1.2, 1.8]} intensity={9} color="#e6f0ff" distance={8} decay={2} />
+      {/* Cinematic clinic lighting: a warm window-side key, a cool fill, and a
+          soft rim that separates her hair and shoulders from the room. */}
+      <StageEnvironment />
+      <ambientLight intensity={0.3} color="#fff0dd" />
+      <hemisphereLight args={['#fff1df', '#3d3127', 0.5]} />
+      <directionalLight
+        position={[-2.1, 3.0, 2.6]}
+        intensity={2.4}
+        color="#ffe4c4"
+        castShadow={profile === 'high'}
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0004}
+        shadow-camera-left={-2.2}
+        shadow-camera-right={2.2}
+        shadow-camera-top={2.6}
+        shadow-camera-bottom={-1.2}
+        shadow-camera-near={0.2}
+        shadow-camera-far={9}
+      />
+      <pointLight position={[-1.9, 2.0, -0.6]} intensity={5.5} color="#ffe0b5" distance={6} decay={2} />
+      <pointLight position={[1.8, 1.7, 1.4]} intensity={3.2} color="#dce9ff" distance={6} decay={2} />
+      <spotLight
+        position={[0.9, 2.5, -1.3]}
+        intensity={16}
+        angle={0.75}
+        penumbra={0.9}
+        distance={7}
+        decay={2}
+        color="#ffd6ab"
+      />
       <RenderScaleSync profile={profile} />
       <QualityWatcher profile={profile} onChange={onQualityChange} />
-      <Framed lookAtY={lookAtY} />
-      <ClinicRoom accentHex={accentHex} />
+      <StageCamera view={view} />
+      <ClinicStage accentHex={accentHex} />
       <HumanFigure
         stateRef={stateRef}
         visemeRef={visemeRef}
@@ -590,12 +738,6 @@ function Scene({
         loadDelay={loadDelay}
         quality={profile}
       />
-      {profile !== 'low' && (
-        <mesh position={[0, -1.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[1.6, 40]} />
-          <meshStandardMaterial color="#5d4c3d" roughness={0.9} />
-        </mesh>
-      )}
     </>
   );
 }
@@ -699,9 +841,9 @@ export function ConsultantAvatar({
     [draw3d, profile],
   );
   const camera = chat
-    ? { position: [0, 0.86, 2.1] as [number, number, number], fov: 34 }
-    : { position: [0, 0.82, 2.2] as [number, number, number], fov: 34 };
-  const lookAtY = chat ? 0.72 : 0.68;
+    ? { position: [0.06, 1.5, 1.0] as [number, number, number], fov: 30 }
+    : { position: [0.28, 1.38, 1.9] as [number, number, number], fov: 31 };
+  const view = useMemo(() => readStageView(), []);
   const fallbackTestId = chat ? 'doctor-hologram-fallback' : 'consult-avatar-fallback';
   const stateTestId = chat ? 'doctor-hologram-state' : 'consult-state';
 
@@ -719,8 +861,8 @@ export function ConsultantAvatar({
       <div
         className={
           chat
-            ? 'doctor-hologram-stage h-[170px] w-full overflow-hidden rounded-2xl sm:h-[260px]'
-            : 'consult-stage h-[300px] w-full overflow-hidden rounded-2xl sm:h-[380px] lg:h-[460px]'
+            ? 'doctor-hologram-stage relative h-[230px] w-full overflow-hidden rounded-2xl sm:h-[320px]'
+            : 'consult-stage relative h-[340px] w-full overflow-hidden rounded-2xl sm:h-[430px] lg:h-[520px]'
         }
       >
         {draw3d ? (
@@ -728,7 +870,13 @@ export function ConsultantAvatar({
             <Canvas
               dpr={dpr}
               camera={camera}
-              gl={{ antialias: profile === 'high', powerPreference: 'low-power' }}
+              shadows={profile === 'high'}
+              gl={{ antialias: profile !== 'low', powerPreference: 'low-power' }}
+              onCreated={({ gl }) => {
+                gl.toneMapping = THREE.ACESFilmicToneMapping;
+                gl.toneMappingExposure = 1.12;
+                gl.outputColorSpace = THREE.SRGBColorSpace;
+              }}
               style={{ width: '100%', height: '100%' }}
             >
               <Scene
@@ -740,9 +888,11 @@ export function ConsultantAvatar({
                 loadDelay={loadDelay}
                 onQualityChange={onQualityChange}
                 accentHex={accentHex}
-                lookAtY={lookAtY}
+                view={view}
               />
             </Canvas>
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_38%,transparent_48%,rgba(8,12,10,0.45)_100%)]" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-[#0a1512]/50 to-transparent" />
           </SceneBoundary>
         ) : (
           <StillConsultant label={label} testId={fallbackTestId} />
