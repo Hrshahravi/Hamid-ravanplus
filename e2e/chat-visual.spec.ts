@@ -26,11 +26,22 @@ const RENDER_SHOTS = Boolean(process.env.VISUAL_REVIEW);
  */
 test.use({ storageState: { cookies: [], origins: [] } });
 
+async function waitForHighQuality(page: Page): Promise<void> {
+  // Let the progressive HD maps arrive and the stage swap to them before the
+  // acceptance picture is taken (lite is what a slow connection would keep).
+  await page
+    .waitForFunction(() => (window as unknown as { __RAVANPLUS_NOOR__?: { level?: string } }).__RAVANPLUS_NOOR__?.level === 'hd', undefined, {
+      timeout: 20_000,
+    })
+    .catch(() => undefined);
+}
+
 async function shootAvatar(page: Page, testId: string, file: string): Promise<void> {
   const stage = page.getByTestId(testId);
   await expect(stage).toBeVisible();
   await expect(stage).toHaveAttribute('data-avatar-ready', 'true', { timeout: 30_000 });
-  await page.waitForTimeout(2200);
+  await waitForHighQuality(page);
+  await page.waitForTimeout(1500);
   await stage.screenshot({ path: path.join(OUT, file) });
 }
 
@@ -43,9 +54,17 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
   page.on('console', (message) => {
     if (message.type() === 'error') notes.push(`console: ${message.text()}`);
   });
+  // A current phone is a 2x (or 3x) display; render the mobile study at 2x so
+  // the face close-up is judged on real detail rather than a 1x thumbnail.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
 
   try {
-    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#/chat');
     await expect(page.getByTestId('companion-chat-page')).toBeVisible();
     await expect(page.getByTestId('doctor-hologram-state')).toBeVisible();
@@ -67,6 +86,8 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
 
     const hologram = page.getByTestId('doctor-hologram');
     await hologram.scrollIntoViewIfNeeded();
+    await waitForHighQuality(page);
+    await page.waitForTimeout(600);
     await hologram.screenshot({ path: path.join(OUT, 'chat-hologram-mobile-390.png') });
     // A second picture a moment later shows the figure is not a still image.
     await page.waitForTimeout(900);
@@ -104,13 +125,15 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
     await page.screenshot({ path: path.join(OUT, 'chat-room-trauma-grief-390.png'), fullPage: true });
 
     // A desktop view, to judge the composition wide.
+    await cdp.send('Emulation.clearDeviceMetricsOverride');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/#/chat');
     await expect(page.getByTestId('companion-chat-page')).toBeVisible();
     await expect(page.getByTestId('doctor-hologram')).toHaveAttribute('data-avatar-ready', 'true', {
       timeout: 30_000,
     });
-    await page.waitForTimeout(2000);
+    await waitForHighQuality(page);
+    await page.waitForTimeout(1800);
     await page.getByTestId('doctor-hologram').screenshot({
       path: path.join(OUT, 'chat-hologram-desktop-1440.png'),
     });

@@ -694,19 +694,21 @@ function Scene({
   accentHex: string;
   view: StageView;
 }) {
+  const shadowSize: [number, number] = profile === 'high' ? [1024, 1024] : [512, 512];
   return (
     <>
-      {/* Cinematic clinic lighting: a warm window-side key, a cool fill, and a
-          soft rim that separates her hair and shoulders from the room. */}
+      {/* Cinematic clinic lighting: a warm window-side key, a cool fill, a
+          lit floor-lamp pool and a soft rim that separates her hair and
+          shoulders from the room. */}
       <StageEnvironment />
-      <ambientLight intensity={0.3} color="#fff0dd" />
-      <hemisphereLight args={['#fff1df', '#3d3127', 0.5]} />
+      <ambientLight intensity={0.2} color="#fff0dd" />
+      <hemisphereLight args={['#f7ead8', '#332a22', 0.34]} />
       <directionalLight
         position={[-2.1, 3.0, 2.6]}
-        intensity={2.4}
-        color="#ffe4c4"
-        castShadow={profile === 'high'}
-        shadow-mapSize={[1024, 1024]}
+        intensity={2.9}
+        color="#ffe6c8"
+        castShadow={profile !== 'low'}
+        shadow-mapSize={shadowSize}
         shadow-bias={-0.0004}
         shadow-camera-left={-2.2}
         shadow-camera-right={2.2}
@@ -715,16 +717,16 @@ function Scene({
         shadow-camera-near={0.2}
         shadow-camera-far={9}
       />
-      <pointLight position={[-1.9, 2.0, -0.6]} intensity={5.5} color="#ffe0b5" distance={6} decay={2} />
-      <pointLight position={[1.8, 1.7, 1.4]} intensity={3.2} color="#dce9ff" distance={6} decay={2} />
+      <pointLight position={[-1.42, 1.62, -1.5]} intensity={6.5} color="#ffd7a4" distance={5.5} decay={2} />
+      <pointLight position={[1.8, 1.7, 1.4]} intensity={3.4} color="#dbe8ff" distance={6} decay={2} />
       <spotLight
         position={[0.9, 2.5, -1.3]}
-        intensity={16}
+        intensity={20}
         angle={0.75}
         penumbra={0.9}
         distance={7}
         decay={2}
-        color="#ffd6ab"
+        color="#ffd2a8"
       />
       <RenderScaleSync profile={profile} />
       <QualityWatcher profile={profile} onChange={onQualityChange} />
@@ -830,16 +832,18 @@ export function ConsultantAvatar({
       ? `همراه هوش مصنوعی سه‌بعدی روان‌پلاس — ${stateLabel}`
       : `RavanPlus 3D AI companion — ${stateLabel}`;
   const draw3d = webgl && detected !== 'accessible' && !assetFailed;
-  const dpr = useMemo(
-    () =>
-      draw3d
-        ? renderPixelRatio(
-            profile,
-            typeof window !== 'undefined' ? window.devicePixelRatio : 1,
-          )
-        : 1,
-    [draw3d, profile],
-  );
+  const dpr = useMemo(() => {
+    if (!draw3d) return 1;
+    const device =
+      typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0
+        ? window.devicePixelRatio
+        : 1;
+    const base = renderPixelRatio(profile, device);
+    if (profile === 'low') return base;
+    // On a 1x display the shared profile would render the stage below native
+    // resolution and blur Noor's face; keep the clinic stage at least 1.25x.
+    return Math.max(base, Math.min(1.25, device));
+  }, [draw3d, profile]);
   const camera = chat
     ? { position: [0.06, 1.5, 1.0] as [number, number, number], fov: 30 }
     : { position: [0.28, 1.38, 1.9] as [number, number, number], fov: 31 };
@@ -870,11 +874,11 @@ export function ConsultantAvatar({
             <Canvas
               dpr={dpr}
               camera={camera}
-              shadows={profile === 'high'}
+              shadows={profile === 'high' ? 'soft' : profile === 'balanced' ? 'percentage' : false}
               gl={{ antialias: profile !== 'low', powerPreference: 'low-power' }}
               onCreated={({ gl }) => {
                 gl.toneMapping = THREE.ACESFilmicToneMapping;
-                gl.toneMappingExposure = 1.12;
+                gl.toneMappingExposure = 1.08;
                 gl.outputColorSpace = THREE.SRGBColorSpace;
               }}
               style={{ width: '100%', height: '100%' }}
