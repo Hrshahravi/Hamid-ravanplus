@@ -72,19 +72,25 @@ previous lite/HD and Grab3D fallback stay in the repository.
 
 - A real room set on the chat and consultation pages, assembled from the same
   clinic finishes as the eight rooms (`finishes.ts`): warm plaster wall and
-  microcement wainscot, herringbone parquet floor, walnut slat feature wall
-  with brass reveal, **window with sky view, frame, mullions, marble sill,
-  rail and linen curtains**, framed abstract work, marble-topped walnut
-  console with ceramic vase/books and lit table lamp, slim floor lamp, tall
-  ficus with thin leaves, hand-knotted rug and soft contact shadows.
-- **Stage environment** (`studioEnvironment()` as an equirect IBL, intensity
-  0.55) gives skin, eyes, brass, glass and ceramic real reflections; ACES
-  filmic tone mapping is fixed at exposure 1.08.
-- **Cinematic but mobile-aware lighting:** warm window-side key directional
-  light with shadows, cool fill point, warm floor-lamp point and a soft back
-  rim spot (five light objects, no post-processing). Shadow maps are 1024 px
-  on high and 512 px percentage-clipped shadows on balanced; low keeps only
-  painted/contact shadows so it stays cheap.
+  microcement wainscot, parquet floor, window with sky view, frame, mullions,
+  marble sill, rail and linen curtains; floating walnut shelf with books,
+  ceramics and trailing leaves; walnut slat feature wall with brass reveal;
+  framed artwork; marble-topped walnut console with vase and lit table lamp;
+  floor lamp; ficus with thin leaves; hand-knotted rug and baked contact
+  shadows.
+- **Performance-aware construction:** all static stage pieces are merged into
+  one mesh per material (around 15 draw calls instead of ~80) and the plant's
+  leaves are a single `InstancedMesh`. Small prop details use lightweight
+  `MeshStandardMaterial` with the shared clinic textures; scene objects are
+  disposed on unmount.
+- **Stage environment:** `studioEnvironment()` (equirect IBL, intensity 0.55)
+  is applied on the `high` profile only; balanced/low use the direct lights and
+  keep the mobile fill rate. ACES filmic tone mapping is fixed at exposure
+  1.08.
+- **Cinematic but mobile-aware lighting:** warm key directional light, ambient
+  and hemisphere fill, with painted lamp glows and contact shadow planes.
+  Real shadow maps and MSAA are kept off balanced/low (they cost more on a
+  phone than the stage itself); there is no post-processing pass.
 
 ### Camera and framing (`ConsultantAvatar.tsx`)
 
@@ -97,18 +103,24 @@ previous lite/HD and Grab3D fallback stay in the repository.
   stage; they are used by the acceptance screenshot test, not a mockup.
 - Chat stage grew from 170/260 px to 230/320 px; consultation from
   300/380/460 px to 340/430/520 px. A subtle CSS vignette frames the stage.
-- DPR floor keeps the stage at least 1.25× on 1x displays (real phones render
-  at the balanced cap of 1.4×).
+- The stage uses the shared quality DPR (`0.85×` at 1x on balanced, capped at
+  `1.4×` on 2x/3x phones; `1.75×` high; low reduced to `0.82×` of its base) so
+  the frame-rate watcher can keep the stage smooth.
 
 ### PBR materials (`src/three/avatar/psychologist.ts`)
 
-- `tunePremiumMaterials()` runs on every premium load:
-  - body/suit: roughness 0.84, specular 0.38, envMapIntensity 0.85 (matte wool
-    instead of latex);
-  - head/skin: roughness 0.50, specular 0.82, clearcoat 0.05, envMapIntensity
-    1.1 (controlled skin sheen and eye catchlights);
+- Premium GLTF physical materials (KHR_materials_specular/clearcoat) are
+  converted to lighter `MeshStandardMaterial` instances with the same maps:
+  - body/suit: roughness 0.84, normalScale 1.15, envMapIntensity 0.85 (matte
+    wool instead of latex);
+  - head/skin: roughness 0.52, normalScale 1.45, envMapIntensity 1.05
+    (controlled sheen, stronger skin texture and eye catchlights);
   - hair/lashes: alpha-cut cards (`transparent: false`, `alphaTest: 0.34`,
-    `depthWrite: true`, double-sided) with roughness 0.78.
+    `depthWrite: true`, double-sided), roughness 0.88.
+- **Morph-target pruning:** only the 29 shapes the app drives are kept in the
+  runtime rig (blink, gaze, brows, cheeks, eye-wide, mouth press, jaw, lips,
+  smile and five Persian visemes) out of the GLB's 57; the full GLB files are
+  unchanged, and the binary asset test still inspects all 57.
 - HD 2048 KTX2 maps still load progressively after lite; acceptance pictures
   wait for level `hd`. The Grab3D fallback path is untouched.
 
@@ -144,8 +156,8 @@ at phone size and all eight rooms at 1280×800 desktop size.
 
 ## 4. Visual acceptance record
 
-Final pictures are copied into `visual-review-ci/` after the passing workflow
-run:
+Final pictures are committed in `visual-review-ci/` after the passing
+workflow runs:
 
 - Face close-up (phone 2x): `visual-review-ci/noor-v2-face-mobile.png`
 - Face close-up (desktop): `visual-review-ci/noor-v2-face-desktop.png`
@@ -158,20 +170,38 @@ run:
 - All eight rooms, phone and desktop:
   `visual-review-ci/noor-v2-room-<id>-mobile.png` / `-desktop.png`
 
-Automated browser verification (Chromium, headless SwiftShader) is distinct
-from physical-device verification; see the final report for exact job results,
-FPS and what was not physically tested.
+The 2x phone shots (716×558 face/chat/full, 716×830 consult) and 844×738
+desktop shots show the clinic window, shelf, slat wall, console, lamps, plant
+and artwork around Noor, with her face, eyes, lips and suit readable at close
+range. The desktop shots hide only the sticky app bar while cropping the stage
+element; the page screenshots keep the real chrome.
+
+Automated performance after the fixes (`docs/noor-performance-report.json`,
+headless Chromium/SwiftShader, not physical devices):
+
+| Page | FPS | Avg / p95 ms | Canvas |
+| --- | ---: | --- | --- |
+| Chat mobile 390×844 | **41.2** | 24.5 / 33.4 | 332×230 |
+| Chat desktop 1280×800 | **31.6** | 32.1 / 33.4 | 258×224 |
+| Consult mobile 390×844 | **36.4** | 27.7 / 50 | 332×340 |
+
+The temporary regression to 6.8 FPS (shadow maps + MSAA + physical shaders +
+five lights) was traced and reduced by merging the stage, dropping MSAA and
+shadow maps on balanced, converting to standard shaders, pruning unused morph
+targets and lowering the low-profile DPR.
 
 ## 5. Honest limits
 
 - The shipped character is still the Rocketbox MIT rig, not a MetaHuman scan;
   its face and clothing read through the 1024/2048 KTX2 maps and the game-res
-  topology. A MetaHuman/HumanForge asset can replace it through the same GLB
-  contract when a licensed, ARKit+viseme export is available.
+  topology (hair is alpha-cut cards). A MetaHuman/HumanForge asset can replace
+  it through the same GLB contract when a licensed, ARKit+viseme export is
+  available.
 - No keyframed body clips exist in the GLB; body motion is procedural, subtle
   and bounded to the rig's own bones.
-- Room lighting/shadows and shadows on the chat stage are still rendered by
-  the browser's WebGL; physical iPhone Safari, iPad Safari and Android Chrome
-  were not available in this environment, so their real thermal/FPS and
-  camera-permission behaviour remains to be confirmed on devices.
+- Chat/consult real-time shadow maps are replaced by baked contact shadows and
+  IBL on high; the clinic rooms keep their own real-time lighting. Physical
+  iPhone Safari, iPad Safari and Android Chrome were not available in this
+  environment, so their real thermal/FPS and camera-permission behaviour
+  remains to be confirmed on devices.
 - No new roadmap tickets were implemented or changed.

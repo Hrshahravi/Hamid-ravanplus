@@ -14,17 +14,21 @@ What changed in this pass:
 - `src/three/consult/ClinicStage.tsx` replaces the beige box with a real clinic
   room built from the shared finishes: window with sky view, curtains and
   marble sill; floating walnut shelf with books and greenery; walnut slat wall,
-  framed artwork, marble-topped console with lit lamp and vase; floor lamp,
-  ficus, parquet floor, rug and contact shadows.
+  framed artwork, walnut console with lit lamp and vase; floor lamp, plant,
+  parquet floor, rug and contact shadows. Static geometry is merged per
+  material and leaves are instanced to keep mobile draw calls low.
 - `ConsultantAvatar.tsx`: 1.70 m real scale, framing presets (bust / waist /
-  full / face via `?noor=face` and `?noor=full`), studio IBL + ACES tone
-  mapping, warm key + cool fill + lamp + rim lighting, percentage/soft shadows
-  on balanced/high, a DPR floor for 1x screens, and natural blinking, saccades,
-  breathing, head/neck, shoulder/arm/hand motion while keeping the existing
-  real ARKit + Persian viseme lip-sync.
-- `psychologist.ts`: per-material PBR tuning (matte wool suit, controlled skin
-  sheen with stronger normal maps, alpha-cut matte hair) and a relaxed forearm
-  bend; the Grab3D fallback is unchanged.
+  full / face via `?noor=face` and `?noor=full`), studio IBL on high, ACES tone
+  mapping, ambient/hemisphere + warm key lighting with painted lamp glows and
+  baked contact shadows (no expensive shadow maps/MSAA on balanced/low), a
+  mobile-safe DPR profile, and natural blinking, saccades, breathing,
+  head/neck, shoulder/arm/hand motion while keeping the existing real ARKit +
+  Persian viseme lip-sync.
+- `psychologist.ts`: premium physical materials are converted to lighter
+  standard shaders with per-material PBR values (matte wool suit, controlled
+  skin sheen with stronger normal maps, matte alpha-cut hair), only the 29
+  morph shapes the app drives are kept at runtime (from 57), and the arms get
+  a relaxed forearm bend. The Grab3D fallback is unchanged.
 - `RoomsScene.tsx` / `characters.tsx`: closer, tighter room cameras and fov;
   Noor now breathes, blinks and smiles through her real morph targets in all
   eight rooms.
@@ -139,18 +143,21 @@ fallback and is only loaded if the premium GLB cannot be read.
 
 Automated measurement (`.github/workflows/noor-performance.yml`,
 `scripts/measureNoorPerformance.mjs`) ran in **GitHub Actions headless Chromium
-with software WebGL (SwiftShader)**, not on physical devices. Report:
-`docs/noor-performance-report.json` (measured 2026-12-23).
+with software WebGL (SwiftShader)**, not on physical devices. Latest report:
+`docs/noor-performance-report.json` (measured 2026-12-24, after the visual and
+performance remediation).
 
 | Page | Viewport | FPS (SwiftShader) | Avg / p95 frame ms | Avatar level |
 | --- | --- | ---: | --- | --- |
-| Chat | 390×844 | **33.6** | 30 / 50 | hd (progressive lite→hd) |
-| Chat | 1280×800 | **30.4** | 33.3 / 49.9 | hd |
-| Consultation | 390×844 | **33.8** | 29.9 / 50 | hd |
+| Chat | 390×844 | **41.2** | 24.5 / 33.4 | hd (progressive lite→hd) |
+| Chat | 1280×800 | **31.6** | 32.1 / 33.4 | hd |
+| Consultation | 390×844 | **36.4** | 27.7 / 50 | hd |
 
-JS heap: 82 MB used / 93 MB total; no page errors. The 30 FPS mid-range target
-is met even in a software renderer in this environment; the 45–60 FPS flagship
-target was not measured on physical hardware.
+JS heap: 87–93 MB used; no page errors. The 30 FPS mid-range target is met in
+the software renderer on all three pages after merging the stage geometry,
+dropping MSAA/shadow maps on balanced/low, using standard shaders and pruning
+unused morph targets. The 45–60 FPS flagship target was not measured on
+physical hardware.
 
 ## Checks and deployment
 
@@ -158,18 +165,26 @@ Commits for this mission on `main`, pushed to `personal` (`Hrshahravi`):
 `10d27b8` build pipeline, `5aef916` texture paths, `9ce7266` built GLBs,
 `961bb04` premium driving/progressive loader/adaptive quality, `89dc1cb` and
 `1a16b9b` type fixes, `1dd47cf` docs, `dff9e46`/`04787fc` seating/scale fixes,
-`1befdda` FPS probe, `d08a625` FPS report. The commit that adds this report
-also carries the final screenshot set and docs; it is the last commit of the
-mission in `git log`.
+`1befdda` FPS probe, `d08a625` FPS report, `6ec2f26`/`dcb7d96` premium build
+and docs (recoverable previous live version), `c9a1718` clinic stage and
+materials/motion rebuild, `4eb8ba0`/`11587c7` pooling/shelf refinement and
+evaluation docs, `324bf7b` stage detail pass, `ec1cffb` acceptance capture and
+report, `53ba32e`/`871a7dc`/`5ff7524`/`268ce5e` frame-rate optimisation
+(measured at 41.2 / 31.6 / 36.4 FPS SwiftShader), plus the workflow-generated
+`docs/noor-performance-report.json` commit `26a9569`. The commit that adds the
+final `noor-v2-*` screenshots and this report update is the last docs commit in
+`git log`.
 
-Checks on the final code commit `6ec2f26` (and the same results on `1befdda`
-before the assessment-room monitor offset):
+Checks on the final visual code commit `268ce5e`:
 - **build** (TypeScript + unit tests + Vite build): passed.
 - **e2e** (Playwright): passed.
-- **shots** (visual review: chat, corridor, all eight rooms, social):
-  passed; reports `canvases: 1`, `hologram: canvas mounted`.
-- **measure** (headless FPS probe, on `1befdda`): passed; report above.
+- **shots** (chat visual, 2x phone/desktop face/full/consult): passed.
+- **measure** (headless FPS probe): passed; report updated in `26a9569`.
 - **deploy** (GitHub Pages): passed — https://hrshahravi.github.io/Hamid-ravanplus/
+- **visual-review** (rooms mobile/desktop): passed on `53ba32e`; the final
+  `noor-v2-room-*` pictures are copied from that passing run (the room code is
+  unchanged in the final commit; only Noor's shader simplification and morph
+  pruning happened afterwards).
 - FreeMilk preview (`publish_preview`):
   https://hamid-ravanplus-fqbz--preview.freemilk.app
 - Public FreeMilk Publish in Project Details still requires the user's FreeMilk
@@ -199,16 +214,15 @@ before the assessment-room monitor offset):
 
 ## Pictures
 
-- Premium Noor, chat desktop: `visual-review-ci/premium-chat-desktop.png`
-- Premium Noor, chat phone: `visual-review-ci/premium-chat-mobile.png`
-- Premium Noor, all eight clinic rooms:
-  `visual-review-ci/premium-room-child-adolescent.png`,
-  `premium-room-clinical-psychology.png`, `premium-room-individual-therapy.png`,
-  `premium-room-couples-family.png`, `premium-room-sex-therapy.png`,
-  `premium-room-anxiety-stress.png`, `premium-room-trauma-grief.png`,
-  `premium-room-addiction.png`
-- Earlier Grab3D fallback and Mint-built pictures remain in
-  `visual-review-ci/` and `docs/avatar-preview-*.png` for comparison.
+- Visual remediation acceptance set (current):
+  `visual-review-ci/noor-v2-face-mobile.png`,
+  `noor-v2-face-desktop.png`, `noor-v2-full-mobile.png`,
+  `noor-v2-full-desktop.png`, `noor-v2-chat-mobile.png`,
+  `noor-v2-chat-desktop.png`, `noor-v2-consult-mobile.png`,
+  `noor-v2-consult-desktop.png`, and all eight
+  `noor-v2-room-<id>-mobile.png` / `-desktop.png` pictures.
+- Earlier pass pictures (`visual-review-ci/premium-*.png`, `room-*.png`,
+  `docs/avatar-preview-*.png`) remain for comparison.
 
 ## Honest limits
 
