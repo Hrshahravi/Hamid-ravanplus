@@ -75,6 +75,7 @@ function tunePremiumMaterials(root: THREE.Object3D): void {
         physical.metalness = 0;
         physical.specularIntensity = 0.38;
         physical.envMapIntensity = 0.85;
+        physical.normalScale = new THREE.Vector2(1.15, 1.15);
       } else if (physical.name === 'f014_head') {
         // Skin and eyes: a little oilier so the key light and the studio
         // environment give the eyes, lips and cheekbones real highlights.
@@ -84,6 +85,7 @@ function tunePremiumMaterials(root: THREE.Object3D): void {
         physical.clearcoat = 0.05;
         physical.clearcoatRoughness = 0.4;
         physical.envMapIntensity = 1.1;
+        physical.normalScale = new THREE.Vector2(1.35, 1.35);
       } else if (physical.name === 'f014_opacity') {
         // Hair and lashes: alpha-cut cards with correct depth instead of
         // sorted transparency that flickers and blurs on mobile.

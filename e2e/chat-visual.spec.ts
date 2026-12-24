@@ -24,7 +24,7 @@ const RENDER_SHOTS = Boolean(process.env.VISUAL_REVIEW);
  * into an English one. The state is cleared so the pictures show the Persian
  * page a visitor sees first.
  */
-test.use({ storageState: { cookies: [], origins: [] } });
+test.use({ storageState: { cookies: [], origins: [] }, deviceScaleFactor: 2 });
 
 async function waitForHighQuality(page: Page): Promise<void> {
   // Let the progressive HD maps arrive and the stage swap to them before the
@@ -54,17 +54,11 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
   page.on('console', (message) => {
     if (message.type() === 'error') notes.push(`console: ${message.text()}`);
   });
-  // A current phone is a 2x (or 3x) display; render the mobile study at 2x so
-  // the face close-up is judged on real detail rather than a 1x thumbnail.
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setDeviceMetricsOverride', {
-    width: 390,
-    height: 844,
-    deviceScaleFactor: 2,
-    mobile: true,
-  });
+  // A current phone is a 2x (or 3x) display; the whole study renders at a 2x
+  // device scale so the face close-up is judged on real detail.
 
   try {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/#/chat');
     await expect(page.getByTestId('companion-chat-page')).toBeVisible();
     await expect(page.getByTestId('doctor-hologram-state')).toBeVisible();
@@ -125,7 +119,6 @@ test('screenshot the chat page and the doctor hologram', async ({ page }) => {
     await page.screenshot({ path: path.join(OUT, 'chat-room-trauma-grief-390.png'), fullPage: true });
 
     // A desktop view, to judge the composition wide.
-    await cdp.send('Emulation.clearDeviceMetricsOverride');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/#/chat');
     await expect(page.getByTestId('companion-chat-page')).toBeVisible();
