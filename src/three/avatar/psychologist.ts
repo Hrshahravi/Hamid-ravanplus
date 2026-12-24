@@ -61,46 +61,115 @@ function createLoader(renderer?: THREE.WebGLRenderer): GLTFLoader {
   return loader;
 }
 
+/** Only the facial shapes Noor actually drives are kept in the runtime rig. */
+function keepMorphTarget(name: string): boolean {
+  return /blink|smile|vi[._]?1[0-4]|eyelook|brow(innerup|down|outerup)|cheeksquint|eyewide|mouthpress|jawopen|mouthfunnel|mouthpucker/i.test(
+    name,
+  );
+}
+
+/**
+ * The Rocketbox GLB carries 57 shapes per primitive; the app drives 29 of
+ * them (blink, gaze, brows, cheeks, jaw, lips, smile and the five Persian
+ * visemes). Dropping the unused shapes halves the morph target vertex work on
+ * software/mobile GPUs without changing the face.
+ */
+function pruneMorphTargets(mesh: THREE.Mesh): void {
+  const dictionary = mesh.morphTargetDictionary;
+  const positions = mesh.geometry.morphAttributes.position;
+  if (!dictionary || !positions) return;
+  const entries = Object.entries(dictionary).sort((a, b) => a[1] - b[1]);
+  const keptIndexes: number[] = [];
+  const nextDictionary: Record<string, number> = {};
+  for (const [name, index] of entries) {
+    if (!keepMorphTarget(name) || !positions[index]) continue;
+    nextDictionary[name] = keptIndexes.length;
+    keptIndexes.push(index);
+  }
+  if (keptIndexes.length === positions.length || keptIndexes.length === 0) return;
+  const attributes = mesh.geometry.morphAttributes as Record<string, THREE.BufferAttribute[]>;
+  for (const key of ['position', 'normal', 'tangent']) {
+    const list = attributes[key];
+    if (!list) continue;
+    attributes[key] = keptIndexes.map((index) => list[index]).filter(Boolean);
+  }
+  mesh.morphTargetDictionary = nextDictionary;
+  mesh.morphTargetInfluences = new Array<number>(keptIndexes.length).fill(0);
+}
+
+function standardMaterial(
+  source: THREE.Material,
+  options: {
+    roughness: number;
+    envMapIntensity: number;
+    normalScale?: number;
+    alphaTest?: number;
+    transparent?: boolean;
+    depthWrite?: boolean;
+    side?: THREE.Side;
+  },
+): THREE.MeshStandardMaterial {
+  const physical = source as THREE.MeshPhysicalMaterial;
+  const material = new THREE.MeshStandardMaterial({
+    name: physical.name,
+    color: physical.color ? physical.color.clone() : new THREE.Color('#ffffff'),
+    map: physical.map ?? null,
+    normalMap: physical.normalMap ?? null,
+    roughness: options.roughness,
+    metalness: 0,
+    envMapIntensity: options.envMapIntensity,
+    transparent: options.transparent ?? false,
+    alphaTest: options.alphaTest ?? 0,
+    depthWrite: options.depthWrite ?? true,
+    side: options.side ?? THREE.FrontSide,
+    vertexColors: Boolean(physical.vertexColors),
+  });
+  if (physical.normalScale) {
+    const scale = options.normalScale ?? 1;
+    material.normalScale = new THREE.Vector2(scale, scale);
+  }
+  if (physical.aoMap) material.aoMap = physical.aoMap;
+  if (physical.alphaMap) material.alphaMap = physical.alphaMap;
+  return material;
+}
+
 function tunePremiumMaterials(root: THREE.Object3D): void {
   root.traverse((node) => {
     const mesh = node as THREE.Mesh;
     if (!mesh.isMesh) return;
-    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    for (const material of materials) {
-      if (!material) continue;
-      const physical = material as THREE.MeshPhysicalMaterial;
-      if (physical.name === 'f014_body') {
+    const convert = (material: THREE.Material): THREE.Material => {
+      const name = material.name;
+      if (name === 'f014_body') {
         // Tailored wool and trousers: matte, with only a soft cloth sheen.
-        physical.roughness = 0.84;
-        physical.metalness = 0;
-        physical.specularIntensity = 0.38;
-        physical.envMapIntensity = 0.85;
-        physical.normalScale = new THREE.Vector2(1.15, 1.15);
-      } else if (physical.name === 'f014_head') {
-        // Skin and eyes: a little oilier so the key light and the studio
-        // environment give the eyes, lips and cheekbones real highlights.
-        physical.roughness = 0.56;
-        physical.metalness = 0;
-        physical.specularIntensity = 0.7;
-        physical.clearcoat = 0.02;
-        physical.clearcoatRoughness = 0.5;
-        physical.envMapIntensity = 1.05;
-        physical.normalScale = new THREE.Vector2(1.45, 1.45);
-      } else if (physical.name === 'f014_opacity') {
-        // Hair and lashes: alpha-cut cards with correct depth instead of
-        // sorted transparency that flickers and blurs on mobile.
-        physical.transparent = false;
-        physical.alphaTest = 0.34;
-        physical.depthWrite = true;
-        physical.side = THREE.DoubleSide;
-        physical.roughness = 0.9;
-        physical.metalness = 0;
-        physical.specularIntensity = 0.25;
-        physical.envMapIntensity = 0.35;
-      } else {
-        continue;
+        return standardMaterial(material, { roughness: 0.84, envMapIntensity: 0.85, normalScale: 1.15 });
       }
-      physical.needsUpdate = true;
+      if (name === 'f014_head') {
+        // Skin and eyes: mild sheen and stronger normal maps so skin texture
+        // and the eyes' highlights read at close range.
+        return standardMaterial(material, { roughness: 0.52, envMapIntensity: 1.05, normalScale: 1.45 });
+      }
+      if (name === 'f014_opacity') {
+        // Hair and lashes: alpha-cut cards with correct depth and a matte
+        // finish instead of sorted transparency that flickers on mobile.
+        return standardMaterial(material, {
+          roughness: 0.88,
+          envMapIntensity: 0.4,
+          alphaTest: 0.34,
+          transparent: false,
+          depthWrite: true,
+          side: THREE.DoubleSide,
+        });
+      }
+      return material;
+    };
+    if (Array.isArray(mesh.material)) {
+      const originals = mesh.material;
+      mesh.material = originals.map(convert);
+      for (const original of originals) original.dispose();
+    } else if (mesh.material) {
+      const original = mesh.material;
+      mesh.material = convert(original);
+      if (mesh.material !== original) original.dispose();
     }
   });
 }
@@ -122,6 +191,10 @@ function loadFile(
             // The fallback rig still renders without its runtime mouth targets.
           }
         } else {
+          gltf.scene.traverse((node) => {
+            const mesh = node as THREE.Mesh;
+            if (mesh.isMesh) pruneMorphTargets(mesh);
+          });
           tunePremiumMaterials(gltf.scene);
         }
         resolve({ scene: gltf.scene, level });

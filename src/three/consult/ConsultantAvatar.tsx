@@ -815,10 +815,10 @@ export function ConsultantAvatar({
         ? window.devicePixelRatio
         : 1;
     const base = renderPixelRatio(profile, device);
-    if (profile === 'low') return base;
+    if (profile === 'low') return Math.max(0.6, base * 0.82);
     // On a 1x display the shared profile would render the stage below native
     // resolution and blur Noor's face; keep the clinic stage at least 1.25x.
-    return Math.max(base, Math.min(1.25, device));
+    return Math.min(1.4, Math.max(base, Math.min(1.25, device)));
   }, [draw3d, profile]);
   const camera = chat
     ? { position: [0.06, 1.5, 1.0] as [number, number, number], fov: 30 }
