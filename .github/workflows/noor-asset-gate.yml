@@ -1,0 +1,60 @@
+name: Noor asset gate
+
+# Measures the current Rocketbox baseline and, when a MetaHuman candidate exists
+# in public/models/noor-metahuman*.glb, enforces the replacement gates. It never
+# loads a model in a browser and never changes the production avatar.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/noor/assetGate.mjs'
+      - '.github/workflows/noor-asset-gate.yml'
+      - 'docs/noor-metahuman-pipeline.md'
+      - 'public/models/noor-metahuman*.glb'
+  workflow_dispatch:
+    inputs:
+      asset:
+        description: 'GLB path in the repository to measure (empty = the Rocketbox baseline)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Measure the current Rocketbox baseline (report only)
+        shell: bash
+        run: |
+          node scripts/noor/assetGate.mjs \
+            public/models/ravanplus-noor-hd.glb \
+            public/models/ravanplus-noor-lite.glb \
+            --out=noor-asset-gate-baseline.txt > /dev/null
+          cat noor-asset-gate-baseline.txt
+      - name: Enforce the MetaHuman gates when a candidate is present
+        shell: bash
+        run: |
+          shopt -s nullglob
+          candidates=(public/models/noor-metahuman*.glb)
+          if [ $# -gt 0 ] || [ -n "${{ inputs.asset }}" ]; then
+            target="${{ inputs.asset }}"
+            node scripts/noor/assetGate.mjs --enforce "$target"
+          elif [ ${#candidates[@]} -gt 0 ]; then
+            node scripts/noor/assetGate.mjs --enforce "${candidates[@]}"
+          else
+            echo "No MetaHuman candidate in public/models/noor-metahuman*.glb yet; gates are measured on Rocketbox only."
+          fi
+      - name: Upload the baseline report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noor-asset-gate-baseline
+          path: noor-asset-gate-baseline.txt
+          retention-days: 30

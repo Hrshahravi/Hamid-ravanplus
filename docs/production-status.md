@@ -1,0 +1,65 @@
+# RavanPlus production status
+
+Last updated: 2026-12-25 (commit `41b18d0` plus the reliability/MetaHuman-pipeline work on `main`).
+
+## Deployment URLs
+
+| Surface | URL |
+| --- | --- |
+| GitHub Pages (live site) | https://hrshahravi.github.io/Hamid-ravanplus/ |
+| Cloudflare Worker (chat API) | https://ravanplus-chat.hrshahravi.workers.dev |
+| Worker health | https://ravanplus-chat.hrshahravi.workers.dev/health |
+| FreeMilk preview | https://hamid-ravanplus-fqbz--preview.freemilk.app |
+| Repository | https://github.com/Hrshahravi/Hamid-ravanplus |
+
+## Current blockers
+
+1. **`AIGAMERIA_API_KEY` is missing from GitHub Actions repository secrets.**
+   - Verified from the latest *Worker deploy* run: the sync step logged
+     `AIGAMERIA_API_KEY is not configured`, and the live `/health` answers
+     `{"ok":true,"ai":false,"gateway":false,"provider":"aigameria","model":"petros-auto",…}`.
+   - Owner action: GitHub → repository **Settings → Secrets and variables → Actions → New repository secret**,
+     name `AIGAMERIA_API_KEY`, value from the gateway operator. Never commit it or paste it into a chat/log.
+   - After adding it, run **Worker deploy** (this syncs the secret to the Worker) and then
+     **Live conversation**, **Clinical audit** and **Model evaluation**.
+   - Until then `/chat` answers 503 with `The AI gateway is not configured on this deployment.`
+     and the site shows its honest error/local fallback; no credential is invented.
+2. **Cloudflare D1:Edit is missing on the Cloudflare API token.**
+   - The Worker deploy log reports `Authentication error [code: 10000]` for `/d1/database`, so the D1
+     binding is left out (`db:false`) and anonymous account, case-file, sharing and booking endpoints answer 503.
+   - Owner action: grant **D1:Edit** to the Cloudflare API token, update the `CLOUDFLARE_API_TOKEN` GitHub secret,
+     and rerun **Worker deploy**.
+3. **No physical device test yet.**
+   - Noor performance numbers (`docs/noor-performance-report.json`) come from headless SwiftShader, not a phone.
+4. **MetaHuman replacement is planned, not integrated.**
+   - Requires a desktop workstation with Unreal Engine 5.6+ and the MetaHuman Creator plugin; see
+     `docs/noor-metahuman-pipeline.md`. Rocketbox remains the working fallback.
+
+## Verified state
+
+| Check | Result |
+| --- | --- |
+| Typecheck, unit tests, Vite build (`build` job) | PASS at `41b18d0` |
+| GitHub Pages deploy | PASS at `41b18d0`; live site opens |
+| Worker deploy | PASS at `41b18d0`; Worker serves `/health`, `/chat`, `/chat/stream` |
+| Gateway endpoint reachable | PASS — unauthenticated probe answered HTTP 401 `invalid_api_key` from `https://aigameria.com/v1/chat/completions` |
+| Real Persian answer through gateway | BLOCKED — `/health` shows `ai:false`; `/chat` and `/chat/stream` correctly answer 503/SSE error |
+| Playwright E2E | 92 passed, 2 skipped, 1 failed at `41b18d0` (timing race in `one message at a time`); hardened and rerunning on the next commit |
+| Visual regression shots | 6 passed, 1 failed at `41b18d0` (screenshot test reloaded before vault save finished); fixed and rerunning on the next commit |
+| Live conversation (40 Persian messages) | FAILED at `41b18d0` only because `AIGAMERIA_API_KEY` is missing (503 for every message); rerun after the secret exists |
+| Clinical audit (80 Persian scenarios) | FAILED at `41b18d0` for the same 503 reason; rerun after the secret exists |
+| Model evaluation | Needs `AIGAMERIA_API_KEY`; workflow ready |
+| Noor asset gate baseline | `scripts/noor/assetGate.mjs` measures Rocketbox HD/Lite; MetaHuman candidate gates enforced when `public/models/noor-metahuman*.glb` exists |
+
+## Noor asset status
+
+- Production avatar: Rocketbox `Business_Female_01` (fallback and current live asset).
+- Investigation and recommendation: `docs/noor-photorealism-investigation.md`.
+- MetaHuman feasibility and pipeline: `docs/noor-metahuman-pipeline.md`.
+- Asset gate: `scripts/noor/assetGate.mjs` and workflow `.github/workflows/noor-asset-gate.yml`.
+- MetaHuman is **not** integrated until a real candidate GLB is created, converted, loaded, measured and visually reviewed.
+
+## Keeping this file current
+
+Update this file whenever a blocker clears, a deployment changes, or a test run produces a verified result.
+Never write a secret value here.
