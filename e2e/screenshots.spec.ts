@@ -30,6 +30,9 @@ test('screenshot vault locked and journal unlocked', async ({ page }, testInfo) 
   await page.getByTestId('vault-consent').check();
   await page.locator('#vault-passphrase').fill('visual-passphrase-2026');
   await page.getByTestId('vault-submit').click();
+  // Enabling the vault is IndexedDB + encryption work; wait for it to finish
+  // before reloading, or the screenshot can catch a half-saved vault.
+  await expect(page.getByTestId('vault-state')).toHaveText('Unlocked');
   await page.reload();
   await expect(page.getByTestId('vault-state')).toHaveText('Locked');
   await testInfo.attach('shot-vault-locked.png', {

@@ -106,7 +106,9 @@ test('one message at a time: the input closes while the answer is in flight', as
   let calls = 0;
   await page.route(CHAT, async (route) => {
     calls += 1;
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    // Long enough that the in-flight assertions cannot race the response on a
+    // loaded CI runner; the test releases the answer by waiting out this delay.
+    await new Promise((resolve) => setTimeout(resolve, 3000));
     await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ کند مدل') });
   });
 

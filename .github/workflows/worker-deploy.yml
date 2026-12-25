@@ -138,6 +138,13 @@ jobs:
             printf '%s' "$AIGAMERIA_API_KEY" | npx --yes wrangler@4 secret put AIGAMERIA_API_KEY
           else
             echo "AIGAMERIA_API_KEY is not configured; chat answers 503 and the site keeps its local engine."
+            echo "::warning title=Central AI Gateway key missing::AIGAMERIA_API_KEY is not configured. Add it in GitHub Settings → Secrets and variables → Actions → New repository secret (or have the repository owner add it), then rerun Worker deploy. The site stays on its honest local fallback until then."
+            {
+              echo "### Central AI Gateway key"
+              echo ""
+              echo "- **AIGAMERIA_API_KEY**: missing. Add it under **Settings → Secrets and variables → Actions → New repository secret**, then rerun **Worker deploy**."
+              echo "- Until then \`/health\` reports \`ai:false, gateway:false\` and \`/chat\` answers 503; no credential is invented or stored in the repository."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
       # Optional: if the repository holds the Google OAuth client as secrets,
       # they become Worker secrets here (never printed, never committed).
