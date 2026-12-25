@@ -49,8 +49,8 @@ const envWith = (db: unknown, overrides: Partial<Env> = {}): Env =>
   ({
     DB: db,
     ALLOWED_ORIGIN: 'https://hrshahravi.github.io',
-    CHAT_MODEL: 'test-model',
-    AI: { run: async () => ({ response: 'پاسخ آزمایشی' }) },
+    AIGAMERIA_API_KEY: 'test-gateway-key-that-is-long-enough',
+    AIGAMERIA_MODEL: 'petros-auto',
     GOOGLE_CLIENT_ID: '',
     GOOGLE_CLIENT_SECRET: '',
     CLINIC_API_TOKEN: 'clinic-token-value',
@@ -64,7 +64,26 @@ const cookieFrom = (response: Response, name: string): string => {
   return match ? `${name}=${match[1]}` : '';
 };
 
-test('anonymous sessions, private case storage and therapist sharing use the schema', async () => {
+test('anonymous sessions, private case storage and therapist sharing use the schema', async (t) => {
+  const originalFetch = globalThis.fetch;
+  let gatewayCalls = 0;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const address = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (address === 'https://aigameria.com/v1/chat/completions') {
+      gatewayCalls += 1;
+      assert.equal(String((init?.headers as Record<string, string>).authorization), 'Bearer test-gateway-key-that-is-long-enough');
+      assert.equal(String(init?.body ?? '').includes('test-gateway-key'), false);
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'پاسخ آزمایشی' } }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
   const { sqlite, db } = database();
   const env = envWith(db);
 
@@ -169,6 +188,7 @@ test('anonymous sessions, private case storage and therapist sharing use the sch
   assert.match(summaryBody.record?.id ?? '', /^case_/);
   assert.equal(summaryBody.record?.userReported?.length, 1);
   assert.equal(summaryBody.record?.aiInterpretation?.label, 'ai_interpretation');
+  assert.equal(gatewayCalls, 2, 'the chat answer and the case summary both used the Central AI Gateway');
 
   const accessCode = 'the-clinic-code';
   sqlite

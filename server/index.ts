@@ -22,7 +22,7 @@ import {
   validateBooking,
 } from './booking.ts';
 import { readModelConfig, requestCompanionReply } from './companion.ts';
-import { policyForUse, readUseFacts } from './providerPolicy.ts';
+import { AI_GATEWAY_DEFAULT_MODEL } from './aiGateway.ts';
 import { ROOM_IDS } from './rooms.ts';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -46,11 +46,8 @@ const store = createBookingStore({ key: KEY });
 const submitLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });
 const readLimiter = createRateLimiter({ limit: 120, windowMs: 60_000 });
 const companionLimiter = createRateLimiter({ limit: 20, windowMs: 60_000 });
-/* A model is optional: without it the site answers with its local engine. */
+/* A model is optional: without the gateway key the site answers with its local engine. */
 const modelConfig = readModelConfig(process.env);
-/* The facts a provider's own terms depend on; the policy decides if it may answer. */
-const useFacts = modelConfig ? readUseFacts(process.env, modelConfig.provider) : null;
-const policy = useFacts ? policyForUse(useFacts) : null;
 const MAX_BODY_BYTES = 8 * 1024;
 
 const securityHeaders = {
@@ -248,19 +245,19 @@ const server = createServer(async (request, response) => {
       return;
     }
 
-    const reply = await requestCompanionReply(
-      text,
-      lang,
-      { config: modelConfig, room, ...(useFacts ? { use: useFacts } : {}) },
-      history,
-    );
+    const reply = await requestCompanionReply(text, lang, { config: modelConfig, room }, history);
     send(response, reply.kind === 'unavailable' ? 503 : 200, reply);
     return;
   }
 
   // A platform health check, with no detail about anything it stores.
   if (path === '/health' && request.method === 'GET') {
-    send(response, 200, { ok: true });
+    send(response, 200, {
+      ok: true,
+      ai: Boolean(modelConfig),
+      provider: 'aigameria',
+      model: modelConfig?.model ?? AI_GATEWAY_DEFAULT_MODEL,
+    });
     return;
   }
 
@@ -272,10 +269,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`clinic booking: listening on 0.0.0.0:${PORT}`);
   console.log(
     modelConfig
-      ? `clinic companion: ${modelConfig.model} through ${modelConfig.provider}, ${ROOM_IDS.length} rooms`
-      : 'clinic companion: no model configured, the site answers with its local engine',
+      ? `clinic companion: ${modelConfig.model} through the Central AI Gateway (aigameria), ${ROOM_IDS.length} rooms`
+      : 'clinic companion: the AI gateway is not configured, the site answers with its local engine',
   );
-  if (policy && !policy.allowed) {
-    console.log(`clinic companion: the provider's terms hold it back (${policy.clause}). The local engine answers.`);
-  }
 });

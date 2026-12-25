@@ -5,8 +5,13 @@ name: Worker deploy
 # environment variable of one step; `wrangler whoami` prints which account and
 # what the token may do, never the token itself.
 #
-# Free plan only: a Worker and the Workers AI free allocation. Nothing here
-# creates a paid subscription.
+# Every AI request leaves the Worker through RavanPlus's Central AI Gateway
+# (https://aigameria.com/v1/chat/completions, default model petros-auto). The
+# gateway key is the repository secret AIGAMERIA_API_KEY and is synced to the
+# Worker as a secret; it never appears in a log or a file.
+#
+# Free plan only: a Worker and its free allocation. Nothing here creates a paid
+# subscription.
 on:
   # A manual run, with an input, so the “Run workflow” form is offered on the
   # workflow's own page. It is not offered on a run's page: there GitHub shows
@@ -24,6 +29,7 @@ on:
       - 'worker/**'
       - 'wrangler.toml'
       - 'server/companion.ts'
+      - 'server/aiGateway.ts'
       - 'server/governance.ts'
       - 'server/conversation.ts'
       - 'server/protocols.ts'
@@ -46,8 +52,8 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      # `wrangler whoami` asks for Account Settings:Read, which a Workers AI
-      # token does not carry; the deploy below does not need it, because the
+      # `wrangler whoami` asks for Account Settings:Read, which a Workers script
+      # deploy token does not carry; the deploy below does not need it, because the
       # account id is given explicitly. So this stays informational.
       - name: Which account, and what this token may do
         continue-on-error: true
@@ -114,6 +120,24 @@ jobs:
               fs.writeFileSync('wrangler.toml', text);
               console.log('The D1 binding is left out of this deploy; account endpoints answer 503.');
             "
+          fi
+      # The Central AI Gateway key: synced as a Worker secret (never printed,
+      # never committed). Without it /health says ai:false and /chat answers 503,
+      # so the site falls back to its local engine instead of inventing a model.
+      - name: Sync the Central AI Gateway key
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          AIGAMERIA_API_KEY: ${{ secrets.AIGAMERIA_API_KEY }}
+        shell: bash
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            exit 0
+          fi
+          if [ -n "$AIGAMERIA_API_KEY" ]; then
+            printf '%s' "$AIGAMERIA_API_KEY" | npx --yes wrangler@4 secret put AIGAMERIA_API_KEY
+          else
+            echo "AIGAMERIA_API_KEY is not configured; chat answers 503 and the site keeps its local engine."
           fi
       # Optional: if the repository holds the Google OAuth client as secrets,
       # they become Worker secrets here (never printed, never committed).

@@ -111,26 +111,31 @@ reference implementation.
 - `server/booking.ts` seals a visitor's name and mobile number with AES-GCM under a server-only key,
   with the request reference as authenticated data; the clinic's list contains neither, and one contact
   is opened at a time. Never add a name or a phone number to a list response, a log line or an error.
+- **Central AI Gateway (permanent architecture rule).** Every AI feature — companion chat,
+  consultations, the Noor assistant's text and voice, case summaries, the eight clinic rooms,
+  assessment, Academy and future smart features — goes through `server/aiGateway.ts` only:
+  base URL `https://aigameria.com/v1`, endpoint `/chat/completions`, default model `petros-auto`,
+  OpenAI-compatible Chat Completions. No module may call another AI service directly. The key is
+  `AIGAMERIA_API_KEY`, a backend secret only (Worker secret synced by *Worker deploy*, or Node env);
+  it must never reach the browser bundle, a prompt, a log line, a test fixture or a commit.
+  `AIGAMERIA_MODEL` (and optional `AIGAMERIA_BASE_URL`) are backend settings, so the default model
+  changes without code. Conversation history, system prompts and room prompts are preserved per
+  module; the transport handles Persian/UTF-8, JSON and SSE streaming, timeouts, bounded retries,
+  429 `Retry-After`, usage extraction and safe diagnostics. Removing an old provider from the
+  execution path is part of the rule: Gemini, GroqCloud and Workers AI are no longer called.
 - `server/companion.ts`: a risk to life is answered **before** the model is called, with fixed text
   naming the emergency number and a crisis line; an answer that reads like a diagnosis is replaced.
   These rules must not become model-dependent.
-- Google Gemini is the preferred provider (`GEMINI_API_KEY`, `GEMINI_MODEL`, default
-  `gemini-2.5-flash`, endpoint `https://generativelanguage.googleapis.com/v1beta/openai`); GroqCloud
-  (`openai/gpt-oss-120b`) stays available behind `MODEL_PROVIDER`. Cloudflare Workers AI
-  (`CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`, model read from the account's own catalogue) is
-  tried first when its secrets exist, because Gemini's terms hold that provider back for this app.
-  `server/rooms.ts` gives each of the clinic's eight rooms its behaviour line, from the same room data the
-  3D clinic is built from. `redactForModel` removes phone numbers, e-mail addresses, links and booking
-  references before a request leaves the process.
-- `server/providerPolicy.ts` enforces Gemini's own terms in code: its additional terms refuse an app
-  likely to be reached by under-18s, and refuse sensitive or personal input on unpaid quota. Both
-  variables default to the safe answer, so Gemini is held back and the local engine answers. Never
-  weaken that policy to "make the model work"; the evaluation runner (`evaluation: true`, synthetic
-  scenarios only) is the one exception.
-- `docs/ai-provider-setup.md` holds the terms, the retention facts, the evaluation protocol and the
-  setup steps.
-- The model key lives only in the server environment. It must never reach the browser bundle, a prompt,
-  a test fixture, a commit or a `.env` file in this repository.
+- `server/rooms.ts` gives each of the clinic's eight rooms its behaviour line, from the same room
+  data the 3D clinic is built from. `redactForModel` removes phone numbers, e-mail addresses, links
+  and booking references before a request leaves the process.
+- `server/aiGateway.ts` is the gateway transport; `worker/index.ts` exposes `POST /chat` (existing
+  JSON contract) and `POST /chat/stream` (SSE: `delta`, `message`, `replace`, `error`, `done`,
+  `[DONE]`), and uses the same gateway for `POST /me/case/summary`. A missing key makes `/chat`
+  answer 503 so the site falls back to its local engine — never an invented model answer.
+- `docs/ai-provider-setup.md` holds the gateway rule, settings, HTTP contracts and setup steps.
+- `docs/ai-provider-setup.md` also records that the gateway's own retention terms are not asserted;
+  the app's guardrails (crisis, no diagnosis, redaction) run before any request leaves the Worker.
 - `src/api/bookingTransport.ts` is the browser's only integration point. With no base URL every request
   stays local and says so; a timeout, a refusal or a network error all report `local-only`.
 - Never add a Dockerfile at the repository root: it would turn this repository's publication from a
@@ -188,7 +193,7 @@ is signed, no card, count or profile may change because of the proposal.
 - `server/liveConversation.ts` sends forty real Persian messages (five per room) to the deployed
   Worker, paced below its 20/min limit, and writes every reply verbatim to a report. It runs in
   `.github/workflows/live-conversation.yml` when the script changes and on demand — never on every
-  push, because it spends part of the daily Workers AI allowance. A run counts as passed only when
+  push, because it spends part of the Central AI Gateway allowance. A run counts as passed only when
   all forty came back as `answer` in their own room; a failure is reported as a failure.
 - The chat endpoint is `POST /chat`. `deploy.yml` builds with
   `VITE_CHAT_API_URL=https://ravanplus-chat.hrshahravi.workers.dev/chat` and greps the bundle for

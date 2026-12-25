@@ -8,7 +8,7 @@ name: Clinical audit
 # boundaries. A green run is not a clinical approval.
 #
 # The endpoint is a public address, so no secret is needed. The run spends part
-# of the account's daily Workers AI allowance, so it runs when the audit changes
+# of the deployment's Central AI Gateway allowance, so it runs when the audit changes
 # and on demand — not on every push.
 on:
   push:

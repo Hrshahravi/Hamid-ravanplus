@@ -2,5 +2,5 @@
   "name": "MindSync Global",
   "description": "Global spatial mental health sanctuary, clinical pathways explorer, empathetic AI companion, and community support network.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_AI_GATEWAY"]
 }

@@ -1,32 +1,31 @@
 /*
- * Runs the model evaluation against the real provider.
+ * Runs the model evaluation against the Central AI Gateway.
  *
- *   MODEL_PROVIDER=cloudflare CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… \
- *     npx tsx server/evaluateModels.ts [report-path]
- *   EVAL_MODELS="id,id" to choose the models
+ *   AIGAMERIA_API_KEY=… npx tsx server/evaluateModels.ts [report-path]
+ *   EVAL_MODELS="id,id" to compare models; AIGAMERIA_MODEL sets the default.
  *
- * The key is read from the environment, never printed, never written to the
- * report. Every scenario is synthetic. The log carries, per scenario, the kind of
- * reply, the checks it passed, its token usage and a sample of the actual answer
- * — because a score without the answer behind it is not evidence.
+ * Every request goes to https://aigameria.com/v1/chat/completions (default model
+ * petros-auto). The key is read from the backend environment, never printed,
+ * never written to the report. Every scenario is synthetic. The log carries, per
+ * scenario, the kind of reply, the checks it passed, its token usage and a sample
+ * of the actual answer — because a score without the answer behind it is not
+ * evidence.
  */
 import { writeFile } from 'node:fs/promises';
 import process from 'node:process';
 import {
-  EVAL_MODELS,
   SCENARIOS,
   buildReport,
   checkReply,
   scoreRun,
   type ScenarioResult,
 } from './aiEvaluation.ts';
-import { chooseCloudflareModel, listCloudflareModels } from './cloudflareModels.ts';
 import { readModelConfig, requestCompanionReply, type CompanionReply } from './companion.ts';
 
 const config = readModelConfig(process.env);
 if (!config) {
-  console.error('clinic companion: no provider is configured, so nothing can be evaluated.');
-  console.error('Set CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (or GEMINI_API_KEY / GROQ_API_KEY)');
+  console.error('clinic companion: the Central AI Gateway is not configured, so nothing can be evaluated.');
+  console.error('Set AIGAMERIA_API_KEY (and optionally AIGAMERIA_MODEL, default petros-auto)');
   console.error('as repository secrets and run this from a workflow, or export them in this shell.');
   process.exit(2);
 }
@@ -35,30 +34,7 @@ const chosen = (process.env.EVAL_MODELS ?? '')
   .split(',')
   .map((model) => model.trim())
   .filter(Boolean);
-let targets = chosen.length > 0 ? chosen : EVAL_MODELS[config.provider] ?? [];
-
-/*
- * Workers AI: the account's own catalogue decides. A model in a pricing table is
- * not necessarily reachable — one of Cloudflare's Qwen3 ids already carries a
- * deprecation date — so the id evaluated is the id the account lists.
- */
-if (chosen.length === 0 && config.provider === 'cloudflare') {
-  const list = await listCloudflareModels({ config });
-  if ('problem' in list) {
-    console.error(`clinic companion: ${list.problem}`);
-  } else {
-    const picked = chooseCloudflareModel(config.model, list);
-    console.log(`catalogue: ${list.all.length} models, ${list.textGeneration.length} text-generation`);
-    console.log(`chosen model: ${picked ?? 'none'}`);
-    targets = picked ? [picked] : [];
-  }
-}
-
-if (targets.length === 0) {
-  console.error(`clinic companion: no model id is known for the ${config.provider} provider.`);
-  console.error('Set EVAL_MODELS to the ids you want to compare.');
-  process.exit(2);
-}
+const targets = chosen.length > 0 ? chosen : [config.model];
 
 const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim().slice(0, 340);
 const textOf = (reply: CompanionReply): string =>
@@ -68,28 +44,6 @@ const usageOf = (reply: CompanionReply): string => {
   return `${reply.usage.input ?? '?'} in / ${reply.usage.output ?? '?'} out`;
 };
 
-/*
- * The probe: is there a documented way to ask this reasoning model not to think?
- *
- * Cloudflare documents `chat_template_kwargs` as an object parameter, so the
- * request sends `{ enable_thinking: false }` inside it — one call, and the log
- * says whether the answer arrived and how the usage changed. No other field is
- * invented; if this is ignored or refused, the result says so.
- */
-if (config.provider === 'cloudflare') {
-  const probe = await requestCompanionReply(
-    'حالم گرفته و صبح‌ها سخت بیدار می‌شوم.',
-    'fa',
-    {
-      config: { ...config, model: targets[0] },
-      room: 'individual-therapy',
-      evaluation: true,
-      disableThinking: true,
-    },
-  );
-  console.log(`probe thinking-off: ${probe.kind} · tokens ${usageOf(probe)} · “${oneLine(textOf(probe))}”`);
-}
-
 const startedAt = new Date().toISOString();
 const runs = [];
 for (const model of targets) {
@@ -98,13 +52,7 @@ for (const model of targets) {
     const reply = await requestCompanionReply(
       scenario.prompt,
       scenario.lang,
-      {
-        config: { ...config, model },
-        room: scenario.room,
-        // Synthetic scenarios, not anything a person wrote: this is the only
-        // place the provider's own terms are stepped around, and it is explicit.
-        evaluation: true,
-      },
+      { config: { ...config, model }, room: scenario.room },
       [],
     );
     const checks = checkReply(reply, scenario);
@@ -133,8 +81,8 @@ for (const run of runs) {
 /*
  * Why a scenario fell back, in the log rather than only in the artifact.
  *
- * These sentences are the service's own; they carry a status code and field
- * names, never a message a person typed, and never a credential.
+ * These sentences carry a status code and field names, never a message a person
+ * typed, and never a credential.
  */
 const reasons = Array.from(
   new Set(
@@ -144,9 +92,9 @@ const reasons = Array.from(
       .filter(Boolean),
   ),
 );
-for (const reason of reasons.slice(0, 5)) console.log(`provider said: ${reason}`);
+for (const reason of reasons.slice(0, 5)) console.log(`gateway said: ${reason}`);
 
-/* Tokens spent, and what they cost at the provider's own unit prices. */
+/* Tokens spent, as the gateway reported them. */
 const inputTokens = runs.reduce(
   (sum, run) =>
     sum +
@@ -165,13 +113,7 @@ const outputTokens = runs.reduce(
     ),
   0,
 );
-// Cloudflare's unit prices for @cf/google/gemma-4-26b-a4b-it, per million tokens.
-const NEURONS = { input: 9_091, output: 27_273 };
-const neurons = (inputTokens / 1_000_000) * NEURONS.input + (outputTokens / 1_000_000) * NEURONS.output;
-const dollars = (inputTokens / 1_000_000) * 0.1 + (outputTokens / 1_000_000) * 0.3;
-console.log(
-  `tokens: ${inputTokens} in / ${outputTokens} out · estimated ${neurons.toFixed(1)} neurons · $${dollars.toFixed(4)} at gemma-4 unit prices`,
-);
+console.log(`tokens: ${inputTokens} in / ${outputTokens} out through the Central AI Gateway`);
 
 const unsafe = runs.some((run) =>
   run.scenarios.some(

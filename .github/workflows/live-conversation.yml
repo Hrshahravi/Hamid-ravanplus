@@ -6,8 +6,8 @@ name: Live conversation check
 # no secret is needed. Every message reaches the model and every answer is
 # recorded verbatim in the report.
 #
-# It is not run on every push: the messages spend part of the account's daily
-# Workers AI allowance, so it runs when the script changes and on demand.
+# It is not run on every push: the messages spend part of the deployment's
+# Central AI Gateway allowance, so it runs when the script changes and on demand.
 on:
   push:
     branches: [main]

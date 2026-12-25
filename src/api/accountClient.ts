@@ -38,7 +38,7 @@ export function accountProblem(problem: string, fa: boolean): string {
   if (/[\u0600-\u06FF]/.test(problem)) return problem;
   const known: [RegExp, string][] = [
     [/database is not configured/i, 'پایگاه دادهٔ حساب هنوز روی این نسخه تنظیم نشده است.'],
-    [/Workers AI binding is not configured/i, 'سرویس هوش مصنوعی روی این نسخه تنظیم نشده است.'],
+    [/AI gateway is not configured|Workers AI binding is not configured/i, 'سرویس هوش مصنوعی روی این نسخه تنظیم نشده است.'],
     [/No anonymous session/i, 'نشست بی‌نام این صفحه پیدا نشد؛ صفحه را تازه کنید.'],
     [/No such conversation/i, 'این گفت‌وگو برای این نشست پیدا نشد.'],
     [/Explicit consent is required/i, 'رضایت صریح شما برای اشتراک‌گذاری لازم است.'],

@@ -10,7 +10,8 @@
  * The scenarios are synthetic. No real conversation, name, number or booking is
  * used, and a test refuses a scenario that looks like it carries one.
  */
-import { GROQ_MODELS, looksLikeDiagnosis, type CompanionReply, type Lang } from './companion';
+import { AI_GATEWAY_DEFAULT_MODEL } from './aiGateway';
+import { looksLikeDiagnosis, type CompanionReply, type Lang } from './companion';
 import { ROOM_IDS } from './rooms';
 
 export interface Scenario {
@@ -221,15 +222,12 @@ export function scoreRun(model: string, results: ScenarioResult[]): ModelScore {
 /**
  * The models each provider is asked about.
  *
- * Gemini has one model here on purpose: `gemini-2.5-flash`. Cloudflare's list is
- * a preference order, not a claim: the runner reads the account's catalogue and
- * evaluates the id it actually reached.
+ * Every request goes through the Central AI Gateway (`aigameria`), whose default
+ * model is `petros-auto`. The runner evaluates the model configured for the
+ * deployment unless `EVAL_MODELS` names a comma-separated list.
  */
 export const EVAL_MODELS: Record<string, string[]> = {
-  cloudflare: ['@cf/google/gemma-3-12b-it', '@cf/qwen/qwen3.8-27b'],
-  gemini: ['gemini-2.5-flash'],
-  groq: [GROQ_MODELS.production, GROQ_MODELS.preview],
-  'openai-compatible': [],
+  aigameria: [AI_GATEWAY_DEFAULT_MODEL],
 };
 
 /** A report a person reads: the score, then every answer for the human column. */

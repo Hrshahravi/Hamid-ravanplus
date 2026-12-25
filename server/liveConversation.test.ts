@@ -28,7 +28,7 @@ test('a summary counts answers per room and names why a turn failed', () => {
       index: 1,
       status: 200,
       kind: 'answer',
-      model: '@cf/google/gemma-4-26b-a4b-it',
+      model: 'petros-auto',
       text: 'پاسخ واقعی',
       ms: 900,
       historyTurns: 0,
@@ -53,7 +53,7 @@ test('a summary counts answers per room and names why a turn failed', () => {
   assert.equal(couples.answers, 1);
   assert.equal(couples.kinds.answer, 1);
   assert.equal(couples.kinds.unavailable, 1);
-  assert.deepEqual(couples.models, ['@cf/google/gemma-4-26b-a4b-it']);
+  assert.deepEqual(couples.models, ['petros-auto']);
   assert.match(couples.failures[0], /#2 unavailable/);
   // A room that was never sent to is reported as empty, not as answered.
   const sex = summaries.find((summary) => summary.room === 'sex-therapy');
@@ -95,7 +95,7 @@ test('the report states the endpoint and the count, never hiding a failure', () 
       index: 1,
       status: 200,
       kind: 'answer',
-      model: '@cf/google/gemma-4-26b-a4b-it',
+      model: 'petros-auto',
       text: 'پاسخ آزمایشی',
       ms: 800,
       historyTurns: 0,

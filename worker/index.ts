@@ -4,8 +4,10 @@
  * GitHub Pages cannot run the Node service in `server/index.ts`. This Worker
  * hosts the chat code path: it reuses `server/companion.ts`,
  * `server/governance.ts` and `server/rooms.ts` unchanged, and reaches the model
- * through the Workers AI binding (`env.AI`) instead of a REST API, so no API
- * token exists in this Worker at all.
+ * through RavanPlus's Central AI Gateway (`server/aiGateway.ts`):
+ * https://aigameria.com/v1/chat/completions with default model petros-auto.
+ * The AIGAMERIA_API_KEY secret lives only in the Worker environment and is sent
+ * only in the Authorization header to the gateway.
  *
  * Anonymous by default: a visitor gets an opaque id and an HttpOnly, Secure
  * session cookie from `POST /session`, with no name, e-mail or account. The
@@ -19,20 +21,25 @@
  *   filter.
  *
  * What it never does: no logging of message content, no local-engine answer
- * dressed up as a model one.
+ * dressed up as a model one, and no AI provider other than the Central AI
+ * Gateway.
  */
 import {
-  DEFAULT_CLOUDFLARE_MODEL,
   buildMessages,
   isCrisis,
   looksLikeDiagnosis,
   looksLikePromptInjection,
   redactForModel,
   safeFallback,
-  textFromResponse,
   type Lang,
   type Turn,
 } from '../server/companion.ts';
+import {
+  AI_GATEWAY_DEFAULT_MODEL,
+  chatCompletion,
+  readGatewayConfig,
+  streamChatCompletion,
+} from '../server/aiGateway.ts';
 import { screen, screenResponse } from '../server/governance.ts';
 import { ROOM_IDS } from '../server/rooms.ts';
 import {
@@ -71,10 +78,6 @@ import {
   validateBookingPayload,
 } from '../server/bookingApi.ts';
 
-interface AiBinding {
-  run: (model: string, input: unknown) => Promise<unknown>;
-}
-
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
@@ -87,10 +90,11 @@ interface D1Database {
 }
 
 export interface Env {
-  AI?: AiBinding;
   DB?: D1Database;
   ALLOWED_ORIGIN?: string;
-  CHAT_MODEL?: string;
+  AIGAMERIA_API_KEY?: string;
+  AIGAMERIA_BASE_URL?: string;
+  AIGAMERIA_MODEL?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   CLINIC_API_TOKEN?: string;
@@ -510,7 +514,6 @@ async function handleAccount(
   request: Request,
   env: Env,
   origin: string,
-  model: string,
   url: URL,
 ): Promise<Response> {
   const path = url.pathname;
@@ -970,24 +973,39 @@ async function handleAccount(
     if (statements.length === 0) {
       return respond(422, { kind: 'unavailable', problem: 'There are no messages of the visitor to summarise yet.' }, origin, cookies);
     }
-    if (!env.AI) {
-      return respond(503, { kind: 'unavailable', problem: 'The Workers AI binding is not configured on this deployment.' }, origin, cookies);
+    const gateway = readGatewayConfig(env);
+    if (!gateway) {
+      return respond(
+        503,
+        { kind: 'unavailable', problem: 'The AI gateway is not configured on this deployment.' },
+        origin,
+        cookies,
+      );
     }
-    let result: unknown;
-    try {
-      result = await env.AI.run(model, {
-        messages: caseSummaryMessages(statements),
-        max_completion_tokens: 500,
-        temperature: 0.2,
-        chat_template_kwargs: { enable_thinking: false },
-      });
-    } catch {
-      return respond(503, { kind: 'unavailable', problem: 'The model could not be reached; no summary was saved.' }, origin, cookies);
+    const summaryResult = await chatCompletion(gateway, caseSummaryMessages(statements), {
+      maxTokens: 500,
+      temperature: 0.2,
+      timeoutMs: MODEL_CALL_TIMEOUT_MS,
+      retries: 1,
+    });
+    if (!summaryResult.ok) {
+      return respond(
+        503,
+        { kind: 'unavailable', problem: 'The model could not be reached; no summary was saved.' },
+        origin,
+        cookies,
+      );
     }
-    const summaryText = (textFromResponse('cloudflare', { result, success: true }) ?? '').trim();
+    const summaryText = summaryResult.text.trim();
     if (!summaryText) {
-      return respond(503, { kind: 'unavailable', problem: 'The model answered with nothing; no summary was saved.' }, origin, cookies);
+      return respond(
+        503,
+        { kind: 'unavailable', problem: 'The model answered with nothing; no summary was saved.' },
+        origin,
+        cookies,
+      );
     }
+    const summaryModel = summaryResult.model;
     const versions = await db
       .prepare('SELECT version FROM case_summaries WHERE user_id = ?')
       .bind(user.id)
@@ -1007,7 +1025,7 @@ async function handleAccount(
         statements.length,
         JSON.stringify(statements),
         JSON.stringify({ text: summaryText, label: 'ai_interpretation' }),
-        model,
+        summaryModel,
       )
       .run();
     return respond(
@@ -1020,7 +1038,7 @@ async function handleAccount(
           createdAt: now,
           sourceMessageCount: statements.length,
           userReported: statements,
-          aiInterpretation: { text: summaryText, generatedBy: model, label: 'ai_interpretation' },
+          aiInterpretation: { text: summaryText, generatedBy: summaryModel, label: 'ai_interpretation' },
           corrections: null,
         },
       },
@@ -1136,7 +1154,8 @@ async function handleAccount(
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = (env.ALLOWED_ORIGIN ?? 'https://hrshahravi.github.io').trim();
-    const model = (env.CHAT_MODEL ?? DEFAULT_CLOUDFLARE_MODEL).trim();
+    const gateway = readGatewayConfig(env);
+    const model = gateway?.model ?? ((env.AIGAMERIA_MODEL ?? AI_GATEWAY_DEFAULT_MODEL).trim() || AI_GATEWAY_DEFAULT_MODEL);
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS') {
@@ -1148,7 +1167,9 @@ export default {
         200,
         {
           ok: true,
-          ai: Boolean(env.AI),
+          ai: Boolean(gateway),
+          gateway: Boolean(gateway),
+          provider: 'aigameria',
           model,
           rooms: ROOM_IDS.length,
           thinking: 'off',
@@ -1165,9 +1186,11 @@ export default {
       return handleBooking(request, env, origin, url);
     }
 
-    if (url.pathname !== '/chat' || request.method !== 'POST') {
-      return handleAccount(request, env, origin, model, url);
+    const isChat = url.pathname === '/chat' || url.pathname === '/chat/stream';
+    if (!isChat || request.method !== 'POST') {
+      return handleAccount(request, env, origin, url);
     }
+    const streamRequested = url.pathname === '/chat/stream';
 
     const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
     if (!allow(ip)) {
@@ -1199,6 +1222,24 @@ export default {
     const conversationId =
       session && typeof record.conversationId === 'string' ? record.conversationId.slice(0, 100) : null;
 
+    const sseHeaders = (): Headers => {
+      const headers = new Headers({
+        'content-type': 'text/event-stream; charset=utf-8',
+        ...cors(origin),
+      });
+      for (const cookie of cookies) headers.append('set-cookie', cookie);
+      return headers;
+    };
+    const sseReply = (payloads: Record<string, unknown>[], status = 200): Response =>
+      new Response(
+        `${payloads.map((payload) => `data: ${JSON.stringify(payload)}\n\n`).join('')}data: [DONE]\n\n`,
+        { status, headers: sseHeaders() },
+      );
+    const fail = (status: number, payload: Record<string, unknown>): Response =>
+      streamRequested
+        ? sseReply([{ type: 'error', ...payload }], status)
+        : respond(status, payload, origin, cookies);
+
     /* Stores the exchange only when a real session exists; a failure is said. */
     const finish = async (
       status: number,
@@ -1217,20 +1258,23 @@ export default {
             reply,
             source,
           );
-          return respond(200, { ...payload, conversationId: id }, origin, cookies);
+          const stored = { ...payload, conversationId: id };
+          return streamRequested
+            ? sseReply([{ type: 'message', ...stored }])
+            : respond(200, stored, origin, cookies);
         } catch {
-          return respond(
-            503,
-            {
-              kind: 'unavailable',
-              problem: 'The conversation could not be stored, so no answer was kept. Try again.',
-            },
-            origin,
-            cookies,
-          );
+          const failure = {
+            kind: 'unavailable',
+            problem: 'The conversation could not be stored, so no answer was kept. Try again.',
+          };
+          return streamRequested
+            ? sseReply([{ type: 'error', ...failure }], 503)
+            : respond(503, failure, origin, cookies);
         }
       }
-      return respond(status, payload, origin, cookies);
+      return streamRequested
+        ? sseReply([{ type: 'message', ...payload }], status)
+        : respond(status, payload, origin, cookies);
     };
 
     // 1. A risk to life never depends on a model being reachable.
@@ -1264,63 +1308,129 @@ export default {
       );
     }
 
-    if (!env.AI) {
-      return respond(
-        503,
-        { kind: 'unavailable', problem: 'The Workers AI binding is not configured on this deployment.' },
-        origin,
-        cookies,
-      );
+    if (!gateway) {
+      return fail(503, {
+        kind: 'unavailable',
+        problem: 'The AI gateway is not configured on this deployment.',
+      });
     }
 
     // 4. No identifying detail leaves this Worker.
     const { text: cleaned } = redactForModel(text);
     if (!cleaned) {
-      return respond(
-        422,
-        { kind: 'unavailable', problem: 'The message held nothing that could be sent to a model.' },
-        origin,
-        cookies,
-      );
+      return fail(422, {
+        kind: 'unavailable',
+        problem: 'The message held nothing that could be sent to a model.',
+      });
     }
 
     const messages = buildMessages(cleaned, lang, historyOf(record.history), room);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let result: unknown;
-    try {
-      /*
-       * The binding takes no AbortSignal, so the wait is bounded here instead.
-       * The old code created a controller and a timer and passed neither to the
-       * binding, so a queued model call held the visitor for 116 seconds while
-       * the browser gave up at its own 30-second timeout. The call may still
-       * finish upstream, but the visitor now gets a clear 503 at 25 seconds and
-       * a retry, instead of a stalled page.
-       */
-      result = await Promise.race([
-        env.AI.run(model, {
-          messages,
-          max_completion_tokens: 700,
-          temperature: 0.6,
-          // Documented as an object parameter on the model page; the inner flag is
-          // what the account's own run showed to work (83 output tokens).
-          chat_template_kwargs: { enable_thinking: false },
-        }),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('model call timed out')), MODEL_CALL_TIMEOUT_MS);
-        }),
-      ]);
-    } catch {
+    const modelUsed = gateway.model;
+
+    if (streamRequested) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const send = (payload: Record<string, unknown>) => {
+            try {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+            } catch {
+              // The visitor disconnected; the remaining events are simply dropped.
+            }
+          };
+          let streamed = '';
+          const result = await streamChatCompletion(
+            gateway,
+            messages,
+            {
+              maxTokens: 700,
+              temperature: 0.6,
+              timeoutMs: MODEL_CALL_TIMEOUT_MS,
+              retries: 1,
+            },
+            (delta) => {
+              streamed += delta;
+              send({ type: 'delta', text: delta });
+            },
+          );
+          const raw = streamed.trim() || (result.ok ? result.text.trim() : '');
+          if (!raw) {
+            send({
+              type: 'error',
+              kind: 'unavailable',
+              problem: 'The model could not be reached. This is not an AI answer.',
+            });
+            try {
+              controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+              controller.close();
+            } catch {
+              // already closed
+            }
+            return;
+          }
+          const answer = looksLikeDiagnosis(raw) ? safeFallback(lang) : raw;
+          if (looksLikeDiagnosis(raw)) send({ type: 'replace', kind: 'answer', text: answer });
+          let storedId: string | undefined;
+          if (session && env.DB) {
+            try {
+              storedId = await recordTurn(
+                env,
+                session.user.id,
+                conversationId,
+                room,
+                text,
+                answer,
+                'model',
+              );
+            } catch {
+              send({
+                type: 'error',
+                kind: 'unavailable',
+                problem: 'The conversation could not be stored, so no answer was kept. Try again.',
+              });
+              try {
+                controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+                controller.close();
+              } catch {
+                // already closed
+              }
+              return;
+            }
+          }
+          send({
+            type: 'done',
+            kind: 'answer',
+            text: answer,
+            room,
+            model: modelUsed,
+            ...(storedId ? { conversationId: storedId } : {}),
+          });
+          try {
+            controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+            controller.close();
+          } catch {
+            // already closed
+          }
+        },
+      });
+      return new Response(stream, { status: 200, headers: sseHeaders() });
+    }
+
+    const result = await chatCompletion(gateway, messages, {
+      maxTokens: 700,
+      temperature: 0.6,
+      timeoutMs: MODEL_CALL_TIMEOUT_MS,
+      retries: 1,
+    });
+    if (!result.ok) {
       return respond(
         503,
         { kind: 'unavailable', problem: 'The model could not be reached. This is not an AI answer.' },
         origin,
         cookies,
       );
-    } finally {
-      if (timer !== undefined) clearTimeout(timer);
     }
-
-    const answerText = textFromResponse('cloudflare', { result, success: true });
+    const answerText = result.text;
     if (!answerText || !answerText.trim()) {
       return respond(
         503,
@@ -1337,7 +1447,7 @@ export default {
     const answer = looksLikeDiagnosis(answerText) ? safeFallback(lang) : answerText.trim();
     return finish(
       200,
-      { kind: 'answer', text: answer, room, model },
+      { kind: 'answer', text: answer, room, model: modelUsed },
       answer,
       'model',
     );

@@ -8,7 +8,7 @@
  * the answer itself.
  *
  * It is deliberately not part of `npm test`: it needs the network and spends
- * part of the account's daily Workers AI allowance. A run is evidence about the
+ * part of the deployment's Central AI Gateway allowance. A run is evidence about the
  * deployed Worker at that moment and nothing more; a failure is reported as a
  * failure, never replaced by a local answer.
  */

@@ -385,8 +385,8 @@ export function ConsultationPage({
                     <p data-testid="consult-source" className="mt-1 text-[11px] text-sky-200">
                       {message.source === 'model'
                         ? fa
-                          ? 'پاسخ از مدل Gemma 4'
-                          : 'Gemma 4 model answer'
+                          ? 'پاسخ از مدل'
+                          : 'Model answer'
                         : fa
                           ? 'پاسخ ایمنی کلینیک — ارجاع به انسان'
                           : 'Clinic safety answer — a human referral'}

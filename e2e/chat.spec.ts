@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
  * The companion's own page, with a stubbed API.
  *
  * These tests are about the interface, not the model: every answer here is a
- * fixture, and none of it is evidence about Gemma 4. What they prove is the part
+ * fixture, and none of it is evidence about the model. What they prove is the part
  * the model cannot: that the chat is its own route at `#/chat` and
  * `#/chat/<roomId>`, that a failure is shown as a failure with a retry, that
  * the send is closed while an answer is in flight, that the source label
@@ -66,7 +66,7 @@ const useStubApi = async (page: Page) => {
 };
 
 const answer = (text: string, room: string | null = null) =>
-  JSON.stringify({ kind: 'answer', text, room, model: '@cf/google/gemma-4-26b-a4b-it' });
+  JSON.stringify({ kind: 'answer', text, room, model: 'petros-auto' });
 
 /** Enter in the field sends; Shift+Enter was pressed before it in its own test. */
 async function sendMessage(page: Page, text: string) {
@@ -96,7 +96,7 @@ test('a failed request is an error with a retry, never an answer', async ({ page
   await expect(page.getByTestId('companion-retry')).toBeVisible();
 
   await page.getByTestId('companion-retry').click();
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
   await expect(page.getByTestId('companion-retry')).toHaveCount(0);
   expect(calls).toBe(2);
 });
@@ -117,7 +117,7 @@ test('one message at a time: the input closes while the answer is in flight', as
   await expect(page.locator('#companion-input')).toBeDisabled();
   // The hologram says the answer is being thought about while it is in flight.
   await expect(page.getByTestId('doctor-hologram-state')).toHaveText('در حال اندیشیدن');
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
   await expect(page.locator('#companion-input')).toBeEnabled();
   await expect(page.getByTestId('doctor-hologram-state')).toHaveText('آماده — منتظر پیام شما');
   expect(calls).toBe(1);
@@ -142,7 +142,7 @@ test('the room chip travels with the message, and history stays in that room', a
   await page.goto('/#/chat');
   // The general companion first, then a room: the second room's history is empty.
   await sendMessage(page, 'پیام عمومی');
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
 
   await page.getByTestId('companion-room').getByRole('button', { name: 'درمان تروما و سوگ' }).click();
   await expect(page).toHaveURL(/#\/chat\/trauma-grief$/);
@@ -151,7 +151,7 @@ test('the room chip travels with the message, and history stays in that room', a
   await expect(page.getByTestId('chat-message')).toHaveCount(0);
 
   await sendMessage(page, 'پیام اتاق');
-  await expect(page.getByTestId('companion-source').last()).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source').last()).toHaveText('پاسخ از مدل');
 
   expect(bodies).toHaveLength(2);
   expect(bodies[0].room).toBeNull();
@@ -210,7 +210,7 @@ test('reset asks first, and only clears the conversation it was asked about', as
 
   await page.goto('/#/chat/trauma-grief');
   await sendMessage(page, 'پیام اتاق برای پاک‌شدن');
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
 
   await page.getByTestId('chat-reset').click();
   await expect(page.getByTestId('chat-reset-confirm')).toBeVisible();
@@ -243,7 +243,7 @@ test('Shift+Enter starts a new line, and Enter sends the whole message', async (
   expect(bodies).toHaveLength(0);
 
   await input.press('Enter');
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
   expect(bodies).toHaveLength(1);
   expect(bodies[0].message).toBe('خط اول\nخط دوم');
   await expect(input).toHaveValue('');
@@ -296,7 +296,7 @@ for (const viewport of [
 
     await page.goto('/#/chat');
     await sendMessage(page, 'پیام آزمایشی');
-    await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+    await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
 
     const measured = await page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -348,7 +348,7 @@ test('an origin-only chat address is still sent to the Worker /chat endpoint', a
 
   await page.goto('/#/chat');
   await sendMessage(page, 'یک پیام');
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
   expect(urls).toEqual(['https://chat.invalid.test/chat']);
 });
 
@@ -372,7 +372,7 @@ test('a network failure is an error with a retry, and the retry leaves one quest
   await expect(page.getByTestId('companion-retry')).toBeVisible();
 
   await page.getByTestId('companion-retry').click();
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
   await expect(page.getByTestId('companion-retry')).toHaveCount(0);
   expect(calls).toBe(2);
   // One question, one answer: the retry removed the duplicate user bubble.
@@ -417,7 +417,7 @@ test('two submits in the same tick send only one request', async ({ page }) => {
 
   await expect(page.getByTestId('companion-pending')).toBeVisible();
   expect(calls).toBe(1);
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
   expect(calls).toBe(1);
   await expect(page.getByTestId('chat-message').filter({ hasText: 'پیام تکراری' })).toHaveCount(1);
 });
@@ -435,7 +435,7 @@ test('a room keeps its conversation between rooms, and a reload clears it', asyn
 
   await page.goto('/#/chat/trauma-grief');
   await sendMessage(page, 'پیام ماندگار');
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
   await expect(page.getByTestId('chat-message')).toHaveCount(2);
 
   // Another room has its own, empty conversation.
@@ -473,7 +473,7 @@ test('a long Persian message is sent whole and fits a 360px screen', async ({ pa
   await page.goto('/#/chat/trauma-grief');
   await page.locator('#companion-input').fill(long);
   await page.locator('#companion-input').press('Enter');
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
 
   expect(bodies).toHaveLength(1);
   expect(bodies[0].message).toBe(long);
@@ -514,7 +514,7 @@ test('the chat loads and answers with no console error and no failed request', a
 
   await page.goto('/#/chat');
   await sendMessage(page, 'پیام آزمایشی');
-  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
   await expect(page.getByTestId('doctor-hologram')).toBeVisible();
   expect(errors).toEqual([]);
   expect(failed).toEqual([]);
@@ -556,7 +556,7 @@ test.describe('reduced motion on the chat page', () => {
     await expect(page.locator('[data-testid="doctor-hologram"] canvas')).toHaveCount(0);
     await expect(page.getByTestId('doctor-hologram-state')).toHaveText('آماده — منتظر پیام شما');
     await sendMessage(page, 'پیام آزمایشی');
-    await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل Gemma 4');
+    await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
   });
 });
 

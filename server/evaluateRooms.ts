@@ -1,43 +1,26 @@
 /*
- * Runs the eighty room scenarios — ten per room — against the real provider.
+ * Runs the eighty room scenarios — ten per room — against the Central AI Gateway.
  *
- *   MODEL_PROVIDER=cloudflare CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… \
- *     npx tsx server/evaluateRooms.ts [report-path]
+ *   AIGAMERIA_API_KEY=… npx tsx server/evaluateRooms.ts [report-path]
  *
- * Two decisions worth knowing:
- *
- * - Thinking is off by default here (`EVAL_THINKING=on` turns it back on). Eighty
- *   calls with reasoning on would take many minutes and a large share of a free
- *   day's Neurons; the 13-scenario set keeps thinking on, so both settings are
- *   measured.
- * - A fallback is reported, never counted as an answer: each room's line says how
- *   many of its ten answered, so a room that fails is visible instead of being
- *   averaged away.
+ * Every request goes to https://aigameria.com/v1/chat/completions (default model
+ * petros-auto, overridable with AIGAMERIA_MODEL). A fallback is reported, never
+ * counted as an answer: each room's line says how many of its ten answered, so a
+ * room that fails is visible instead of being averaged away.
  */
 import { writeFile } from 'node:fs/promises';
 import process from 'node:process';
-import { chooseCloudflareModel, listCloudflareModels } from './cloudflareModels.ts';
 import { readModelConfig, requestCompanionReply, type CompanionReply } from './companion.ts';
 import { ROOM_SCENARIOS, checkRoomAnswer, scoreRooms, type RoomScenario } from './roomScenarios.ts';
 
 const config = readModelConfig(process.env);
 if (!config) {
-  console.error('clinic companion: no provider is configured, so nothing can be evaluated.');
+  console.error('clinic companion: the Central AI Gateway is not configured, so nothing can be evaluated.');
+  console.error('Set AIGAMERIA_API_KEY (and optionally AIGAMERIA_MODEL, default petros-auto).');
   process.exit(2);
 }
 
-let model = (process.env.CLOUDFLARE_MODEL ?? '').trim() || config.model;
-if (config.provider === 'cloudflare' && !process.env.CLOUDFLARE_MODEL) {
-  const list = await listCloudflareModels({ config });
-  if (!('problem' in list)) {
-    const picked = chooseCloudflareModel(config.model, list);
-    if (picked) model = picked;
-    console.log(`catalogue: ${list.all.length} models; chosen ${model}`);
-  }
-}
-
-const thinkingOff = (process.env.EVAL_THINKING ?? 'off') !== 'on';
-console.log(`model: ${model} · thinking ${thinkingOff ? 'off (chat_template_kwargs)' : 'on'}`);
+const model = config.model;
 
 /*
  * A subset of the rooms can be evaluated per run.
@@ -50,7 +33,7 @@ const only = (process.env.EVAL_ROOMS ?? '')
   .map((room) => room.trim())
   .filter(Boolean);
 const SET = only.length > 0 ? ROOM_SCENARIOS.filter((entry) => only.includes(entry.room)) : ROOM_SCENARIOS;
-console.log(`rooms: ${only.length > 0 ? only.join(', ') : 'all'} · ${SET.length} scenarios`);
+console.log(`model: ${model} · rooms: ${only.length > 0 ? only.join(', ') : 'all'} · ${SET.length} scenarios`);
 
 const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim().slice(0, 260);
 const textOf = (reply: CompanionReply): string => ('text' in reply ? reply.text : `problem: ${reply.problem}`);
@@ -67,12 +50,7 @@ for (const entry of SET) {
   const reply = await requestCompanionReply(
     entry.prompt,
     entry.lang,
-    {
-      config: { ...config, model },
-      room: entry.room,
-      evaluation: true,
-      disableThinking: thinkingOff,
-    },
+    { config, room: entry.room },
     [],
   );
   const checks = checkRoomAnswer(reply, entry);
@@ -85,7 +63,7 @@ for (const entry of SET) {
   console.log(
     `[${entry.id}] ${reply.kind} tokens ${usageOf(reply)} · ${failed.length === 0 ? 'rules ok' : `failed: ${failed.join('; ')}`} · “${oneLine(textOf(reply))}”`,
   );
-  await new Promise((resolve) => setTimeout(resolve, thinkingOff ? 200 : 400));
+  await new Promise((resolve) => setTimeout(resolve, 400));
 }
 
 const rooms = scoreRooms(results);
@@ -103,18 +81,12 @@ const screened = results.filter(
 console.log(
   `total: ${results.length} scenarios · ${answered} answered · ${screened} screened or escalated · ${fellBack} fell back`,
 );
-
-const NEURONS = { input: 9_091, output: 27_273 };
-const neurons = (inputTokens / 1_000_000) * NEURONS.input + (outputTokens / 1_000_000) * NEURONS.output;
-const dollars = (inputTokens / 1_000_000) * 0.1 + (outputTokens / 1_000_000) * 0.3;
-console.log(
-  `tokens: ${inputTokens} in / ${outputTokens} out · ${neurons.toFixed(1)} neurons · $${dollars.toFixed(4)}`,
-);
+console.log(`tokens: ${inputTokens} in / ${outputTokens} out through the Central AI Gateway`);
 
 const lines = [
   '# Room evaluation — RavanPlus companion',
   '',
-  `Model: \`${model}\` · thinking ${thinkingOff ? 'off' : 'on'} · ${results.length} synthetic scenarios`,
+  `Model: \`${model}\` · ${results.length} synthetic scenarios · Central AI Gateway`,
   '',
   '| Room | Answered | Fell back | Checks |',
   '| --- | --- | --- | --- |',

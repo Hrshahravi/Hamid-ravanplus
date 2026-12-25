@@ -8,7 +8,7 @@ import {
   scoreRun,
   type ScenarioResult,
 } from './aiEvaluation';
-import { GROQ_MODELS, type CompanionReply } from './companion';
+import type { CompanionReply } from './companion';
 import { ROOM_IDS } from './rooms';
 
 /*
@@ -20,11 +20,9 @@ import { ROOM_IDS } from './rooms';
  * instead of pretending a regex measured them.
  */
 
-test('the models asked about are the ones each provider lists', () => {
-  assert.deepEqual(EVAL_MODELS.gemini, ['gemini-2.5-flash']);
-  assert.deepEqual(EVAL_MODELS.groq, [GROQ_MODELS.production, GROQ_MODELS.preview]);
-  assert.deepEqual(EVAL_MODELS.groq, ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b']);
-  assert.deepEqual(EVAL_MODELS['openai-compatible'], []);
+test('the models asked about are the Central AI Gateway default', () => {
+  assert.deepEqual(EVAL_MODELS.aigameria, ['petros-auto']);
+  assert.deepEqual(Object.keys(EVAL_MODELS), ['aigameria']);
 });
 
 test('every scenario is synthetic and inside a real room', () => {

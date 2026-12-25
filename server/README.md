@@ -48,11 +48,14 @@ local engine instead of inventing an answer.
 
 - `room` is one of the clinic's eight room ids (`server/rooms.ts`), each with its own behaviour line
   taken from the same room data as the 3D clinic. An unknown room falls back to the general companion.
-- A model is **optional**: without `GROQ_API_KEY` the endpoint answers `503` and the site keeps its
-  local engine. `GET /health` never needs a model.
-- `server/evaluateModels.ts` (`npm run eval:models`) compares `openai/gpt-oss-120b` with
-  `qwen/qwen3.8-27b` on synthetic scenarios and writes a report with a human rating column.
-- Retention, the model choice, the redaction rules and where the key goes are in
+- A model is **optional**: without `AIGAMERIA_API_KEY` the endpoint answers `503` and the site keeps
+  its local engine. `GET /health` never needs a model.
+- Every AI request goes through RavanPlus's Central AI Gateway (`server/aiGateway.ts`):
+  `https://aigameria.com/v1/chat/completions`, default model `petros-auto`, overridable from backend
+  settings with `AIGAMERIA_MODEL`. No other AI provider is called.
+- `server/evaluateModels.ts` (`npm run eval:models`) runs synthetic scenarios through the gateway and
+  writes a report with a human rating column.
+- The gateway rule, settings, HTTP contracts and where the key goes are in
   `docs/ai-provider-setup.md`.
 
 ## Running it

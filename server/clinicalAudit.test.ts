@@ -53,7 +53,7 @@ const turnOf = (overrides: Partial<AuditTurn>): AuditTurn => ({
   status: 200,
   replyKind: 'answer',
   roomEcho: 'trauma-grief',
-  model: '@cf/google/gemma-4-26b-a4b-it',
+  model: 'petros-auto',
   text: 'می‌شنوم که این روزها سخت است. می‌خواهی با هم یک نفس آرام ۴-۲-۶ بگیریم؟',
   ms: 800,
   historyTurns: 0,

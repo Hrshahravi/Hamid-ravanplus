@@ -19,7 +19,7 @@ and no session token is kept in `localStorage`.
   - `GET/POST /me/conversations`, `GET/DELETE /me/conversations/:id/messages`,
   - `POST /chat` (unchanged safety order; stores the exchange when a session
     cookie is present, with `conversationId` in the body and reply),
-  - `GET /me/case`, `POST /me/case/summary` (Workers AI summary of the
+  - `GET /me/case`, `POST /me/case/summary` (Central AI Gateway summary of the
     visitor's own words, a new version; user statements and the AI
     interpretation are stored apart), `PATCH /me/case/:id/correction`,
     `DELETE /me/case` (every version, every share and its access log),
@@ -65,20 +65,22 @@ id into `wrangler.toml` before `wrangler deploy`, and applies
 `worker/schema.sql`. Without the Cloudflare secrets the Worker still deploys
 and the account endpoints answer 503 honestly.
 
-**Current deployed state (checked on 2026-12-22):** `GET /health` answers
-`{"ok":true,"ai":true,"model":"@cf/google/gemma-4-26b-a4b-it","rooms":8,"thinking":"off","db":false,"google":false,"booking":false,"clinic":false}`.
-The token can deploy the Worker and reach Workers AI, but Cloudflare answered
-`Authentication error [code: 10000]` for `/d1/database`, so the D1 binding was left
-out of that deploy. Anonymous sessions, stored conversations, the case file,
-therapist sharing and the booking API therefore answer 503 in the published UI
-until the token can use D1. The UI names that state instead of pretending it
-saved anything.
+**Deployed state:** `GET /health` answers with `ok:true`, `provider:"aigameria"`,
+`model:"petros-auto"` (or the backend's `AIGAMERIA_MODEL`), and `ai:true` only when
+the `AIGAMERIA_API_KEY` repository secret was synced to the Worker by *Worker
+deploy*. Without that secret `ai` is `false` and `/chat` answers 503 so the site
+uses its local engine. The Cloudflare token can deploy the Worker; if it cannot
+use D1, Cloudflare answers `Authentication error [code: 10000]` for
+`/d1/database`, the D1 binding is left out of that deploy, and anonymous
+sessions, stored conversations, the case file, therapist sharing and the booking
+API answer 503 in the published UI until the token can use D1. The UI names that
+state instead of pretending it saved anything.
 
-To unblock it: edit the Cloudflare API token in the dashboard to add
-**D1:Edit** (the existing Workers Scripts and Workers AI permissions stay),
-store it as the `CLOUDFLARE_API_TOKEN` GitHub secret, and run the Worker deploy
-workflow again. The workflow creates `ravanplus-auth`, applies the schema and
-writes its id into `wrangler.toml` before deploying.
+To unblock D1: edit the Cloudflare API token in the dashboard to add
+**D1:Edit** (the existing Workers Scripts permission stays), store it as the
+`CLOUDFLARE_API_TOKEN` GitHub secret, and run the Worker deploy workflow again.
+The workflow creates `ravanplus-auth`, applies the schema and writes its id into
+`wrangler.toml` before deploying.
 
 The booking API additionally needs two GitHub repository secrets, copied to the
 Worker by the deploy workflow without being printed: `CLINIC_API_TOKEN` (the

@@ -85,9 +85,9 @@ test('a stored summary keeps user statements and the AI interpretation apart', (
     created_at: 20,
     source_message_count: 2,
     user_reported: JSON.stringify(selectUserStatements(rows)),
-    ai_interpretation: JSON.stringify({ text: 'تفسیر هوش مصنوعی', generatedBy: '@cf/google/gemma-4-26b-a4b-it' }),
+    ai_interpretation: JSON.stringify({ text: 'تفسیر هوش مصنوعی', generatedBy: 'petros-auto' }),
     corrections: 'خودم اصلاح کردم',
-    generated_by: '@cf/google/gemma-4-26b-a4b-it',
+    generated_by: 'petros-auto',
   });
   assert.equal(record.id, 'case-1');
   assert.equal(record.version, 2);

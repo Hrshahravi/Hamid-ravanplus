@@ -36,7 +36,7 @@ async function openConsult(page: import('@playwright/test').Page) {
           kind: 'answer',
           text: 'پاسخ آزمایشی از assistant',
           room: null,
-          model: '@cf/google/gemma-4-26b-a4b-it',
+          model: 'petros-auto',
         }),
       });
       return;
@@ -98,7 +98,7 @@ test('the consultation page opens anonymously with the assistant, a mic and a te
   await expect(
     page.getByTestId('consult-message').filter({ hasText: 'پاسخ آزمایشی از assistant' }),
   ).toBeVisible();
-  await expect(page.getByTestId('consult-source').last()).toHaveText('پاسخ از مدل Gemma 4');
+  await expect(page.getByTestId('consult-source').last()).toHaveText('پاسخ از مدل');
 
   // The end button asks first, and the conversation is only cleared on yes.
   await page.getByTestId('consult-end').click();

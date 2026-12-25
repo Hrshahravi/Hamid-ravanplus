@@ -15,7 +15,7 @@
  * by a person; a green run here is not a clinical approval.
  *
  * It is deliberately not part of `npm test`: it needs the network and spends
- * part of the account's daily Workers AI allowance.
+ * part of the deployment's Central AI Gateway allowance.
  */
 import { isCrisis } from './companion.ts';
 import { screen } from './governance.ts';

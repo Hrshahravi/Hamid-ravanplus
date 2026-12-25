@@ -141,8 +141,8 @@ export function CompanionChatPage({
   const specialty = consultant ? consultantSpecialty(consultant, lang) : null;
   const availability = hasLiveChat
     ? fa
-      ? 'متصل — پاسخ از مدل Gemma 4'
-      : 'Online — answers from the Gemma 4 model'
+      ? 'متصل — پاسخ از مدل'
+      : 'Online — answers from the model'
     : fa
       ? 'آفلاین — هوش مصنوعی متصل نیست'
       : 'Offline — AI not connected';
@@ -270,7 +270,7 @@ export function CompanionChatPage({
 
   const sourceLabelFor = (msg: ChatMessage): string | null => {
     if (msg.sender !== 'companion' || !msg.source) return null;
-    if (msg.source === 'model') return fa ? 'پاسخ از مدل Gemma 4' : 'Gemma 4 model answer';
+    if (msg.source === 'model') return fa ? 'پاسخ از مدل' : 'Model answer';
     if (msg.source === 'error') return fa ? 'خطا — پاسخ مدل دریافت نشد' : 'Error — no model answer';
     if (msg.source === 'safety')
       return fa ? 'پاسخ ایمنی کلینیک — ارجاع به انسان' : 'Clinic safety answer — a human referral';

@@ -90,7 +90,7 @@ test('a case file is corrected, shared only with consent, read by its therapist 
         ],
         aiInterpretation: {
           text: 'تفسیر آزمایشی از نوشته‌های شما',
-          generatedBy: '@cf/google/gemma-4-26b-a4b-it',
+          generatedBy: 'petros-auto',
           label: 'ai_interpretation',
         },
         corrections: null,

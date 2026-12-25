@@ -51,7 +51,7 @@ runs the real IndexedDB lock, wrong passphrase, tamper, export and delete.
    address bar must show `#/chat/<roomId>`, the browser's back button must return to `#/rooms`,
    and a refresh must reopen the same room.
 2. Send a real Persian message in each room and read the source line under the answer: it must say
-   «پاسخ از مدل Gemma 4» only when a model answered; a failure must say «خطا — پاسخ مدل دریافت نشد»
+   «پاسخ از مدل» only when a model answered; a failure must say «خطا — پاسخ مدل دریافت نشد»
    and never show a local or invented answer as a model one.
 3. Watch the doctor hologram on screen: the figure, the coat, the blinking and the mouth moving
    while an answer is read aloud. With Reduce Motion on, it must be a still card with no canvas.
