@@ -92,6 +92,7 @@ A realistic adult female psychologist for RavanPlus:
 ## 7. References
 
 - `docs/noor-photorealism-investigation.md` — measured Rocketbox baseline and the Strategy A/B/C evaluation.
+- `docs/noor-lipsync-test-plan.md` — automated checks and the real-device Persian speech/lip-sync test protocol and recording template.
 - `docs/premium-avatar-build-report.json` / `docs/premium-avatar-audit.json` — exact ARKit and viseme names of the current asset.
 - `scripts/noor/assetGate.mjs` — dependency-free GLB gate used by `.github/workflows/noor-asset-gate.yml`.
 - `https://www.metahuman.com/license`, `https://www.metahuman.com/ai-info`, `https://www.metahuman.com/faq`, `https://www.unrealengine.com/eula/unreal`.

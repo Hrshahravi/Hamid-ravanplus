@@ -1,6 +1,6 @@
 # RavanPlus production status
 
-Last updated: 2026-12-25 (runtime verification at commit `375f4f6`).
+Last updated: 2026-12-25 (runtime verification at commit `47a619d`).
 
 ## Deployment URLs
 
@@ -39,17 +39,18 @@ Last updated: 2026-12-25 (runtime verification at commit `375f4f6`).
 
 | Check | Result |
 | --- | --- |
-| Typecheck, unit tests, Vite build (`build` job) | PASS at `375f4f6` |
-| GitHub Pages deploy | PASS at `375f4f6`; live site opens |
-| Worker deploy | PASS at `375f4f6`; Worker serves `/health`, `/chat`, `/chat/stream`; missing-key warning and job summary emitted |
+| Typecheck, unit tests, Vite build (`build` job) | PASS at `47a619d` (includes `worker/chat.test.ts` and `src/voice/metaVisemes.test.ts`) |
+| GitHub Pages deploy | PASS at `47a619d`; live site opens |
+| Worker deploy | PASS at `47a619d`; Worker serves `/health`, `/chat`, `/chat/stream`; missing-key warning and job summary emitted |
 | Gateway endpoint reachable | PASS — unauthenticated probe answered HTTP 401 `invalid_api_key` from `https://aigameria.com/v1/chat/completions` |
 | Real Persian answer through gateway | BLOCKED — `/health` shows `ai:false`; `/chat` and `/chat/stream` correctly answer 503/SSE error |
-| Playwright E2E | PASS at `375f4f6` (after hardening the in-flight timing race; 92 passed before the fix, 1 flaky case fixed) |
-| Visual regression shots | PASS at `375f4f6` (after waiting for the vault to finish saving before reload) |
+| Worker chat contract (stubbed gateway) | PASS at `47a619d` — `/chat` JSON, `/chat/stream` SSE deltas/done, room prompt + six history turns + redaction, key only in Authorization header, missing/failed gateway fallbacks, crisis/injection never call the gateway |
+| Playwright E2E | PASS at `47a619d` (after waiting for the submitted draft to commit before Enter; 92 passed, 2 skipped) |
+| Visual regression shots | PASS at `375f4f6` and `8efd4e1`; rerun on `47a619d` with identical app code |
 | Live conversation (40 Persian messages) | FAILED at `41b18d0` only because `AIGAMERIA_API_KEY` is missing (503 for every message); rerun after the secret exists |
 | Clinical audit (80 Persian scenarios) | FAILED at `41b18d0` for the same 503 reason; rerun after the secret exists |
 | Model evaluation | Needs `AIGAMERIA_API_KEY`; workflow ready |
-| Noor asset gate baseline | PASS (measurement workflow) at `375f4f6`; Rocketbox HD/Lite measured, MetaHuman gates enforced when `public/models/noor-metahuman*.glb` exists |
+| Noor asset gate baseline | PASS (measurement workflow); Rocketbox HD/Lite measured at `8efd4e1` (mesh/material-only part detection), MetaHuman gates enforced when `public/models/noor-metahuman*.glb` exists |
 
 ## Noor asset status
 
@@ -57,7 +58,7 @@ Last updated: 2026-12-25 (runtime verification at commit `375f4f6`).
 - Investigation and recommendation: `docs/noor-photorealism-investigation.md`.
 - MetaHuman feasibility and pipeline: `docs/noor-metahuman-pipeline.md`.
 - Asset gate: `scripts/noor/assetGate.mjs` and workflow `.github/workflows/noor-asset-gate.yml`.
-  - Baseline measured by the workflow (run on `375f4f6`): HD GLB is 8,966 triangles / 6,119 vertices /
+  - Baseline measured by the workflow: HD GLB is 8,966 triangles / 6,119 vertices /
     80 joints / 7 KTX2 textures at 2048×2048; the file names 57 morph targets (ARKit 52/52,
     Persian visemes 5/15) and 3 materials (`f014_body`, `f014_head`, `f014_opacity`, with
     `KHR_materials_specular`). It fails the replacement gates on triangle budget, no separate hair
@@ -75,6 +76,8 @@ Last updated: 2026-12-25 (runtime verification at commit `375f4f6`).
 - Prepared for MetaHuman lip-sync without touching Rocketbox: `src/voice/metaVisemes.ts` (15 canonical
   viseme names, Persian letter map, 5-vowel fallback, morph-dictionary capability lookup) with unit
   tests. It is not wired into the avatar until a candidate exposes those shapes.
+- Persian speech/lip-sync protocol and current limitation (no physical-device spoken-audio test yet):
+  `docs/noor-lipsync-test-plan.md`.
 
 ## Keeping this file current
 
