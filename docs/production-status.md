@@ -72,6 +72,9 @@ Last updated: 2026-12-25 (runtime verification at commit `375f4f6`).
 - MetaHuman is **not** integrated until a real candidate GLB is created, converted, loaded, measured and visually reviewed.
   Creating it needs a desktop workstation with Unreal Engine 5.6+ and the MetaHuman Creator plugin;
   the candidate path is `public/models/noor-metahuman*.glb`, where the gate enforces automatically.
+- Prepared for MetaHuman lip-sync without touching Rocketbox: `src/voice/metaVisemes.ts` (15 canonical
+  viseme names, Persian letter map, 5-vowel fallback, morph-dictionary capability lookup) with unit
+  tests. It is not wired into the avatar until a candidate exposes those shapes.
 
 ## Keeping this file current
 
