@@ -155,6 +155,8 @@ export function fiveVowelFallback(viseme: PersianViseme): AvatarViseme {
     case 'O':
     case 'U':
       return viseme;
+    default:
+      return 'rest';
   }
 }
 
