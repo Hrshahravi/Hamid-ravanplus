@@ -237,16 +237,20 @@ function summarize(file) {
     for (const key of Object.keys(material.extensions ?? {})) materialExtensions.add(key);
   }
 
+  /*
+   * Parts are detected only from mesh names and material names, never from
+   * node/bone names: an "eye" joint does not prove a separate eyeball mesh.
+   */
   const partNames = [
     ...meshes.map((mesh) => mesh.name ?? ''),
-    ...nodes.map((node) => node.name ?? ''),
+    ...materialNames,
   ]
     .filter(Boolean)
     .map((name) => name.toLowerCase());
   const hasAny = (pattern) => partNames.some((name) => pattern.test(name));
   const parts = {
     eyes: hasAny(/eye|cornea|eyeball/),
-    mouth: hasAny(/teeth|tooth|gums|tongue|mouth/),
+    mouth: hasAny(/teeth|tooth|gums|tongue/),
     hair: hasAny(/hair/),
     lashes: hasAny(/lash/),
     brows: hasAny(/brow/),

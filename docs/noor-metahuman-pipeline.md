@@ -43,7 +43,7 @@ A realistic adult female psychologist for RavanPlus:
 4. Bake/rename facial shapes:
    - 52 ARKit morph targets named `AK_01_BrowDownLeft` … `AK_52_TongueOut` (same list as the Rocketbox audit);
    - 15 Persian visemes named `AA_VI_00_Sil`, `AA_VI_01_PP`, `AA_VI_02_FF`, `AA_VI_03_TH`, `AA_VI_04_DD`, `AA_VI_05_KK`, `AA_VI_06_CH`, `AA_VI_07_SS`, `AA_VI_08_nn`, `AA_VI_09_RR`, `AA_VI_10_aa`, `AA_VI_11_E`, `AA_VI_12_I`, `AA_VI_13_O`, `AA_VI_14_U`.
-5. Export GLB with Meshopt geometry compression and KTX2 (BasisLZ) textures; keep the three primitives/meshes readable.
+5. Export GLB with Meshopt geometry compression and KTX2 (BasisLZ) textures. Keep separate parts as separate named meshes/materials (`eye`/`cornea`, `teeth`/`gums`/`tongue`, `hair`, `lash`, `brow`): the asset gate reads mesh and material names, never bone names, so an eye bone does not count as an eyeball mesh.
 6. Name the candidate `public/models/noor-metahuman.glb` (LOD) and optionally `noor-metahuman-hd.glb`; do not load it from production code until it passes the gate and visual review.
 
 ### Stage C — Gate and integrate

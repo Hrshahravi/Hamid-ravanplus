@@ -1,6 +1,6 @@
 # RavanPlus production status
 
-Last updated: 2026-12-25 (commit `41b18d0` plus the reliability/MetaHuman-pipeline work on `main`).
+Last updated: 2026-12-25 (runtime verification at commit `375f4f6`).
 
 ## Deployment URLs
 
@@ -39,17 +39,17 @@ Last updated: 2026-12-25 (commit `41b18d0` plus the reliability/MetaHuman-pipeli
 
 | Check | Result |
 | --- | --- |
-| Typecheck, unit tests, Vite build (`build` job) | PASS at `41b18d0` |
-| GitHub Pages deploy | PASS at `41b18d0`; live site opens |
-| Worker deploy | PASS at `41b18d0`; Worker serves `/health`, `/chat`, `/chat/stream` |
+| Typecheck, unit tests, Vite build (`build` job) | PASS at `375f4f6` |
+| GitHub Pages deploy | PASS at `375f4f6`; live site opens |
+| Worker deploy | PASS at `375f4f6`; Worker serves `/health`, `/chat`, `/chat/stream`; missing-key warning and job summary emitted |
 | Gateway endpoint reachable | PASS — unauthenticated probe answered HTTP 401 `invalid_api_key` from `https://aigameria.com/v1/chat/completions` |
 | Real Persian answer through gateway | BLOCKED — `/health` shows `ai:false`; `/chat` and `/chat/stream` correctly answer 503/SSE error |
-| Playwright E2E | 92 passed, 2 skipped, 1 failed at `41b18d0` (timing race in `one message at a time`); hardened and rerunning on the next commit |
-| Visual regression shots | 6 passed, 1 failed at `41b18d0` (screenshot test reloaded before vault save finished); fixed and rerunning on the next commit |
+| Playwright E2E | PASS at `375f4f6` (after hardening the in-flight timing race; 92 passed before the fix, 1 flaky case fixed) |
+| Visual regression shots | PASS at `375f4f6` (after waiting for the vault to finish saving before reload) |
 | Live conversation (40 Persian messages) | FAILED at `41b18d0` only because `AIGAMERIA_API_KEY` is missing (503 for every message); rerun after the secret exists |
 | Clinical audit (80 Persian scenarios) | FAILED at `41b18d0` for the same 503 reason; rerun after the secret exists |
 | Model evaluation | Needs `AIGAMERIA_API_KEY`; workflow ready |
-| Noor asset gate baseline | `scripts/noor/assetGate.mjs` measures Rocketbox HD/Lite; MetaHuman candidate gates enforced when `public/models/noor-metahuman*.glb` exists |
+| Noor asset gate baseline | PASS (measurement workflow) at `375f4f6`; Rocketbox HD/Lite measured, MetaHuman gates enforced when `public/models/noor-metahuman*.glb` exists |
 
 ## Noor asset status
 
@@ -57,7 +57,21 @@ Last updated: 2026-12-25 (commit `41b18d0` plus the reliability/MetaHuman-pipeli
 - Investigation and recommendation: `docs/noor-photorealism-investigation.md`.
 - MetaHuman feasibility and pipeline: `docs/noor-metahuman-pipeline.md`.
 - Asset gate: `scripts/noor/assetGate.mjs` and workflow `.github/workflows/noor-asset-gate.yml`.
+  - Baseline measured by the workflow (run on `375f4f6`): HD GLB is 8,966 triangles / 6,119 vertices /
+    80 joints / 7 KTX2 textures at 2048×2048; the file names 57 morph targets (ARKit 52/52,
+    Persian visemes 5/15) and 3 materials (`f014_body`, `f014_head`, `f014_opacity`, with
+    `KHR_materials_specular`). It fails the replacement gates on triangle budget, no separate hair
+    mesh and only 5/15 Persian visemes; Lite also fails the 2048 texture gate (all 1024×1024).
+  - The gate detects separate eye/mouth/hair/lash/brow parts from **mesh and material names only**
+    (not bone names), so a MetaHuman candidate must export those as explicitly named meshes/materials.
+    This was corrected after the first baseline run counted eye and mouth bone names as separate meshes;
+    the Rocketbox baseline therefore correctly fails the separate-parts gates.
+    The Rocketbox GLB file contains 57 named morph targets (ARKit 52/52, visemes 5/15) while the app
+    runtime keeps 31 of them; the candidate gate requires the full 15 visemes and runtime coverage must
+    be verified after conversion.
 - MetaHuman is **not** integrated until a real candidate GLB is created, converted, loaded, measured and visually reviewed.
+  Creating it needs a desktop workstation with Unreal Engine 5.6+ and the MetaHuman Creator plugin;
+  the candidate path is `public/models/noor-metahuman*.glb`, where the gate enforces automatically.
 
 ## Keeping this file current
 
