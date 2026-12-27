@@ -1,6 +1,6 @@
 # RavanPlus production status
 
-Last updated: 2026-12-25 (runtime verification at commit `47a619d`).
+Last updated: 2026-12-27 (verified runtime checks at commit `a55cfca`; latest Worker deploy code at `47a619d`).
 
 ## Deployment URLs
 
@@ -12,25 +12,47 @@ Last updated: 2026-12-25 (runtime verification at commit `47a619d`).
 | FreeMilk preview | https://hamid-ravanplus-fqbz--preview.freemilk.app |
 | Repository | https://github.com/Hrshahravi/Hamid-ravanplus |
 
+## Production Worker identity
+
+| Item | Value |
+| --- | --- |
+| Worker name | **`ravanplus-chat`** |
+| Cloudflare environment | default/production (top-level `wrangler.toml`; no `[env.*]` sections) |
+| URL | `https://ravanplus-chat.hrshahravi.workers.dev` |
+| Health | `https://ravanplus-chat.hrshahravi.workers.dev/health` |
+| Compatibility date | `2026-12-01` (`workers_dev = true`) |
+| Plain variables | `ALLOWED_ORIGIN="https://hrshahravi.github.io"`, `AIGAMERIA_MODEL="petros-auto"` |
+| Required secret | `AIGAMERIA_API_KEY` (Cloudflare Worker Secret on `ravanplus-chat`) |
+| Last deployed version (observed) | `77643b8f-8efc-4420-bf73-8d5757137d60` (changes on each deploy) |
+
+Owner runbook with exact steps: **`docs/owner-actions.md`**.
+
 ## Current blockers
 
-1. **`AIGAMERIA_API_KEY` is missing from GitHub Actions repository secrets.**
-   - Verified from the latest *Worker deploy* run: the sync step logged
-     `AIGAMERIA_API_KEY is not configured`, and the live `/health` answers
-     `{"ok":true,"ai":false,"gateway":false,"provider":"aigameria","model":"petros-auto",…}`.
-   - Owner action: GitHub → repository **Settings → Secrets and variables → Actions → New repository secret**,
-     name `AIGAMERIA_API_KEY`, value from the gateway operator. Never commit it or paste it into a chat/log.
-   - After adding it, run **Worker deploy** (this syncs the secret to the Worker) and then
-     **Live conversation**, **Clinical audit** and **Model evaluation**.
+1. **`AIGAMERIA_API_KEY` is missing on the production Worker `ravanplus-chat`.**
+   - Verified from the latest *Worker deploy* logs and live `/health`
+     (`"ai":false,"gateway":false`); no secret binding was listed at deploy.
+   - Owner action: add it as a **Cloudflare Worker Secret** on `ravanplus-chat`
+     (Workers & Pages → ravanplus-chat → Settings → Variables and Secrets → Add → Type Secret,
+     name `AIGAMERIA_API_KEY`). Never paste it into chat, a commit, a log or an issue.
+   - After saving, rerun **Worker deploy** and require `/health` to show `ai:true` and `gateway:true`
+     before calling the integration successful. See `docs/owner-actions.md`.
+   - The deploy workflow also verifies `/health` after each deploy and warns if either flag is false.
    - Until then `/chat` answers 503 with `The AI gateway is not configured on this deployment.`
-     and the site shows its honest error/local fallback; no credential is invented.
-2. **Cloudflare D1:Edit is missing on the Cloudflare API token.**
-   - The Worker deploy log reports `Authentication error [code: 10000]` for `/d1/database`, so the D1
-     binding is left out (`db:false`) and anonymous account, case-file, sharing and booking endpoints answer 503.
-   - Owner action: grant **D1:Edit** to the Cloudflare API token, update the `CLOUDFLARE_API_TOKEN` GitHub secret,
-     and rerun **Worker deploy**.
+     and the site keeps its honest error/local fallback; no credential is invented.
+2. **D1:Edit is missing on the Cloudflare API token (separate from the gateway key).**
+   - The Worker deploy log reports `Authentication error [code: 10000]` for `/accounts/***/d1/database`.
+   - The deploy workflow strips the D1 binding when the token cannot list D1, so the live Worker
+     has `db:false`; anonymous account, case-file, sharing and booking endpoints answer 503.
+   - `wrangler whoami` permission warnings (User Details / Memberships Read) are informational;
+     the required account permission is **Account → D1 → Edit**, while keeping **Workers Scripts → Edit**.
+   - Owner action: add **D1:Edit** to the Cloudflare API token, update the `CLOUDFLARE_API_TOKEN`
+     GitHub secret, and rerun **Worker deploy**; expect `/health` `db:true` and `POST /session` 200.
+   - Booking additionally needs `CLINIC_CONTACT_KEY` (and `CLINIC_API_TOKEN` for the clinic side).
+   - Details: `docs/owner-actions.md` section 4.
 3. **No physical device test yet.**
    - Noor performance numbers (`docs/noor-performance-report.json`) come from headless SwiftShader, not a phone.
+   - Actual spoken Persian lip-sync has not been tested on a device.
 4. **MetaHuman replacement is planned, not integrated.**
    - Requires a desktop workstation with Unreal Engine 5.6+ and the MetaHuman Creator plugin; see
      `docs/noor-metahuman-pipeline.md`. Rocketbox remains the working fallback.
@@ -41,16 +63,17 @@ Last updated: 2026-12-25 (runtime verification at commit `47a619d`).
 | --- | --- |
 | Typecheck, unit tests, Vite build (`build` job) | PASS at `47a619d` (includes `worker/chat.test.ts` and `src/voice/metaVisemes.test.ts`) |
 | GitHub Pages deploy | PASS at `47a619d`; live site opens |
-| Worker deploy | PASS at `47a619d`; Worker serves `/health`, `/chat`, `/chat/stream`; missing-key warning and job summary emitted |
+| Worker deploy | PASS at `a55cfca`; Worker serves `/health`, `/chat`, `/chat/stream`; post-deploy `/health` check and Cloudflare Secret instructions added |
 | Gateway endpoint reachable | PASS — unauthenticated probe answered HTTP 401 `invalid_api_key` from `https://aigameria.com/v1/chat/completions` |
-| Real Persian answer through gateway | BLOCKED — `/health` shows `ai:false`; `/chat` and `/chat/stream` correctly answer 503/SSE error |
-| Worker chat contract (stubbed gateway) | PASS at `47a619d` — `/chat` JSON, `/chat/stream` SSE deltas/done, room prompt + six history turns + redaction, key only in Authorization header, missing/failed gateway fallbacks, crisis/injection never call the gateway |
-| Playwright E2E | PASS at `47a619d` (after waiting for the submitted draft to commit before Enter; 92 passed, 2 skipped) |
-| Visual regression shots | PASS at `375f4f6` and `8efd4e1`; rerun on `47a619d` with identical app code |
-| Live conversation (40 Persian messages) | FAILED at `41b18d0` only because `AIGAMERIA_API_KEY` is missing (503 for every message); rerun after the secret exists |
-| Clinical audit (80 Persian scenarios) | FAILED at `41b18d0` for the same 503 reason; rerun after the secret exists |
-| Model evaluation | Needs `AIGAMERIA_API_KEY`; workflow ready |
-| Noor asset gate baseline | PASS (measurement workflow); Rocketbox HD/Lite measured at `8efd4e1` (mesh/material-only part detection), MetaHuman gates enforced when `public/models/noor-metahuman*.glb` exists |
+| Real Persian answer through gateway | BLOCKED — `/health` shows `ai:false, gateway:false`; `/chat` and `/chat/stream` answer 503/SSE error with `The AI gateway is not configured on this deployment.` |
+| Worker chat contract (stubbed gateway) | PASS — `/chat` JSON, `/chat/stream` SSE deltas/done, room prompt + six history turns + redaction, key only in Authorization header, missing/failed gateway fallbacks, crisis/injection never call the gateway |
+| Playwright E2E | PASS at `47a619d` and `a55cfca` (92 passed, 2 skipped) |
+| Visual regression shots | PASS at `375f4f6`, `8efd4e1`, `47a619d` and `a55cfca` (19m 58s run on `a55cfca`) |
+| Live conversation (40 Persian messages) | BLOCKED/FAILED at `41b18d0` because `AIGAMERIA_API_KEY` is missing (503 for every message); rerun after the Cloudflare Secret is active |
+| Clinical audit (80 Persian scenarios) | BLOCKED/FAILED at `41b18d0` for the same 503 reason; rerun after the Cloudflare Secret is active |
+| Model evaluation | BLOCKED until secret; workflow now checks `/health` (`ai:true, gateway:true`) and evaluates through the deployed Worker `/chat` without needing a GitHub copy of the key |
+| Model evaluation adapter unit tests | Added `server/workerEvaluation.test.ts`; build/CI run on this commit confirms |
+| Noor asset gate baseline | PASS (measurement workflow); Rocketbox HD/Lite measured at `8efd4e1` and `a55cfca` (mesh/material-only part detection), MetaHuman gates enforced when `public/models/noor-metahuman*.glb` exists |
 
 ## Noor asset status
 

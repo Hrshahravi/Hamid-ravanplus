@@ -1,11 +1,18 @@
 # The RavanPlus chat API on Cloudflare Workers (free plan).
 #
-# Deployed by .github/workflows/worker-deploy.yml with the repository secrets
-# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. Every AI request leaves the
-# Worker through RavanPlus's Central AI Gateway:
+# Production Worker: `ravanplus-chat`, in the default/top-level Cloudflare
+# environment (there are no [env.*] sections), served at
+# https://ravanplus-chat.hrshahravi.workers.dev. Deployed by
+# .github/workflows/worker-deploy.yml with the repository secrets
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+#
+# Every AI request leaves the Worker through RavanPlus's Central AI Gateway:
 # https://aigameria.com/v1/chat/completions, default model petros-auto.
-# AIGAMERIA_API_KEY is a Worker secret synced by the deploy workflow, never
-# committed and never read by the browser.
+# AIGAMERIA_API_KEY is a Cloudflare Worker Secret on `ravanplus-chat` (Workers &
+# Pages → ravanplus-chat → Settings → Variables and Secrets → Secret); the deploy
+# workflow also accepts an optional GitHub secret of the same name. Never commit
+# the key or read it in the browser. Verify /health reports ai:true and
+# gateway:true. Owner steps: docs/owner-actions.md.
 #
 # This file does not affect the GitHub Pages site: Pages publishes `dist/`, and
 # this only tells wrangler what to upload.

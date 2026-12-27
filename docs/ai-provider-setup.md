@@ -89,19 +89,25 @@ holds the gateway key.
 
 The key is `AIGAMERIA_API_KEY`:
 
-1. **Cloudflare Worker (the live site):** add it once as a GitHub repository
-   secret (`Settings → Secrets and variables → Actions → New repository secret`,
-   name `AIGAMERIA_API_KEY`). The *Worker deploy* workflow syncs it to the Worker
-   with `wrangler secret put`; it is never printed or committed. A push to `main`
-   that touches `worker/`, `server/aiGateway.ts` or the files it imports redeploys
-   the Worker, or run *Worker deploy* manually.
+1. **Cloudflare Worker (the live site):** add it as a **Cloudflare Worker Secret**
+   on the production Worker `ravanplus-chat` (the default/top-level environment):
+   Cloudflare dashboard → **Workers & Pages → ravanplus-chat → Settings →
+   Variables and Secrets → Add → Type: Secret**, variable name
+   `AIGAMERIA_API_KEY`. It is never printed or committed. The *Worker deploy*
+   workflow also mirrors a GitHub repository secret of the same name if one
+   exists, but a Secret configured directly in Cloudflare is sufficient and is
+   preserved across deployments. After adding it, rerun *Worker deploy* and
+   require `GET /health` to report `ai:true` and `gateway:true` before calling
+   the integration successful. Exact steps and current state: `docs/owner-actions.md`.
 2. **Node reference service / evaluation:** export `AIGAMERIA_API_KEY` (and
-   optionally `AIGAMERIA_MODEL`) in the service environment. For the *Model
-   evaluation* workflow, add the same repository secret.
+   optionally `AIGAMERIA_MODEL`) in the service environment when running
+   against the gateway directly. The *Model evaluation* workflow evaluates
+   through the deployed Worker `/chat` endpoint (`EVAL_WORKER_URL`), so it uses
+   the Cloudflare Secret and does not need a second copy of the key in GitHub.
 
 Check the deployed Worker: `GET https://ravanplus-chat.hrshahravi.workers.dev/health`
 returns `{"ok":true,"ai":true,"gateway":true,"provider":"aigameria","model":"petros-auto",…}`.
-When `ai` is `false`, the secret is missing on the deployment.
+When `ai` or `gateway` is `false`, the secret is not active on `ravanplus-chat`.
 
 ## HTTP contracts
 

@@ -67,14 +67,15 @@ and the account endpoints answer 503 honestly.
 
 **Deployed state:** `GET /health` answers with `ok:true`, `provider:"aigameria"`,
 `model:"petros-auto"` (or the backend's `AIGAMERIA_MODEL`), and `ai:true` only when
-the `AIGAMERIA_API_KEY` repository secret was synced to the Worker by *Worker
-deploy*. Without that secret `ai` is `false` and `/chat` answers 503 so the site
-uses its local engine. The Cloudflare token can deploy the Worker; if it cannot
-use D1, Cloudflare answers `Authentication error [code: 10000]` for
-`/d1/database`, the D1 binding is left out of that deploy, and anonymous
-sessions, stored conversations, the case file, therapist sharing and the booking
-API answer 503 in the published UI until the token can use D1. The UI names that
-state instead of pretending it saved anything.
+the `AIGAMERIA_API_KEY` Cloudflare Worker Secret is configured on `ravanplus-chat`
+(optionally mirrored from the same GitHub secret by *Worker deploy*). Without that
+secret `ai` is `false` and `/chat` answers 503 so the site uses its local engine.
+The Cloudflare token can deploy the Worker; if it cannot use D1, Cloudflare
+answers `Authentication error [code: 10000]` for `/d1/database`, the D1 binding
+is left out of that deploy, and anonymous sessions, stored conversations, the
+case file, therapist sharing and the booking API answer 503 in the published UI
+until the token can use D1. The UI names that state instead of pretending it
+saved anything. Owner steps: `docs/owner-actions.md`.
 
 To unblock D1: edit the Cloudflare API token in the dashboard to add
 **D1:Edit** (the existing Workers Scripts permission stays), store it as the

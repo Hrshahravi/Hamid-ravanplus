@@ -7,8 +7,10 @@ name: Worker deploy
 #
 # Every AI request leaves the Worker through RavanPlus's Central AI Gateway
 # (https://aigameria.com/v1/chat/completions, default model petros-auto). The
-# gateway key is the repository secret AIGAMERIA_API_KEY and is synced to the
-# Worker as a secret; it never appears in a log or a file.
+# key is a Cloudflare Worker Secret on `ravanplus-chat` (AIGAMERIA_API_KEY);
+# the workflow optionally mirrors a GitHub repository secret of the same name
+# and verifies /health (ai:true, gateway:true) after deploying. It never appears
+# in a log or a file.
 #
 # Free plan only: a Worker and its free allocation. Nothing here creates a paid
 # subscription.
@@ -121,10 +123,14 @@ jobs:
               console.log('The D1 binding is left out of this deploy; account endpoints answer 503.');
             "
           fi
-      # The Central AI Gateway key: synced as a Worker secret (never printed,
-      # never committed). Without it /health says ai:false and /chat answers 503,
-      # so the site falls back to its local engine instead of inventing a model.
-      - name: Sync the Central AI Gateway key
+      # The Central AI Gateway key is a Cloudflare Worker Secret for the
+      # production Worker `ravanplus-chat` (the owner adds it under Workers &
+      # Pages → ravanplus-chat → Settings → Variables and Secrets, Type Secret,
+      # name AIGAMERIA_API_KEY). This step only mirrors an optional GitHub
+      # repository secret of the same name if one exists; when it does not, any
+      # Cloudflare Secret already on the Worker is left untouched. The actual
+      # binding is verified by /health after deploy below, never by guessing.
+      - name: Sync the optional GitHub copy of the Central AI Gateway key
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -137,14 +143,7 @@ jobs:
           if [ -n "$AIGAMERIA_API_KEY" ]; then
             printf '%s' "$AIGAMERIA_API_KEY" | npx --yes wrangler@4 secret put AIGAMERIA_API_KEY
           else
-            echo "AIGAMERIA_API_KEY is not configured; chat answers 503 and the site keeps its local engine."
-            echo "::warning title=Central AI Gateway key missing::AIGAMERIA_API_KEY is not configured. Add it in GitHub Settings → Secrets and variables → Actions → New repository secret (or have the repository owner add it), then rerun Worker deploy. The site stays on its honest local fallback until then."
-            {
-              echo "### Central AI Gateway key"
-              echo ""
-              echo "- **AIGAMERIA_API_KEY**: missing. Add it under **Settings → Secrets and variables → Actions → New repository secret**, then rerun **Worker deploy**."
-              echo "- Until then \`/health\` reports \`ai:false, gateway:false\` and \`/chat\` answers 503; no credential is invented or stored in the repository."
-            } >> "$GITHUB_STEP_SUMMARY"
+            echo "No GitHub copy of AIGAMERIA_API_KEY is set; the Worker keeps any Cloudflare Secret already configured for ravanplus-chat."
           fi
       # Optional: if the repository holds the Google OAuth client as secrets,
       # they become Worker secrets here (never printed, never committed).
@@ -196,3 +195,24 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: npx --yes wrangler@4 deploy
+      # Verify the real Worker binding instead of assuming. The integration is
+      # only successful when /health reports ai:true AND gateway:true; otherwise
+      # this records a clear owner action without inventing a credential.
+      - name: Verify the deployed Worker gateway binding
+        shell: bash
+        run: |
+          sleep 2
+          health=$(curl -fsS https://ravanplus-chat.hrshahravi.workers.dev/health || true)
+          echo "Worker health: ${health:-unreachable}"
+          if printf '%s' "$health" | grep -q '"ai":true' && printf '%s' "$health" | grep -q '"gateway":true'; then
+            echo "Central AI Gateway is active on ravanplus-chat (ai:true, gateway:true)."
+          else
+            echo "::warning title=Central AI Gateway key not active::The deployed Worker ravanplus-chat reports ai:false or gateway:false. Add AIGAMERIA_API_KEY as a Cloudflare Worker Secret on ravanplus-chat (Workers & Pages → ravanplus-chat → Settings → Variables and Secrets → Secret), then rerun Worker deploy. Never paste the key into chat or commit it."
+            {
+              echo "### Central AI Gateway key is not active"
+              echo ""
+              echo "- Add **AIGAMERIA_API_KEY** as a **Cloudflare Worker Secret** on **ravanplus-chat**: Workers & Pages → ravanplus-chat → Settings → Variables and Secrets → Add → Type **Secret**."
+              echo "- Then rerun **Worker deploy** and require \`/health\` to report \`ai:true\` and \`gateway:true\` before declaring the integration successful."
+              echo "- Do not paste the key into chat, a commit, a log or an issue."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

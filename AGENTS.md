@@ -116,8 +116,11 @@ reference implementation.
   assessment, Academy and future smart features — goes through `server/aiGateway.ts` only:
   base URL `https://aigameria.com/v1`, endpoint `/chat/completions`, default model `petros-auto`,
   OpenAI-compatible Chat Completions. No module may call another AI service directly. The key is
-  `AIGAMERIA_API_KEY`, a backend secret only (Worker secret synced by *Worker deploy*, or Node env);
-  it must never reach the browser bundle, a prompt, a log line, a test fixture or a commit.
+  `AIGAMERIA_API_KEY`, a backend secret only — a Cloudflare Worker Secret on the production Worker
+  `ravanplus-chat` (optionally mirrored from a GitHub secret by *Worker deploy*), or Node env; it
+  must never reach the browser bundle, a prompt, a log line, a test fixture or a commit.
+  `docs/owner-actions.md` is the owner runbook; `/health` must report `ai:true` and `gateway:true`
+  before the integration is called successful.
   `AIGAMERIA_MODEL` (and optional `AIGAMERIA_BASE_URL`) are backend settings, so the default model
   changes without code. Conversation history, system prompts and room prompts are preserved per
   module; the transport handles Persian/UTF-8, JSON and SSE streaming, timeouts, bounded retries,

@@ -85,7 +85,7 @@ A realistic adult female psychologist for RavanPlus:
 
 ## 6. Blockers record
 
-- `AIGAMERIA_API_KEY` is not configured as a GitHub repository secret (latest Worker deploy log shows the sync step skipped it); the live Worker reports `ai:false, gateway:false`. This blocks live Persian model validation, not the Noor asset work.
+- `AIGAMERIA_API_KEY` is not configured as a Cloudflare Worker Secret on `ravanplus-chat` (the live Worker reports `ai:false, gateway:false`; owner steps in `docs/owner-actions.md`). This blocks live Persian model validation, not the Noor asset work.
 - MetaHuman creation requires Unreal Engine 5.6+ on a desktop with a GPU; no such machine is available in this chat environment.
 - No physical phone test has been run yet for either avatar.
 
