@@ -70,8 +70,12 @@ const answer = (text: string, room: string | null = null) =>
 
 /** Enter in the field sends; Shift+Enter was pressed before it in its own test. */
 async function sendMessage(page: Page, text: string) {
-  await page.locator('#companion-input').fill(text);
-  await page.locator('#companion-input').press('Enter');
+  const input = page.locator('#companion-input');
+  await input.fill(text);
+  // Wait for React to commit the draft: Enter's handler reads that state, and
+  // pressing it in the same tick as fill can otherwise see an empty draft.
+  await expect(input.locator('xpath=ancestor::form').locator('button[type="submit"]')).toBeEnabled();
+  await input.press('Enter');
 }
 
 test('a failed request is an error with a retry, never an answer', async ({ page }) => {
@@ -244,6 +248,7 @@ test('Shift+Enter starts a new line, and Enter sends the whole message', async (
   await expect(input).toHaveValue('خط اول\nخط دوم');
   expect(bodies).toHaveLength(0);
 
+  await expect(input.locator('xpath=ancestor::form').locator('button[type="submit"]')).toBeEnabled();
   await input.press('Enter');
   await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
   expect(bodies).toHaveLength(1);
@@ -411,6 +416,9 @@ test('two submits in the same tick send only one request', async ({ page }) => {
 
   await page.goto('/#/chat');
   await page.locator('#companion-input').fill('پیام تکراری');
+  await expect(
+    page.locator('#companion-input').locator('xpath=ancestor::form').locator('button[type="submit"]'),
+  ).toBeEnabled();
   await page.locator('#companion-input').evaluate((el) => {
     const input = el as HTMLTextAreaElement;
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
@@ -473,8 +481,7 @@ test('a long Persian message is sent whole and fits a 360px screen', async ({ pa
   ).join(' ');
 
   await page.goto('/#/chat/trauma-grief');
-  await page.locator('#companion-input').fill(long);
-  await page.locator('#companion-input').press('Enter');
+  await sendMessage(page, long);
   await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
 
   expect(bodies).toHaveLength(1);
