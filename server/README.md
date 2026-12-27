@@ -53,8 +53,9 @@ local engine instead of inventing an answer.
 - Every AI request goes through RavanPlus's Central AI Gateway (`server/aiGateway.ts`):
   `https://aigameria.com/v1/chat/completions`, default model `petros-auto`, overridable from backend
   settings with `AIGAMERIA_MODEL`. No other AI provider is called.
-- `server/evaluateModels.ts` (`npm run eval:models`) runs synthetic scenarios through the gateway and
-  writes a report with a human rating column.
+- `server/evaluateModels.ts` (`npm run eval:models`) runs synthetic scenarios through the gateway (or
+  through the deployed Worker `/chat` with `EVAL_WORKER_URL`) and writes a report with a human rating
+  column.
 - The gateway rule, settings, HTTP contracts and where the key goes are in
   `docs/ai-provider-setup.md`.
 

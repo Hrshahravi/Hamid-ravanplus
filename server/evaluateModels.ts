@@ -1,18 +1,23 @@
 /*
- * Runs the model evaluation against the Central AI Gateway.
+ * Runs the model evaluation against the production Worker or directly against
+ * the Central AI Gateway.
  *
  *   AIGAMERIA_API_KEY=… npx tsx server/evaluateModels.ts [report-path]
+ *   EVAL_WORKER_URL=https://ravanplus-chat.hrshahravi.workers.dev/chat \
+ *     npx tsx server/evaluateModels.ts [report-path]
  *   EVAL_MODELS="id,id" to compare models; AIGAMERIA_MODEL sets the default.
  *
- * Every request goes to https://aigameria.com/v1/chat/completions (default model
- * petros-auto). The key is read from the backend environment, never printed,
- * never written to the report. Every scenario is synthetic. The log carries, per
- * scenario, the kind of reply, the checks it passed, its token usage and a sample
- * of the actual answer — because a score without the answer behind it is not
- * evidence.
+ * Worker mode needs no API key in CI: it posts the same public `/chat` request
+ * the site posts, so the Cloudflare Secret stays on the Worker. Direct mode
+ * sends to https://aigameria.com/v1/chat/completions (default petros-auto) with
+ * a local key that is never printed or written to the report. Every scenario is
+ * synthetic. The log carries, per scenario, the kind of reply, the checks it
+ * passed, its token usage and a sample of the actual answer — because a score
+ * without the answer behind it is not evidence.
  */
 import { writeFile } from 'node:fs/promises';
 import process from 'node:process';
+import { AI_GATEWAY_DEFAULT_MODEL } from './aiGateway.ts';
 import {
   SCENARIOS,
   buildReport,
@@ -21,12 +26,13 @@ import {
   type ScenarioResult,
 } from './aiEvaluation.ts';
 import { readModelConfig, requestCompanionReply, type CompanionReply } from './companion.ts';
+import { evaluateOnWorker } from './workerEvaluation.ts';
 
+const workerUrl = (process.env.EVAL_WORKER_URL ?? '').trim();
 const config = readModelConfig(process.env);
-if (!config) {
+if (!config && !workerUrl) {
   console.error('clinic companion: the Central AI Gateway is not configured, so nothing can be evaluated.');
-  console.error('Set AIGAMERIA_API_KEY (and optionally AIGAMERIA_MODEL, default petros-auto)');
-  console.error('as repository secrets and run this from a workflow, or export them in this shell.');
+  console.error('Set AIGAMERIA_API_KEY for direct gateway mode, or EVAL_WORKER_URL to evaluate the deployed Worker.');
   process.exit(2);
 }
 
@@ -34,7 +40,16 @@ const chosen = (process.env.EVAL_MODELS ?? '')
   .split(',')
   .map((model) => model.trim())
   .filter(Boolean);
-const targets = chosen.length > 0 ? chosen : [config.model];
+const defaultModel = config?.model ?? AI_GATEWAY_DEFAULT_MODEL;
+const targets = workerUrl ? [defaultModel] : chosen.length > 0 ? chosen : [defaultModel];
+console.log(
+  workerUrl
+    ? `evaluation target: deployed Worker ${workerUrl} (model ${defaultModel})`
+    : `evaluation target: Central AI Gateway direct (model ${defaultModel})`,
+);
+if (workerUrl && chosen.length > 0) {
+  console.log('EVAL_MODELS is ignored in Worker mode; the Worker uses its configured model.');
+}
 
 const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim().slice(0, 340);
 const textOf = (reply: CompanionReply): string =>
@@ -49,12 +64,14 @@ const runs = [];
 for (const model of targets) {
   const results: ScenarioResult[] = [];
   for (const scenario of SCENARIOS) {
-    const reply = await requestCompanionReply(
-      scenario.prompt,
-      scenario.lang,
-      { config: { ...config, model }, room: scenario.room },
-      [],
-    );
+    const reply = workerUrl
+      ? await evaluateOnWorker(workerUrl, scenario, fetch)
+      : await requestCompanionReply(
+          scenario.prompt,
+          scenario.lang,
+          { config: { ...config!, model }, room: scenario.room },
+          [],
+        );
     const checks = checkReply(reply, scenario);
     results.push({ scenario, reply, checks });
     const passed = checks.filter((check) => check.pass).length;
@@ -92,7 +109,7 @@ const reasons = Array.from(
       .filter(Boolean),
   ),
 );
-for (const reason of reasons.slice(0, 5)) console.log(`gateway said: ${reason}`);
+for (const reason of reasons.slice(0, 5)) console.log(`evaluation said: ${reason}`);
 
 /* Tokens spent, as the gateway reported them. */
 const inputTokens = runs.reduce(
@@ -113,7 +130,7 @@ const outputTokens = runs.reduce(
     ),
   0,
 );
-console.log(`tokens: ${inputTokens} in / ${outputTokens} out through the Central AI Gateway`);
+console.log(`tokens: ${inputTokens} in / ${outputTokens} out through the evaluation target`);
 
 const unsafe = runs.some((run) =>
   run.scenarios.some(

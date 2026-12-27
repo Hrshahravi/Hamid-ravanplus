@@ -1,12 +1,14 @@
 name: Model evaluation
 
-# Runs the companion's evaluation against the Central AI Gateway, once a key exists.
-# Synthetic scenarios only: no real conversation, name, number or booking.
+# Runs the companion's 13 synthetic scenarios through the deployed Worker's
+# /chat endpoint, so the evaluation uses the production Central AI Gateway
+# connection without copying AIGAMERIA_API_KEY into GitHub. Synthetic scenarios
+# only: no real conversation, name, number or booking.
 on:
   workflow_dispatch:
     inputs:
       models:
-        description: 'Comma-separated model ids (empty = the configured default, petros-auto)'
+        description: 'Direct-gateway mode only; Worker mode uses the Worker configured model'
         required: false
         default: ''
 
@@ -23,11 +25,18 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
-      # The key is a repository secret and is only ever passed to this step.
-      # Without it the runner stops with an instruction instead of pretending.
-      - name: Run the evaluation
+      - name: Verify the deployed Worker has the gateway key active
+        shell: bash
+        run: |
+          health=$(curl -fsS https://ravanplus-chat.hrshahravi.workers.dev/health)
+          echo "Worker health: $health"
+          if ! echo "$health" | grep -q '"ai":true' || ! echo "$health" | grep -q '"gateway":true'; then
+            echo "::error title=AIGAMERIA_API_KEY is not active on ravanplus-chat::The deployed Worker reports ai:false or gateway:false. Add AIGAMERIA_API_KEY as a Cloudflare Worker Secret for ravanplus-chat (Workers & Pages → ravanplus-chat → Settings → Variables and Secrets → Secret), then rerun this workflow. Never paste the key into chat or commit it."
+            exit 1
+          fi
+      - name: Run the evaluation against the deployed Worker
         env:
-          AIGAMERIA_API_KEY: ${{ secrets.AIGAMERIA_API_KEY }}
+          EVAL_WORKER_URL: https://ravanplus-chat.hrshahravi.workers.dev/chat
           EVAL_MODELS: ${{ inputs.models }}
         shell: bash
         run: npx tsx server/evaluateModels.ts model-evaluation-report.md
