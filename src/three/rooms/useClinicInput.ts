@@ -233,7 +233,7 @@ export function useClinicInput({
         return;
       }
       const locked = pointerLocked();
-      if (event.code === 'KeyE' || ((event.code === 'Enter' || event.code === 'Space') && (locked || !isInteractiveTarget(event.activeElement)))) {
+      if (event.code === 'KeyE' || ((event.code === 'Enter' || event.code === 'Space') && (locked || !isInteractiveTarget(document.activeElement)))) {
         if (event.repeat) return;
         void audio.start();
         player.interact();
