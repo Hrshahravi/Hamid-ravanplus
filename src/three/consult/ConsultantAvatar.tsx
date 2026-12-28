@@ -701,7 +701,7 @@ function Scene({
           profile (stronger on high), so balanced materials keep their sheen.
           Real shadows are replaced by the baked contact shadows in the set. */}
       <StageEnvironment
-        enabled={profile !== 'accessible'}
+        enabled
         intensity={profile === 'high' ? 0.58 : profile === 'balanced' ? 0.42 : 0.28}
       />
       <ambientLight intensity={0.34} color="#fff0dd" />
