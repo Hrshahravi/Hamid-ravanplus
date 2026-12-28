@@ -5,7 +5,6 @@ import {
   ceilingEdgeShade,
   ceilingPlaster,
   ceramicFor,
-  cornerShade,
   feltPanel,
   glassSurface,
   lightPool,
@@ -602,7 +601,6 @@ function RoomArchitecture({ room, frame }: { room: RoomDefinition; frame: Frame 
   const cove = litSurface(frame.light, 0.3);
   const baseShade = wallBaseShade();
   const topShade = ceilingEdgeShade();
-  const corner = cornerShade();
   const xMid = frame.into(4);
   const xOuter = frame.into(7.86);
   const xCorridor = frame.into(0.12);
@@ -712,13 +710,6 @@ function RoomArchitecture({ room, frame }: { room: RoomDefinition; frame: Frame 
           </mesh>
         </group>
       ))}
-      <mesh
-        material={corner}
-        position={[xCorridor, 1.68, zc - 4.04]}
-        rotation={[0, 0, 0]}
-      >
-        <planeGeometry args={[0.7, 3.1]} />
-      </mesh>
     </group>
   );
 }
@@ -753,7 +744,7 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
       <Bowl at={[centre[0], centre[1]]} y={0.53} color="#e4dcc8" />
       <Console at={[into(7.3), zc + 3.5]} facing={inward} width={1.7} />
       <ObjectGroup at={[into(7.3), zc + 3.5]} y={0.82} accent="#b9c0ac" />
-      <FloorLamp at={[into(2.3), zc + 2.9]} color={frame.light} />
+      <FloorLamp at={[into(4.2), zc - 2.6]} color={frame.light} />
       <Planter at={[into(2.3), zc - 3.2]} scale={1.15} leaf="#7f9782" />
       <SideTable at={[into(6.3), zc + 2.4]} />
       <TableLamp at={[into(6.3), zc + 2.4]} y={0.5} color={frame.light} />
@@ -1022,7 +1013,7 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
       {/* A monitor on the desk, angled to the psychologist and set to the side so
           it does not hide her from the doorway. */}
       <group position={[desk[0], 0.78, desk[1]]} rotation={[0, facingCorridor, 0]}>
-        <group position={[-0.78, 0, 0]}>
+        <group position={[0.62, 0, 0]}>
           <mesh material={darkWoodFor()} position={[0, 0.012, 0]} castShadow>
             <boxGeometry args={[0.34, 0.024, 0.22]} />
           </mesh>
