@@ -120,7 +120,11 @@ export function ClinicHud({
               : 'WASD walks · click to capture mouse · E opens a door'}
       </p>
 
-      <div className="pointer-events-none absolute end-3 top-3 z-20 flex items-center gap-2" data-clinic-ui>
+      <div
+        className="pointer-events-none absolute flex items-center gap-2"
+        style={{ top: '0.75rem', insetInlineEnd: '0.75rem', zIndex: 40 }}
+        data-clinic-ui
+      >
         <button
           type="button"
           onClick={() => changeSound(!soundOn)}
@@ -147,11 +151,16 @@ export function ClinicHud({
         <div
           data-clinic-ui
           style={{
+            position: 'absolute',
+            top: '4.5rem',
+            insetInlineEnd: '0.75rem',
+            zIndex: 60,
             width: 'min(20rem, calc(100% - 1.5rem))',
-            maxHeight: 'calc(100% - 4.75rem)',
+            maxHeight: 'calc(100% - 5.5rem)',
+            overflowY: 'auto',
             touchAction: 'pan-y',
           }}
-          className="pointer-events-auto absolute end-3 top-14 z-40 space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#07100f]/95 p-4 text-slate-100 shadow-2xl backdrop-blur-xl"
+          className="pointer-events-auto space-y-3 overscroll-contain rounded-2xl border border-white/15 bg-[#07100f]/95 p-4 text-slate-100 shadow-2xl backdrop-blur-xl"
         >
           <p className="text-sm font-semibold text-slate-50">{fa ? 'کنترل‌های کلینیک' : 'Clinic controls'}</p>
           {isTouch ? (

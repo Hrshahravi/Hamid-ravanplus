@@ -559,6 +559,10 @@ export function roomsToMount(
   roomId = roomAtPosition(x, z),
 ): string[] {
   if (roomId) return [roomId];
+  // In the lobby the rooms are still behind the lobby wall and the corridor
+  // mouth: wait until the visitor has walked a few steps towards the corridor
+  // before paying for eight room interiors, then stream them in before arrival.
+  if (z > ROOMS_NEAR + 4) return [];
   const raw = Math.floor((ROOMS_NEAR - z) / ROOM_DEPTH);
   const slot = Math.min(3, Math.max(0, raw));
   const result = ROOMS.filter((room) => roomSlot(room.id) === slot).map((room) => room.id);

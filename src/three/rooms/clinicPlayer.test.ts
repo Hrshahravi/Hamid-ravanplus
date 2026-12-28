@@ -161,6 +161,9 @@ test('nearby room streaming keeps interiors affordable', () => {
   assert.equal(lowNearBoundary.length, 2);
   const highNearBoundary = roomsToMount(0, 5.2, 'high');
   assert.ok(highNearBoundary.length >= lowNearBoundary.length);
+
+  assert.deepEqual(roomsToMount(0, 18.6, 'high'), []);
+  assert.equal(roomsToMount(0, 16.5, 'balanced').length, 2);
 });
 
 test('every room has a collision-free viewpoint inside it for its name', () => {
