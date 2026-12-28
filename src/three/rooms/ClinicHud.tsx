@@ -146,7 +146,12 @@ export function ClinicHud({
       {controlsOpen && (
         <div
           data-clinic-ui
-          className="absolute end-3 top-16 z-30 w-[min(20rem,calc(100%-1.5rem))] space-y-3 rounded-2xl border border-white/15 bg-[#07100f]/95 p-4 text-slate-100 shadow-2xl backdrop-blur-xl"
+          style={{
+            width: 'min(20rem, calc(100% - 1.5rem))',
+            maxHeight: 'calc(100% - 4.75rem)',
+            touchAction: 'pan-y',
+          }}
+          className="pointer-events-auto absolute end-3 top-14 z-40 space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#07100f]/95 p-4 text-slate-100 shadow-2xl backdrop-blur-xl"
         >
           <p className="text-sm font-semibold text-slate-50">{fa ? 'کنترل‌های کلینیک' : 'Clinic controls'}</p>
           {isTouch ? (
@@ -299,7 +304,7 @@ export function ClinicHud({
               void audio.start();
               player.interact();
             }}
-            className="pointer-events-auto inline-flex min-h-[44px] max-w-[calc(100%-1rem)] items-center justify-center rounded-2xl border border-sky-200/50 bg-[#07100f]/90 px-4 text-sm font-medium text-slate-50 shadow-xl backdrop-blur-xl hover:bg-white/10"
+            className="pointer-events-auto inline-flex min-h-[44px] max-w-[calc(100%_-_1rem)] items-center justify-center rounded-2xl border border-sky-200/50 bg-[#07100f]/90 px-4 text-sm font-medium text-slate-50 shadow-xl backdrop-blur-xl hover:bg-white/10"
           >
             {prompt}
           </button>

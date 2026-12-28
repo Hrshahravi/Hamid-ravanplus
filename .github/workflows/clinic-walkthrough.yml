@@ -1,0 +1,64 @@
+name: Clinic walkthrough
+
+# Records a continuous first-person walk through the walkable clinic and keeps
+# the video and storyboard frames on a branch of their own. It never deploys.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/three/rooms/**'
+      - 'src/components/RoomsExperience.tsx'
+      - 'scripts/recordClinicWalk.mjs'
+      - '.github/workflows/clinic-walkthrough.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: clinic-walkthrough
+  cancel-in-progress: true
+
+jobs:
+  walk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Serve the production build
+        run: |
+          npx vite preview --port 4173 --strictPort --host 127.0.0.1 > preview.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "preview server did not start" >&2
+          cat preview.log >&2
+          exit 1
+      - name: Record the walk
+        run: node scripts/recordClinicWalk.mjs
+      - name: Upload the walkthrough
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinic-walkthrough
+          path: clinic-walkthrough
+          retention-days: 14
+      - name: Publish the walkthrough
+        if: always()
+        run: |
+          if [ ! -d clinic-walkthrough ]; then echo "nothing to publish"; exit 0; fi
+          git config user.name "clinic walkthrough"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -B clinic-walkthrough
+          git add -f clinic-walkthrough
+          git commit -m "The clinic walk, as recorded" || echo "nothing to publish"
+          git push --force origin clinic-walkthrough
