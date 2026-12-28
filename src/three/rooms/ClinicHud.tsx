@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { Move, MousePointer2, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { Move, Settings, Volume2, VolumeX, X } from 'lucide-react';
 import type { LocaleCode } from '../../types/mindsync';
 import { ROOMS } from './roomsData';
 import type { ClinicPlayer, ControlLayout, Handedness } from './clinicPlayer';
@@ -31,7 +31,6 @@ export function ClinicHud({
   pointerLocked,
   controlsOpen,
   onControlsOpen,
-  onCaptureMouse,
   stickVisual,
 }: {
   lang: LocaleCode;
@@ -42,7 +41,6 @@ export function ClinicHud({
   pointerLocked: boolean;
   controlsOpen: boolean;
   onControlsOpen: (open: boolean) => void;
-  onCaptureMouse: () => void;
   stickVisual: { current: StickVisual };
 }) {
   const fa = lang === 'fa';
@@ -156,28 +154,28 @@ export function ClinicHud({
             insetInlineEnd: '0.75rem',
             zIndex: 60,
             width: 'min(20rem, calc(100% - 1.5rem))',
-            maxHeight: 'calc(100% - 5.5rem)',
+            maxHeight: 'calc(100% - 5rem)',
             overflowY: 'auto',
             touchAction: 'pan-y',
           }}
-          className="pointer-events-auto space-y-3 overscroll-contain rounded-2xl border border-white/15 bg-[#07100f]/95 p-4 text-slate-100 shadow-2xl backdrop-blur-xl"
+          className="pointer-events-auto space-y-2 overscroll-contain rounded-2xl border border-white/15 bg-[#07100f]/95 p-3 text-slate-100 shadow-2xl backdrop-blur-xl"
         >
           <p className="text-sm font-semibold text-slate-50">{fa ? 'کنترل‌های کلینیک' : 'Clinic controls'}</p>
           {isTouch ? (
             <p className="text-xs leading-relaxed text-slate-200">
               {layout === 'one'
                 ? fa
-                  ? 'یک‌انگشتی: پایین صفحه را بکشید تا راه بروید، بالا را برای نگاه. روی در یا دکمه باز کردن بزنید.'
-                  : 'One-thumb: drag the lower part to walk and the upper part to look. Tap a door or the prompt to open it.'
+                  ? 'یک‌انگشتی: پایین را بکشید تا راه بروید، بالا را برای نگاه. روی در یا دکمه باز کردن بزنید.'
+                  : 'One-thumb: lower area walks, upper area looks. Tap a door or the prompt.'
                 : fa
                   ? 'دو انگشتی: ناحیه دست شما راه‌رفتن و ناحیه دیگر نگاه است. روی در یا دکمه باز کردن بزنید.'
-                  : 'Two-thumb: your hand side walks and the other side looks. Tap a door or the prompt to open it.'}
+                  : 'Two-thumb: your hand side walks, the other side looks. Tap a door or the prompt.'}
             </p>
           ) : (
             <p className="text-xs leading-relaxed text-slate-200">
               {fa
                 ? 'با WASD یا کلیدهای جهت راه بروید. با ماوس یا کشیدن نگاه کنید. E یا Enter در نزدیک را باز می‌کند و Esc ماوس را آزاد می‌کند.'
-                : 'Walk with WASD or the arrow keys. Look with the mouse or drag. E or Enter opens a nearby door; Esc releases the mouse.'}
+                : 'WASD/arrows walk. Mouse or drag looks. E or Enter opens a nearby door; Esc releases the mouse.'}
             </p>
           )}
 
@@ -208,6 +206,7 @@ export function ClinicHud({
                   type="button"
                   onClick={() => changeLayout(mode)}
                   aria-pressed={layout === mode}
+                  data-testid={`clinic-layout-${mode}`}
                   className={`inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-medium ${
                     layout === mode
                       ? 'border-sky-200/70 bg-sky-200/15 text-slate-50'
@@ -233,6 +232,7 @@ export function ClinicHud({
                     type="button"
                     onClick={() => changeHand(side)}
                     aria-pressed={hand === side}
+                    data-testid={`clinic-hand-${side}`}
                     className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border px-2 text-xs font-medium ${
                       hand === side
                         ? 'border-sky-200/70 bg-sky-200/15 text-slate-50'
@@ -245,24 +245,6 @@ export function ClinicHud({
               </div>
             )}
           </div>
-
-          {!isTouch && (
-            <button
-              type="button"
-              onClick={onCaptureMouse}
-              data-testid="clinic-capture-mouse"
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3 text-xs font-medium text-slate-100 hover:bg-white/10"
-            >
-              <MousePointer2 aria-hidden="true" className="h-4 w-4" />
-              {pointerLocked
-                ? fa
-                  ? 'ماوس گرفته شد — Esc برای آزادسازی'
-                  : 'Mouse captured — Esc releases'
-                : fa
-                  ? 'گرفتن ماوس برای چرخش نگاه'
-                  : 'Capture mouse for mouse-look'}
-            </button>
-          )}
         </div>
       )}
 

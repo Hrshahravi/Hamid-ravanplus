@@ -80,7 +80,8 @@ test('the clinic can be walked, a door can be opened and the room follows', asyn
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await page.getByRole('button', { name: /One-thumb|یک‌انگشتی/ }).click();
+  await expect(page.getByTestId('clinic-layout-one')).toBeVisible();
+  await page.getByTestId('clinic-layout-one').click();
   await page.waitForFunction(
     () => {
       const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { state: () => { speed: number; layout: string } } }).__RAVANPLUS_CLINIC__;

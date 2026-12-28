@@ -2276,20 +2276,6 @@ export default function RoomsScene({
   );
   const handlePointerLock = useCallback((locked: boolean) => setPointerLocked(locked), []);
   const handleEscape = useCallback(() => setControlsOpen(false), []);
-  const captureMouse = useCallback(() => {
-    const canvas = containerRef.current?.querySelector('canvas') as
-      | (HTMLCanvasElement & { requestPointerLock?: () => Promise<void> | void })
-      | null;
-    if (!canvas) return;
-    try {
-      const result = canvas.requestPointerLock?.();
-      if (result && typeof (result as Promise<void>).catch === 'function') {
-        (result as Promise<void>).catch(() => undefined);
-      }
-    } catch {
-      // Drag-to-look remains available when pointer lock is refused.
-    }
-  }, []);
 
   useClinicInput({
     container: containerRef,
@@ -2428,7 +2414,6 @@ export default function RoomsScene({
             pointerLocked={pointerLocked}
             controlsOpen={controlsOpen}
             onControlsOpen={setControlsOpen}
-            onCaptureMouse={captureMouse}
             stickVisual={stickVisual}
           />
         )}
