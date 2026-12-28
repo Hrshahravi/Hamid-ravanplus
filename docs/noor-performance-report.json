@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2026-12-28T01:09:41.188Z",
+  "measuredAt": "2026-12-28T01:13:55.678Z",
   "environment": "GitHub Actions Chromium, headless, software WebGL (SwiftShader) unless reported otherwise",
   "physicalDevice": false,
   "targetFrameRates": {
@@ -14,11 +14,11 @@
         "height": 844
       },
       "hash": "/chat",
-      "frames": 136,
+      "frames": 74,
       "seconds": 5,
-      "fps": 27.2,
-      "avgFrameMs": 37.3,
-      "p95FrameMs": 50,
+      "fps": 14.8,
+      "avgFrameMs": 69.2,
+      "p95FrameMs": 83.4,
       "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "deviceMemory": 16,
       "hardwareConcurrency": 4,
@@ -28,8 +28,8 @@
         "height": 230
       },
       "memory": {
-        "usedJSHeapMB": 51,
-        "totalJSHeapMB": 61
+        "usedJSHeapMB": 87,
+        "totalJSHeapMB": 93
       },
       "errors": []
     },
@@ -40,11 +40,11 @@
         "height": 800
       },
       "hash": "/chat",
-      "frames": 113,
+      "frames": 63,
       "seconds": 5,
-      "fps": 22.6,
-      "avgFrameMs": 44.9,
-      "p95FrameMs": 50.1,
+      "fps": 12.6,
+      "avgFrameMs": 80.9,
+      "p95FrameMs": 100,
       "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "deviceMemory": 16,
       "hardwareConcurrency": 4,
@@ -54,7 +54,7 @@
         "height": 224
       },
       "memory": {
-        "usedJSHeapMB": 87,
+        "usedJSHeapMB": 82,
         "totalJSHeapMB": 93
       },
       "errors": []
@@ -66,11 +66,11 @@
         "height": 844
       },
       "hash": "/consult",
-      "frames": 125,
+      "frames": 64,
       "seconds": 5,
-      "fps": 25,
-      "avgFrameMs": 40.5,
-      "p95FrameMs": 50.1,
+      "fps": 12.8,
+      "avgFrameMs": 80.2,
+      "p95FrameMs": 150,
       "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "deviceMemory": 16,
       "hardwareConcurrency": 4,
