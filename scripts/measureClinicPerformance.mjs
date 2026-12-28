@@ -108,25 +108,33 @@ try {
     const loadStarted = Date.now();
     await page.goto(`${base}#/rooms`, { waitUntil: 'load', timeout: 60000 });
     await page.waitForSelector('[data-testid="clinic-scene"]', { timeout: 90000 });
+    await page.waitForFunction(
+      () => window.__RAVANPLUS_CLINIC__ && typeof window.__RAVANPLUS_CLINIC__.visitRoom === 'function',
+      undefined,
+      { timeout: 30000 },
+    );
     const loadingMs = Date.now() - loadStarted;
     await page.waitForTimeout(4000);
     report.views.push({
-      ...(await measure(page, 'corridor', name)),
+      ...(await measure(page, 'lobby', name)),
       loadingMs,
       errors: [...errors],
     });
+    await page.evaluate(() => window.__RAVANPLUS_CLINIC__.setPose({ x: 0, z: 6, yaw: 0, pitch: 0 }));
+    await page.waitForTimeout(2600);
+    report.views.push({
+      ...(await measure(page, 'corridor', name)),
+      loadingMs: null,
+      errors: [...errors],
+    });
     for (const id of ROOM_IDS) {
-      await page.getByTestId(`room-${id}`).click();
-      await page.waitForSelector('[data-testid="rooms-active"]', { timeout: 15000 });
-      await page.waitForTimeout(2200);
+      await page.evaluate((roomId) => window.__RAVANPLUS_CLINIC__.visitRoom(roomId), id);
+      await page.waitForTimeout(2600);
       report.views.push({
         ...(await measure(page, `room:${id}`, name)),
         loadingMs: null,
         errors: [...errors],
       });
-      await page.getByTestId('rooms-back').click();
-      await page.waitForSelector('[data-testid="rooms-active"]', { state: 'detached', timeout: 10000 });
-      await page.waitForTimeout(500);
     }
     await context.close();
   }

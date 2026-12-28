@@ -70,25 +70,35 @@ test('screenshot the clinic corridor and the eight rooms', async ({ page }, test
   await page.goto('/');
   await page.getByRole('button', { name: /Rooms|اتاق/ }).first().click();
   await expect(page.getByTestId('clinic-scene')).toBeVisible();
+  await page.waitForFunction(
+    () => Boolean((window as unknown as { __RAVANPLUS_CLINIC__?: unknown }).__RAVANPLUS_CLINIC__),
+    undefined,
+    { timeout: 30000 },
+  );
 
   testInfo.annotations.push({
     type: 'webgl',
     description: (await page.locator('canvas').count()) > 0 ? 'canvas mounted' : 'no canvas',
   });
 
-  await testInfo.attach('shot-clinic-corridor.png', {
-    body: await page.screenshot({ fullPage: false }),
+  const scene = page.getByTestId('clinic-scene');
+  await scene.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(3000);
+  await testInfo.attach('shot-clinic-lobby.png', {
+    body: await scene.screenshot(),
     contentType: 'image/png',
   });
 
   for (const id of CLINIC_ROOMS) {
-    await page.getByTestId(`room-${id}`).click();
-    await expect(page.getByTestId('rooms-active')).toBeVisible();
+    await page.evaluate((roomId) => {
+      const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { visitRoom: (id: string) => boolean } }).__RAVANPLUS_CLINIC__;
+      hook?.visitRoom(roomId);
+    }, id);
+    await page.waitForTimeout(1400);
+    await scene.scrollIntoViewIfNeeded();
     await testInfo.attach(`shot-clinic-${id}.png`, {
-      body: await page.screenshot({ fullPage: false }),
+      body: await scene.screenshot(),
       contentType: 'image/png',
     });
-    await page.getByTestId('rooms-back').click();
-    await expect(page.getByTestId('rooms-active')).toHaveCount(0);
   }
 });

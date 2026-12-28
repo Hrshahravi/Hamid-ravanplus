@@ -49,6 +49,7 @@ export function RoomsExperience({
 }) {
   const [profile, setProfile] = useState<QualityProfile>('accessible');
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [physicalRoomId, setPhysicalRoomId] = useState<string | null>(null);
 
   useEffect(() => {
     setProfile(isWebGLAvailable() ? detectQualityProfile() : 'accessible');
@@ -61,6 +62,8 @@ export function RoomsExperience({
   const activeConsultant = activeRoom ? consultantForRoom(activeRoom.id) : null;
   const enterLabel = lang === 'fa' ? 'ورود' : 'Enter';
   const backLabel = lang === 'fa' ? 'بازگشت به راهرو' : 'Back to the corridor';
+  const walkMode = profile !== 'accessible';
+  const insideActiveRoom = walkMode && physicalRoomId !== null && physicalRoomId === activeRoomId;
 
   return (
     <section aria-labelledby="rooms-title" className="space-y-5" data-testid="rooms-experience">
@@ -70,8 +73,8 @@ export function RoomsExperience({
         </h2>
         <p className="text-sm text-[var(--text-muted-warm)]">
           {lang === 'fa'
-            ? 'یک راهرو و هشت اتاق. روی هر در ورودی ضربه بزنید تا وارد شوید.'
-            : 'One corridor and eight rooms. Open a doorway to step inside.'}
+            ? 'از پذیرش وارد شوید، در راهرو قدم بزنید و هر اتاق را از درِ خودش باز کنید. روی گوشی با کشیدن انگشت راه بروید و نگاه کنید؛ روی رایانه با WASD و ماوس.'
+            : 'Enter at reception, walk the corridor and open each room through its own door. On a phone drag to walk and look; on a computer use WASD and the mouse.'}
         </p>
       </div>
 
@@ -99,8 +102,10 @@ export function RoomsExperience({
           <RoomsScene
             lang={lang}
             profile={profile as Exclude<QualityProfile, 'accessible'>}
-            activeRoomId={activeRoomId}
-            onSelect={setActiveRoomId}
+            onRoomChange={(roomId) => {
+              setPhysicalRoomId(roomId);
+              setActiveRoomId(roomId);
+            }}
             onQualityChange={setProfile}
           />
           </Suspense>
@@ -131,13 +136,30 @@ export function RoomsExperience({
             </div>
             <button
               type="button"
-              onClick={() => setActiveRoomId(null)}
+              onClick={() => {
+                setActiveRoomId(null);
+              }}
               data-testid="rooms-back"
               className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 px-4 py-2 text-sm font-medium text-slate-100 hover:bg-white/10"
             >
-              {backLabel}
+              {walkMode ? (lang === 'fa' ? 'بستن جزئیات' : 'Hide details') : backLabel}
             </button>
           </div>
+
+          {walkMode && (
+            <p
+              data-testid="rooms-walk-hint"
+              className="rounded-xl border border-sky-200/25 bg-sky-200/10 p-3 text-xs leading-relaxed text-slate-100"
+            >
+              {insideActiveRoom
+                ? lang === 'fa'
+                  ? 'شما در این اتاق هستید. برای بازگشت به راهرو از درِ همین اتاق بیرون بروید.'
+                  : 'You are in this room. Leave through its door to return to the corridor.'
+                : lang === 'fa'
+                  ? 'این اطلاعات اتاق است. برای ورود، در راهرو به سمت درِ این اتاق بروید و آن را باز کنید.'
+                  : 'Room information. To go inside, walk down the corridor to this room’s door and open it.'}
+            </p>
+          )}
 
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-slate-200">

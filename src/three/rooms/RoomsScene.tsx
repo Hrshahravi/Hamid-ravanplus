@@ -4,6 +4,13 @@ import * as THREE from 'three';
 import { LocaleCode } from '../../types/mindsync';
 import { QUALITY_SETTINGS, QualityProfile } from '../quality';
 import { QualityWatcher, RenderScaleSync } from '../QualitySync';
+import { ClinicAudio } from './clinicAudio';
+import { ClinicHud } from './ClinicHud';
+import { ClinicPlayer } from './clinicPlayer';
+import { createClinicWorld, roomsToMount, viewPoseForRoom, type ClinicPose } from './clinicWorld';
+import { PlayerRig, type PlayerStatus } from './PlayerRig';
+import { RoomDoor } from './RoomDoor';
+import { useClinicInput, type StickVisual } from './useClinicInput';
 
 const keepProfile = () => {};
 import {
@@ -1445,6 +1452,7 @@ const Room = memo(function Room({
   shadows,
   shadowMapSize,
   onEnter,
+  player,
 }: {
   room: RoomDefinition;
   side: -1 | 1;
@@ -1455,6 +1463,7 @@ const Room = memo(function Room({
   shadows: boolean;
   shadowMapSize: number;
   onEnter: (id: string) => void;
+  player: ClinicPlayer;
 }) {
   const zc = roomCenterZ(slot);
   const half = ROOM_DEPTH / 2;
@@ -1552,21 +1561,16 @@ const Room = memo(function Room({
       <Box size={[0.2, 0.08, 2.7]} position={[wallX, 1, windowZ]} look={{ color: DARK_WOOD_HEX }} />
       <Box size={[0.2, 1.5, 0.07]} position={[wallX, 1.75, windowZ]} look={{ color: DARK_WOOD_HEX }} />
 
-      {/* Glass door, its frame, the pull and the blade sign above it. */}
-      <Pane size={[1.7, 1.95]} position={[wallX, 1.05, doorZ]} rotation={[0, (side * Math.PI) / 2, 0]} opacity={0.06} />
+      {/* The physical walnut-and-glass door, hinged to swing into the room. */}
       <Box size={[0.2, 2.1, 0.12]} position={[wallX, 1.05, doorZ - 0.9]} look={{ color: DARK_WOOD_HEX }} />
       <Box size={[0.2, 2.1, 0.12]} position={[wallX, 1.05, doorZ + 0.9]} look={{ color: DARK_WOOD_HEX }} />
       <Box size={[0.2, 0.12, 1.92]} position={[wallX, 2.16, doorZ]} look={{ color: DARK_WOOD_HEX }} />
-      <Box
-        size={[0.05, 0.74, 0.05]}
-        position={[into(-0.15), 1.15, doorZ - 0.62]}
-        look={{ color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.3 }}
-      />
       <Box
         size={[0.05, 0.09, 1.5]}
         position={[into(0.11), 2.3, doorZ]}
         look={{ color: room.accentHex, emissive: room.accentHex, emissiveIntensity: 1.6 }}
       />
+      <RoomDoor roomId={room.id} player={player} />
 
       {/* Window to the outside: clear glazing in a timber frame, a stone sill,
           a bronze curtain rail and two pleated sheer drapes. */}
@@ -1688,12 +1692,28 @@ function SlatCeiling() {
   return <primitive object={ceiling} />;
 }
 
-/** A small read-only probe the performance workflow uses to record GPU cost. */
-function ClinicMetrics({ profile }: { profile: Exclude<QualityProfile, 'accessible'> }) {
+/** A small probe the performance workflow and automated tests use. */
+function ClinicMetrics({
+  profile,
+  player,
+}: {
+  profile: Exclude<QualityProfile, 'accessible'>;
+  player: ClinicPlayer;
+}) {
   const gl = useThree((state) => state.gl);
   useEffect(() => {
     const target = window as unknown as {
-      __RAVANPLUS_CLINIC__?: { snapshot: () => Record<string, unknown> };
+      __RAVANPLUS_CLINIC__?: {
+        snapshot: () => Record<string, unknown>;
+        state: () => Record<string, unknown>;
+        setPose: (pose: ClinicPose) => void;
+        visitRoom: (roomId: string) => boolean;
+        interact: () => { roomId: string; opening: boolean } | null;
+        toggleDoor: (roomId: string, force?: boolean) => boolean;
+        setSpeed: (speed: number) => void;
+        setLayout: (layout: 'two' | 'one') => void;
+        setHand: (hand: 'left' | 'right') => void;
+      };
     };
     target.__RAVANPLUS_CLINIC__ = {
       snapshot: () => ({
@@ -1705,12 +1725,25 @@ function ClinicMetrics({ profile }: { profile: Exclude<QualityProfile, 'accessib
         programs: gl.info.programs?.length ?? 0,
         pixelRatio: gl.getPixelRatio(),
         shadows: gl.shadowMap.enabled,
+        player: player.snapshot(),
       }),
+      state: () => player.snapshot(),
+      setPose: (pose) => player.setPose(pose),
+      visitRoom: (roomId) => {
+        if (!ROOMS.some((room) => room.id === roomId)) return false;
+        player.setPose(viewPoseForRoom(roomId));
+        return true;
+      },
+      interact: () => player.interact(),
+      toggleDoor: (roomId, force = true) => player.toggleDoor(roomId, force),
+      setSpeed: (speed) => player.setSpeed(speed),
+      setLayout: (layout) => player.setLayout(layout),
+      setHand: (hand) => player.setHand(hand),
     };
     return () => {
       delete target.__RAVANPLUS_CLINIC__;
     };
-  }, [gl, profile]);
+  }, [gl, profile, player]);
   return null;
 }
 
@@ -2183,44 +2216,102 @@ function ClinicCamera({ view }: { view: View }) {
 export default function RoomsScene({
   lang,
   profile,
-  activeRoomId,
-  onSelect,
+  onRoomChange,
   onFailure,
   onQualityChange,
 }: {
   lang: LocaleCode;
   profile: Exclude<QualityProfile, 'accessible'>;
-  activeRoomId: string | null;
-  onSelect: (id: string | null) => void;
+  onRoomChange?: (roomId: string | null) => void;
   onFailure?: () => void;
   onQualityChange?: (profile: Exclude<QualityProfile, 'accessible'>) => void;
 }) {
-  const [slot, setSlot] = useState(0);
-  const [lost, setLost] = useState(false);
   const quality = QUALITY_SETTINGS[profile];
-  // One stable handler, so a memoised room is not rebuilt when the scene
-  // re-renders for an unrelated reason.
-  const handleEnter = useCallback(
-    (id: string) => onSelect(id === activeRoomId ? null : id),
-    [onSelect, activeRoomId],
+  const [lost, setLost] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
+  const [pointerLocked, setPointerLocked] = useState(false);
+  const [isTouch, setIsTouch] = useState(false);
+  const world = useMemo(() => createClinicWorld(), []);
+  const player = useMemo(() => new ClinicPlayer(world), [world]);
+  const [audio] = useState(() => new ClinicAudio());
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const stickVisual = useRef<StickVisual>({ base: null, knob: null });
+  const [status, setStatus] = useState<PlayerStatus>(() => ({
+    roomId: null,
+    zone: 'lobby',
+    nearDoor: null,
+    mounted: roomsToMount(player.x, player.z, profile, player.roomId).sort(),
+  }));
+
+  useEffect(
+    () => () => {
+      audio.stop();
+      if (document.pointerLockElement && containerRef.current?.contains(document.pointerLockElement)) {
+        document.exitPointerLock?.();
+      }
+    },
+    [audio],
   );
-  const activeRoom = activeRoomId ? ROOMS.find((room) => room.id === activeRoomId) ?? null : null;
-  const view: View = activeRoom ? { kind: 'room', id: activeRoom.id } : { kind: 'corridor', slot };
-  const place = activeRoom
-    ? lang === 'fa'
-      ? activeRoom.nameFa
-      : activeRoom.nameEn
-    : slot === 0
-      ? lang === 'fa'
-        ? 'لابی · ورودی'
-        : 'Lobby · entrance'
-      : lang === 'fa'
-        ? `راهرو · ایستگاه ${slot} از ۴`
-        : `Corridor · stop ${slot} of 4`;
+
+  useEffect(() => {
+    const query = window.matchMedia('(pointer: coarse)');
+    const sync = () => setIsTouch(query.matches);
+    sync();
+    query.addEventListener?.('change', sync);
+    return () => query.removeEventListener?.('change', sync);
+  }, []);
+
+  const handleRoomChange = useCallback(
+    (roomId: string | null) => {
+      onRoomChange?.(roomId);
+    },
+    [onRoomChange],
+  );
+  const handleStatus = useCallback((next: PlayerStatus) => setStatus(next), []);
+  const handleSign = useCallback(
+    (id: string) => {
+      player.toggleDoor(id);
+    },
+    [player],
+  );
+  const handlePointerLock = useCallback((locked: boolean) => setPointerLocked(locked), []);
+  const handleEscape = useCallback(() => setControlsOpen(false), []);
+  const captureMouse = useCallback(() => {
+    const canvas = containerRef.current?.querySelector('canvas') as
+      | (HTMLCanvasElement & { requestPointerLock?: () => Promise<void> | void })
+      | null;
+    if (!canvas) return;
+    try {
+      const result = canvas.requestPointerLock?.();
+      if (result && typeof (result as Promise<void>).catch === 'function') {
+        (result as Promise<void>).catch(() => undefined);
+      }
+    } catch {
+      // Drag-to-look remains available when pointer lock is refused.
+    }
+  }, []);
+
+  useClinicInput({
+    container: containerRef,
+    stickVisual,
+    player,
+    audio,
+    enabled: !lost,
+    onPointerLockChange: handlePointerLock,
+    onEscape: handleEscape,
+  });
 
   return (
-    <div className="space-y-3" data-testid="clinic-scene">
-      <div className="relative h-[58vh] min-h-[360px] w-full overflow-hidden rounded-[28px] border border-white/10">
+    <div className="space-y-3">
+      <div
+        ref={containerRef}
+        data-testid="clinic-scene"
+        className="clinic-surface relative h-[64vh] min-h-[420px] w-full select-none overflow-hidden rounded-[28px] border border-white/10 bg-[#07100f]"
+        style={{ touchAction: 'none', overscrollBehavior: 'contain' }}
+        onPointerDownCapture={() => {
+          void audio.start();
+        }}
+      >
         {lost ? (
           <div
             role="alert"
@@ -2234,9 +2325,8 @@ export default function RoomsScene({
           <Canvas
             shadows={quality.shadows}
             dpr={quality.dpr[1]}
-            camera={{ position: [0, 1.75, 19.5], fov: 52, near: 0.1, far: 90 }}
+            camera={{ position: [0, 1.62, 18.6], fov: 62, near: 0.05, far: 90 }}
             gl={{ antialias: quality.antialias, powerPreference: profile === 'high' ? 'high-performance' : 'default' }}
-            onPointerMissed={() => onSelect(null)}
             onCreated={({ gl }) => {
               /*
                * One filmic curve for the whole clinic, with soft shadow edges and
@@ -2263,7 +2353,7 @@ export default function RoomsScene({
             <fog attach="fog" args={['#101410', 36, 84]} />
             <RenderScaleSync profile={profile} />
             <QualityWatcher profile={profile} onChange={onQualityChange ?? keepProfile} />
-            <ClinicMetrics profile={profile} />
+            <ClinicMetrics profile={profile} player={player} />
             <StudioLight
               intensity={profile === 'high' ? 0.58 : profile === 'balanced' ? 0.44 : 0.3}
             />
@@ -2298,69 +2388,39 @@ export default function RoomsScene({
                 room={room}
                 side={roomSide(room.id)}
                 slot={roomSlot(room.id)}
-                active={room.id === activeRoomId}
-                occupied={
-                  room.id === activeRoomId ||
-                  (!activeRoomId &&
-                    (slot === 0
-                      ? roomSlot(room.id) === 0
-                      : profile === 'high'
-                        ? Math.abs(roomSlot(room.id) - (slot - 1)) <= 1
-                        : roomSlot(room.id) === slot - 1))
-                }
+                active={status.roomId === room.id}
+                occupied={status.mounted.includes(room.id)}
                 detail={profile === 'high' ? 1 : profile === 'balanced' ? 0.85 : 0.45}
                 shadows={quality.shadows}
                 shadowMapSize={quality.shadowMapSize}
-                onEnter={handleEnter}
+                onEnter={handleSign}
+                player={player}
               />
             ))}
-            <ClinicCamera view={view} />
+            <PlayerRig
+              player={player}
+              audio={audio}
+              profile={profile}
+              onRoomChange={handleRoomChange}
+              onStatus={handleStatus}
+            />
           </Canvas>
         )}
 
-        {/* The name stays in one short pill, so the room itself keeps the frame. */}
-        <p className="pointer-events-none absolute inset-x-3 top-3 w-fit max-w-[70%] truncate rounded-xl border border-white/15 bg-[#07100f]/80 px-3 py-1.5 text-xs text-[var(--text-muted-warm)] backdrop-blur-xl">
-          {place}
-        </p>
-
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center justify-between gap-2">
-          {!activeRoom && (
-            <div className="pointer-events-auto flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onSelect(null);
-                  setSlot((prev) => (prev + 4) % 5);
-                }}
-                data-testid="corridor-prev"
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 bg-[#07100f]/70 px-3 text-sm text-slate-100 backdrop-blur-xl"
-              >
-                {lang === 'fa' ? 'قبلی' : 'Previous'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onSelect(null);
-                  setSlot((prev) => (prev + 1) % 5);
-                }}
-                data-testid="corridor-next"
-                className="inline-flex min-h-[44px] items-center rounded-xl border border-white/20 bg-[#07100f]/70 px-3 text-sm text-slate-100 backdrop-blur-xl"
-              >
-                {lang === 'fa' ? 'بعدی' : 'Next'}
-              </button>
-            </div>
-          )}
-          {activeRoom && (
-            <button
-              type="button"
-              onClick={() => onSelect(null)}
-              data-testid="corridor-back"
-              className="pointer-events-auto inline-flex min-h-[44px] items-center rounded-xl border border-white/20 bg-[#07100f]/70 px-3 text-sm text-slate-100 backdrop-blur-xl"
-            >
-              {lang === 'fa' ? 'بازگشت به راهرو' : 'Back to the corridor'}
-            </button>
-          )}
-        </div>
+        {!lost && (
+          <ClinicHud
+            lang={lang}
+            player={player}
+            audio={audio}
+            status={status}
+            isTouch={isTouch}
+            pointerLocked={pointerLocked}
+            controlsOpen={controlsOpen}
+            onControlsOpen={setControlsOpen}
+            onCaptureMouse={captureMouse}
+            stickVisual={stickVisual}
+          />
+        )}
       </div>
     </div>
   );

@@ -69,48 +69,72 @@ test('the corridor and the eight rooms, as they render', async ({ page }) => {
     await page.waitForTimeout(6000);
 
     notes.push(`canvases: ${await page.locator('canvas').count()}`);
+    await page.waitForFunction(
+      () => Boolean((window as unknown as { __RAVANPLUS_CLINIC__?: unknown }).__RAVANPLUS_CLINIC__),
+      undefined,
+      { timeout: 30000 },
+    );
     // Take the picture first, then insist it is the scene and not its fallback.
     await shootScene(page, '00-corridor-lobby');
     await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
 
-    // Every stop of the corridor, not only the one the page opens on.
-    for (let stop = 1; stop <= 4; stop += 1) {
-      await page.getByTestId('corridor-next').click();
+    const setPose = async (pose: { x: number; z: number; yaw: number; pitch: number }) => {
+      await page.evaluate((next) => {
+        (
+          window as unknown as {
+            __RAVANPLUS_CLINIC__: {
+              setPose: (p: { x: number; z: number; yaw: number; pitch: number }) => void;
+            };
+          }
+        ).__RAVANPLUS_CLINIC__.setPose(next);
+      }, pose);
+    };
+    const visitRoom = async (id: string) => {
+      const ok = await page.evaluate((roomId) => {
+        const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { visitRoom: (id: string) => boolean } }).__RAVANPLUS_CLINIC__;
+        return hook ? hook.visitRoom(roomId) : false;
+      }, id);
+      notes.push(`visit ${id}: ${ok}`);
+    };
+
+    // Walk the corridor itself at four positions — the same route the player walks.
+    const corridorStops = [
+      { x: 0, z: 12.2, yaw: 0, pitch: 0 },
+      { x: 0, z: 4.2, yaw: 0, pitch: 0 },
+      { x: 0, z: -4.4, yaw: 0, pitch: 0 },
+      { x: 0, z: -12.8, yaw: 0, pitch: -0.02 },
+    ];
+    for (let stop = 0; stop < corridorStops.length; stop += 1) {
+      await setPose(corridorStops[stop]);
       await page.waitForTimeout(2600);
-      await shootScene(page, `0${stop}-corridor-stop-${stop}`);
+      await shootScene(page, `0${stop + 1}-corridor-stop-${stop + 1}`);
       await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
     }
 
     for (const id of ROOM_IDS) {
-      await page.getByTestId(`room-${id}`).click();
+      await visitRoom(id);
       await expect(page.getByTestId('rooms-active')).toBeVisible();
       await page.waitForTimeout(2800);
       await shootScene(page, `room-${id}`);
       await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
-      await page.getByTestId('rooms-back').click();
-      await expect(page.getByTestId('rooms-active')).toHaveCount(0);
     }
 
     // The child room large, so the people in it can actually be judged.
     await page.setViewportSize({ width: 900, height: 1200 });
     await page.waitForTimeout(1200);
-    await page.getByTestId('room-child-adolescent').click();
+    await visitRoom('child-adolescent');
     await page.waitForTimeout(3600);
     await shootScene(page, 'close-child-adolescent');
-    await page.getByTestId('rooms-back').click();
 
     // A desktop view of every room, to judge the composition wide and see the
     // same Noor integrated in all eight clinic interiors.
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.waitForTimeout(1200);
     for (const id of ROOM_IDS) {
-      await page.getByTestId(`room-${id}`).click();
-      await expect(page.getByTestId('rooms-active')).toBeVisible();
+      await visitRoom(id);
       await page.waitForTimeout(2300);
       await shootScene(page, `desktop-${id}`);
       await expect(page.getByTestId('rooms-3d-fallback')).toHaveCount(0);
-      await page.getByTestId('rooms-back').click();
-      await expect(page.getByTestId('rooms-active')).toHaveCount(0);
     }
   } finally {
     fs.writeFileSync(path.join(OUT, 'notes.txt'), `${notes.join('\n')}\n`);
