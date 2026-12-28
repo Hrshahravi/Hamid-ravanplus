@@ -499,7 +499,7 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
       <WindowSun frame={frame} />
       {frame.active && (
         <>
-          <RoomSpot frame={frame} at={desk} angle={0.66} intensity={10} distance={9} color="#fff0d8" />
+          <RoomSpot frame={frame} at={desk} angle={0.66} intensity={10} distance={9} color="#fff0d8" shadow={false} />
           <RoomSpot frame={frame} at={play} angle={0.8} intensity={8} distance={8} shadow={false} />
           <RoomSpot frame={frame} at={lounge} angle={0.8} intensity={7} distance={9} shadow={false} />
         </>

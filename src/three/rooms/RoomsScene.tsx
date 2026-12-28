@@ -1622,17 +1622,21 @@ const Room = memo(function Room({
         />
       ))}
 
-      <RoomInterior room={room} frame={frame} />
-      <RoomWalls room={room} side={side} zc={zc} onEnter={onEnter} />
+      {occupied || active ? (
+        <>
+          <RoomInterior room={room} frame={frame} />
 
-      {/* The room's own light: every room builds its own ceiling composition. */}
-      <pointLight
-        position={[into(4.4), 2.88, zc]}
-        intensity={active ? 8.5 : 4.2}
-        distance={13}
-        decay={1.8}
-        color={room.lightHex}
-      />
+          {/* The room's own light: every room builds its own ceiling composition. */}
+          <pointLight
+            position={[into(4.4), 2.88, zc]}
+            intensity={active ? 8.5 : 4.2}
+            distance={13}
+            decay={1.8}
+            color={room.lightHex}
+          />
+        </>
+      ) : null}
+      <RoomWalls room={room} side={side} zc={zc} onEnter={onEnter} />
 
       {/* The doorway: one tap on the corridor side steps in, one more steps out. */}
       <mesh
@@ -2276,7 +2280,7 @@ export default function RoomsScene({
               position={[10, 16, 12]}
               intensity={1.55}
               color="#ffeed5"
-              castShadow={quality.shadows}
+              castShadow={profile === 'high'}
               shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]}
               shadow-bias={-0.0004}
               shadow-normalBias={0.02}
@@ -2297,7 +2301,12 @@ export default function RoomsScene({
                 active={room.id === activeRoomId}
                 occupied={
                   room.id === activeRoomId ||
-                  (slot > 0 && Math.abs(roomSlot(room.id) - (slot - 1)) <= 1)
+                  (!activeRoomId &&
+                    (slot === 0
+                      ? roomSlot(room.id) === 0
+                      : profile === 'high'
+                        ? Math.abs(roomSlot(room.id) - (slot - 1)) <= 1
+                        : roomSlot(room.id) === slot - 1))
                 }
                 detail={profile === 'high' ? 1 : profile === 'balanced' ? 0.85 : 0.45}
                 shadows={quality.shadows}
