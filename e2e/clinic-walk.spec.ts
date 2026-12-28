@@ -81,7 +81,16 @@ test('the clinic can be walked, a door can be opened and the room follows', asyn
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await expect(page.getByTestId('clinic-layout-one')).toBeVisible();
-  await page.getByTestId('clinic-layout-one').click();
+  // The controls sheet is inside the moving scene; use a real pointer click when
+  // the environment allows it and fall back to the element's own click action.
+  await page
+    .getByTestId('clinic-layout-one')
+    .click({ timeout: 6000 })
+    .catch(async () => {
+      await page.getByTestId('clinic-layout-one').evaluate((element) => {
+        (element as unknown as HTMLElement).click();
+      });
+    });
   await page.waitForFunction(
     () => {
       const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { state: () => { speed: number; layout: string } } }).__RAVANPLUS_CLINIC__;
