@@ -12,6 +12,7 @@ import {
   roomAtPosition,
   roomsToMount,
   surfaceAtPosition,
+  viewPoseForRoom,
   zoneAtPosition,
 } from './clinicWorld';
 import { ambienceFor, distanceAttenuation, doorLevel, footstepLevel } from './clinicAudio';
@@ -134,6 +135,19 @@ test('interaction only reaches a door that is close enough', () => {
   assert.ok(nearestDoor(world, player.doors, player.x, player.z));
 });
 
+test('every one of the eight doors opens from the corridor side', () => {
+  for (const door of world.doors) {
+    const player = new ClinicPlayer(world);
+    const corridorX = door.side * 2.4;
+    player.setPose({ x: corridorX, z: door.doorZ, yaw: door.side === 1 ? -Math.PI / 2 : Math.PI / 2, pitch: 0 });
+    const result = player.interact();
+    assert.equal(result?.roomId, door.roomId);
+    assert.equal(result?.opening, true);
+    step(player, 40);
+    assert.ok(player.doors[door.roomId].progress > DOOR_PASS_PROGRESS, `${door.roomId} door did not open`);
+  }
+});
+
 test('nearby room streaming keeps interiors affordable', () => {
   const corridor = roomsToMount(0, 8.2, 'balanced');
   assert.equal(corridor.length, 2);
@@ -147,6 +161,17 @@ test('nearby room streaming keeps interiors affordable', () => {
   assert.equal(lowNearBoundary.length, 2);
   const highNearBoundary = roomsToMount(0, 5.2, 'high');
   assert.ok(highNearBoundary.length >= lowNearBoundary.length);
+});
+
+test('every room has a collision-free viewpoint inside it for its name', () => {
+  for (const door of world.doors) {
+    const pose = viewPoseForRoom(door.roomId);
+    assert.equal(roomAtPosition(pose.x, pose.z), door.roomId);
+    const player = new ClinicPlayer(world);
+    player.setPose(pose);
+    assert.equal(player.roomId, door.roomId);
+    assert.ok(Math.hypot(player.x - pose.x, player.z - pose.z) < 0.05);
+  }
 });
 
 test('surfaces give footsteps their own material', () => {

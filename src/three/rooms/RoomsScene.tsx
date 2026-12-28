@@ -2408,6 +2408,17 @@ export default function RoomsScene({
         )}
 
         {!lost && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[5]"
+            style={{
+              background: 'radial-gradient(ellipse at center, transparent 52%, rgba(3, 8, 7, 0.42) 100%)',
+              boxShadow: 'inset 0 0 96px rgba(0, 0, 0, 0.35)',
+            }}
+          />
+        )}
+
+        {!lost && (
           <ClinicHud
             lang={lang}
             player={player}

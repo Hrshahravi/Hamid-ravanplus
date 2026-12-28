@@ -44,9 +44,17 @@ const state = () =>
     return hook && typeof hook.state === 'function' ? hook.state() : null;
   });
 
+async function scrollScene() {
+  await page.evaluate(() => {
+    const scene = document.querySelector('[data-testid="clinic-scene"]');
+    scene?.scrollIntoView({ block: 'center' });
+  });
+}
+
 async function shot(name) {
   const scene = page.locator('[data-testid="clinic-scene"]');
-  await scene.scrollIntoViewIfNeeded();
+  await scrollScene();
+  await page.waitForTimeout(250);
   await scene.screenshot({ path: path.join(outDir, `${name}.jpg`), type: 'jpeg', quality: 82 });
 }
 
@@ -70,8 +78,9 @@ try {
   await page.goto(`${base}#/rooms`, { waitUntil: 'load', timeout: 90000 });
   await page.waitForSelector('[data-testid="clinic-scene"]', { timeout: 90000 });
   await page.waitForFunction(() => Boolean(window.__RAVANPLUS_CLINIC__), undefined, { timeout: 60000 });
-  await page.locator('[data-testid="clinic-scene"]').scrollIntoViewIfNeeded();
-  await page.waitForTimeout(4500);
+  await page.waitForTimeout(5200);
+  await scrollScene();
+  await page.waitForTimeout(1200);
   log(`start ${JSON.stringify(await state())}`);
   await shot('01-lobby');
 
@@ -158,6 +167,11 @@ try {
     }
   } catch (error) {
     log(`video copy failed: ${String(error)}`);
+  }
+  try {
+    fs.rmSync(path.join(outDir, 'video'), { recursive: true, force: true });
+  } catch {
+    // leave the raw recording if it cannot be removed
   }
   await browser.close();
 }

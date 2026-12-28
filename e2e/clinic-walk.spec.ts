@@ -94,3 +94,118 @@ test('the clinic can be walked, a door can be opened and the room follows', asyn
   expect(changed.layout).toBe('one');
   expect(changed.speed).toBe(3);
 });
+
+test.describe('touch controls', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('dragging the movement zone walks and dragging the look zone turns without scrolling', async ({
+    page,
+  }) => {
+    test.slow();
+    await page.goto('/#/rooms');
+    await expect(page.getByTestId('clinic-scene')).toBeVisible();
+    await page.waitForFunction(
+      () => Boolean((window as unknown as { __RAVANPLUS_CLINIC__?: unknown }).__RAVANPLUS_CLINIC__),
+      undefined,
+      { timeout: 60000 },
+    );
+    const scene = page.getByTestId('clinic-scene');
+    await page.evaluate(() => {
+      document.querySelector('[data-testid="clinic-scene"]')?.scrollIntoView({ block: 'center' });
+    });
+    await page.waitForTimeout(2200);
+    expect(await scene.evaluate((element) => getComputedStyle(element).touchAction)).toBe('none');
+    const box = await scene.boundingBox();
+    if (!box) throw new Error('scene box missing');
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    const before = (await page.evaluate(() =>
+      (window as unknown as { __RAVANPLUS_CLINIC__: { state: () => { z: number; yaw: number } } }).__RAVANPLUS_CLINIC__.state(),
+    )) as { z: number; yaw: number };
+
+    // Finger down in the left (walking) half and drag forward.
+    const moveX = box.x + box.width * 0.26;
+    const moveY = box.y + box.height * 0.72;
+    await page.evaluate(
+      ({ x, y, y2 }) => {
+        const canvas = document.querySelector('[data-testid="clinic-scene"] canvas');
+        const make = (type: string, cy: number, target: EventTarget | null) =>
+          target?.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 41,
+              pointerType: 'touch',
+              isPrimary: true,
+              clientX: x,
+              clientY: cy,
+              buttons: type === 'pointerup' ? 0 : 1,
+              pressure: type === 'pointerup' ? 0 : 0.5,
+            }),
+          );
+        make('pointerdown', y, canvas);
+        make('pointermove', y2, window);
+      },
+      { x: moveX, y: moveY, y2: moveY - 58 },
+    );
+    await page.waitForFunction(
+      (startZ) => {
+        const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { state: () => { z: number } } }).__RAVANPLUS_CLINIC__;
+        return Boolean(hook && hook.state().z < startZ - 0.2);
+      },
+      before.z,
+      { timeout: 20000 },
+    );
+    await page.evaluate(({ x, y }) => {
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 41,
+          pointerType: 'touch',
+          isPrimary: true,
+          clientX: x,
+          clientY: y,
+          buttons: 0,
+        }),
+      );
+    }, { x: moveX, y: moveY - 58 });
+    await page.waitForTimeout(500);
+
+    // Finger down on the right (look) half and drag sideways.
+    const lookX = box.x + box.width * 0.8;
+    const lookY = box.y + box.height * 0.42;
+    const beforeLook = (await page.evaluate(() =>
+      (window as unknown as { __RAVANPLUS_CLINIC__: { state: () => { yaw: number } } }).__RAVANPLUS_CLINIC__.state(),
+    )) as { yaw: number };
+    await page.evaluate(
+      ({ x, y, x2 }) => {
+        const canvas = document.querySelector('[data-testid="clinic-scene"] canvas');
+        const make = (type: string, cx: number, target: EventTarget | null) =>
+          target?.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 42,
+              pointerType: 'touch',
+              isPrimary: true,
+              clientX: cx,
+              clientY: y,
+              buttons: type === 'pointerup' ? 0 : 1,
+              pressure: type === 'pointerup' ? 0 : 0.5,
+            }),
+          );
+        make('pointerdown', x, canvas);
+        make('pointermove', x2, window);
+        make('pointerup', x2, window);
+      },
+      { x: lookX, y: lookY, x2: lookX + 46 },
+    );
+    await page.waitForTimeout(500);
+    const afterLook = (await page.evaluate(() =>
+      (window as unknown as { __RAVANPLUS_CLINIC__: { state: () => { yaw: number } } }).__RAVANPLUS_CLINIC__.state(),
+    )) as { yaw: number };
+    expect(Math.abs(afterLook.yaw - beforeLook.yaw)).toBeGreaterThan(0.05);
+    const scrollAfter = await page.evaluate(() => window.scrollY);
+    expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThanOrEqual(2);
+  });
+});

@@ -234,7 +234,17 @@ export function RoomsExperience({
                   {lang === 'fa' ? room.purposeFa : room.purposeEn}
                 </span>
                 <span className="text-xs font-medium" style={{ color: room.accentHex }}>
-                  {active ? backLabel : enterLabel}
+                  {walkMode
+                    ? active
+                      ? lang === 'fa'
+                        ? 'بستن جزئیات'
+                        : 'Hide details'
+                      : lang === 'fa'
+                        ? 'اطلاعات اتاق'
+                        : 'Room details'
+                    : active
+                      ? backLabel
+                      : enterLabel}
                 </span>
               </button>
             </li>
