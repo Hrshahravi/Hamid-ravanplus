@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialQualityState, nextQualityState, renderPixelRatio } from './quality';
+import {
+  QUALITY_SETTINGS,
+  initialQualityState,
+  nextQualityState,
+  renderPixelRatio,
+} from './quality';
 
 const run = (profile: 'high' | 'balanced' | 'low', samples: number[]) => {
   let state = initialQualityState(profile);
@@ -61,4 +66,14 @@ test('a weaker profile renders fewer device pixels', () => {
   // Clamped into the profile's own range, and safe for an unknown ratio.
   assert.ok(renderPixelRatio('high', 8) <= 1.75);
   assert.equal(renderPixelRatio('balanced', Number.NaN), 0.85);
+});
+
+test('mobile balanced keeps soft shadows with a smaller shadow map, and low stays light', () => {
+  assert.equal(QUALITY_SETTINGS.high.shadows, true);
+  assert.equal(QUALITY_SETTINGS.balanced.shadows, true);
+  assert.equal(QUALITY_SETTINGS.low.shadows, false);
+  assert.equal(QUALITY_SETTINGS.balanced.shadowMapSize, 1024);
+  assert.ok(QUALITY_SETTINGS.high.shadowMapSize > QUALITY_SETTINGS.balanced.shadowMapSize);
+  assert.ok(QUALITY_SETTINGS.balanced.shadowMapSize >= QUALITY_SETTINGS.low.shadowMapSize);
+  assert.equal(QUALITY_SETTINGS.accessible.shadows, false);
 });

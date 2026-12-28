@@ -118,3 +118,33 @@ export function leafGeometry(): THREE.BufferGeometry {
     return geometry;
   });
 }
+
+/**
+ * A pleated sheer drape: a real folded sheet of geometry, gathered at the
+ * heading, so window curtains catch the light in soft vertical folds instead
+ * of hanging as a flat box.
+ */
+export function curtainGeometry(
+  width: number,
+  height: number,
+  folds = 6,
+  depth = 0.06,
+): THREE.BufferGeometry {
+  return cached(`curtain-${round(width)}-${round(height)}-${folds}-${round(depth)}`, () => {
+    const geometry = new THREE.PlaneGeometry(width, height, folds * 3, 8);
+    const position = geometry.attributes.position;
+    for (let index = 0; index < position.count; index += 1) {
+      const x = position.getX(index);
+      const y = position.getY(index);
+      const t = (x + width / 2) / width;
+      const drape = 0.72 + 0.28 * Math.cos((y / height) * Math.PI);
+      const fold =
+        Math.sin(t * Math.PI * 2 * folds) * depth * drape +
+        Math.sin(t * Math.PI * 2 * folds * 2 + 0.8) * depth * 0.22;
+      position.setZ(index, fold);
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+    return geometry;
+  });
+}

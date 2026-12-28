@@ -128,8 +128,14 @@ function microBack(): THREE.MeshStandardMaterial {
   return microBackMaterial;
 }
 
-/** The shared studio reflections for the stage, on capable devices only. */
-export function StageEnvironment({ enabled }: { enabled: boolean }) {
+/** The shared studio reflections for the stage, scaled to the active profile. */
+export function StageEnvironment({
+  enabled,
+  intensity = 0.55,
+}: {
+  enabled: boolean;
+  intensity?: number;
+}) {
   const scene = useThree((state) => state.scene);
   useEffect(() => {
     if (!enabled) {
@@ -139,11 +145,11 @@ export function StageEnvironment({ enabled }: { enabled: boolean }) {
     const environment = studioEnvironment();
     if (!environment) return;
     scene.environment = environment;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = intensity;
     return () => {
       scene.environment = null;
     };
-  }, [scene, enabled]);
+  }, [scene, enabled, intensity]);
   return null;
 }
 

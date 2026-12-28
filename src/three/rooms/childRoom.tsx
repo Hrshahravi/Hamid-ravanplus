@@ -31,6 +31,7 @@ import {
   Floor,
   OuterFlanks,
   Partition,
+  RoomSpot,
   SlatWall,
   TimberCeiling,
   WallGlow,
@@ -346,12 +347,15 @@ function WindowSun({ frame }: { frame: Frame }) {
         target={target}
         angle={1.02}
         penumbra={0.96}
-        intensity={frame.active ? 22 : 12}
+        intensity={frame.active ? 18 : 10}
         distance={17}
         decay={1.4}
         color="#fff3da"
-        castShadow={frame.active}
-        shadow-mapSize={[1024, 1024]}
+        castShadow={frame.active && frame.shadows}
+        shadow-mapSize={[
+          frame.shadowMapSize >= 2048 ? 1024 : 512,
+          frame.shadowMapSize >= 2048 ? 1024 : 512,
+        ]}
         shadow-bias={-0.0006}
         shadow-normalBias={0.02}
       />
@@ -495,9 +499,9 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
       <WindowSun frame={frame} />
       {frame.active && (
         <>
-          <spotLight position={[desk[0], 2.95, desk[1]]} angle={0.66} penumbra={0.9} intensity={10} distance={9} color="#fff0d8" castShadow={false} />
-          <spotLight position={[play[0], 2.8, play[1]]} angle={0.8} penumbra={0.92} intensity={8} distance={8} color={frame.light} castShadow={false} />
-          <spotLight position={[lounge[0], 2.9, lounge[1]]} angle={0.8} penumbra={0.92} intensity={7} distance={9} color={frame.light} castShadow={false} />
+          <RoomSpot frame={frame} at={desk} angle={0.66} intensity={10} distance={9} color="#fff0d8" />
+          <RoomSpot frame={frame} at={play} angle={0.8} intensity={8} distance={8} shadow={false} />
+          <RoomSpot frame={frame} at={lounge} angle={0.8} intensity={7} distance={9} shadow={false} />
         </>
       )}
       <mesh material={wallWash(frame.light, 0.16)} position={[into(7.86), 1.9, zc]} rotation={[0, facingCorridor, 0]}>

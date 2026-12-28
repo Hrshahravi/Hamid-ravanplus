@@ -6,6 +6,8 @@ export interface QualitySettings {
   /** Multiplier on the device pixel ratio, so a weaker profile costs less GPU. */
   renderScale: number;
   shadows: boolean;
+  /** Shadow map edge, chosen per profile so mobile shadows stay affordable. */
+  shadowMapSize: number;
   motes: number;
   antialias: boolean;
 }
@@ -56,10 +58,45 @@ export function detectQualityProfile(): QualityProfile {
 }
 
 export const QUALITY_SETTINGS: Record<QualityProfile, QualitySettings> = {
-  high: { profile: 'high', dpr: [1, 1.75], renderScale: 1, shadows: true, motes: 900, antialias: true },
-  balanced: { profile: 'balanced', dpr: [0.75, 1.4], renderScale: 0.85, shadows: false, motes: 340, antialias: true },
-  low: { profile: 'low', dpr: [0.6, 1], renderScale: 0.7, shadows: false, motes: 120, antialias: false },
-  accessible: { profile: 'accessible', dpr: [1, 1], renderScale: 1, shadows: false, motes: 0, antialias: false },
+  high: {
+    profile: 'high',
+    dpr: [1, 1.75],
+    renderScale: 1,
+    shadows: true,
+    shadowMapSize: 2048,
+    motes: 900,
+    antialias: true,
+  },
+  // Phones keep soft shadows and material reflections: one 1024 shadow map is
+  // affordable in the shared clinic scene and prevents the flat, ungrounded
+  // mobile look. Resolution still adapts through QualityWatcher.
+  balanced: {
+    profile: 'balanced',
+    dpr: [0.75, 1.4],
+    renderScale: 0.85,
+    shadows: true,
+    shadowMapSize: 1024,
+    motes: 340,
+    antialias: true,
+  },
+  low: {
+    profile: 'low',
+    dpr: [0.6, 1],
+    renderScale: 0.7,
+    shadows: false,
+    shadowMapSize: 512,
+    motes: 120,
+    antialias: false,
+  },
+  accessible: {
+    profile: 'accessible',
+    dpr: [1, 1],
+    renderScale: 1,
+    shadows: false,
+    shadowMapSize: 512,
+    motes: 0,
+    antialias: false,
+  },
 };
 
 /** The pixel ratio the renderer should use for a profile on this device. */

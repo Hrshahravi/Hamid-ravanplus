@@ -697,9 +697,13 @@ function Scene({
   return (
     <>
       {/* Cinematic clinic lighting kept cheap for phones: a warm key,
-          ambient/hemisphere fill and the studio reflections on high quality.
+          ambient/hemisphere fill and the studio reflections on every 3D
+          profile (stronger on high), so balanced materials keep their sheen.
           Real shadows are replaced by the baked contact shadows in the set. */}
-      <StageEnvironment enabled={profile === 'high'} />
+      <StageEnvironment
+        enabled={profile !== 'accessible'}
+        intensity={profile === 'high' ? 0.58 : profile === 'balanced' ? 0.42 : 0.28}
+      />
       <ambientLight intensity={0.34} color="#fff0dd" />
       <hemisphereLight args={['#f7ead8', '#332a22', 0.62]} />
       <directionalLight position={[-2.4, 2.8, 1.8]} intensity={2.7} color="#ffe6c8" />

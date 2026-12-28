@@ -507,18 +507,45 @@ export function rugWeave(): THREE.CanvasTexture | null {
     context.fillRect(random() * 512, random() * 512, 2.2, 2.2);
   }
 
-  context.strokeStyle = 'rgba(236, 230, 218, 0.22)';
+  // A layered hand-knotted border, a quiet lattice across the field and a
+  // central medallion: the depth a real rug adds to a room, without a download.
+  context.strokeStyle = 'rgba(240, 234, 222, 0.26)';
   context.lineWidth = 2;
-  for (let band = 1; band < 5; band += 1) {
-    context.strokeRect(band * 26, band * 26, 512 - band * 52, 512 - band * 52);
+  for (let band = 1; band < 6; band += 1) {
+    context.strokeRect(band * 22, band * 22, 512 - band * 44, 512 - band * 44);
   }
+  context.strokeStyle = 'rgba(52, 46, 40, 0.2)';
+  context.lineWidth = 1;
+  for (let band = 1; band < 5; band += 1) {
+    context.strokeRect(band * 28, band * 28, 512 - band * 56, 512 - band * 56);
+  }
+  for (let row = 0; row < 9; row += 1) {
+    for (let col = 0; col < 9; col += 1) {
+      const x = 82 + col * 43.5;
+      const y = 82 + row * 43.5;
+      context.beginPath();
+      context.moveTo(x, y - 10);
+      context.lineTo(x + 10, y);
+      context.lineTo(x, y + 10);
+      context.lineTo(x - 10, y);
+      context.closePath();
+      context.strokeStyle = 'rgba(238, 230, 216, 0.12)';
+      context.lineWidth = 1;
+      context.stroke();
+    }
+  }
+  context.save();
+  context.translate(256, 256);
+  context.rotate(Math.PI / 4);
+  for (const radius of [126, 96, 62]) {
+    context.strokeStyle = radius === 62 ? 'rgba(244, 237, 223, 0.22)' : 'rgba(236, 228, 212, 0.15)';
+    context.lineWidth = radius === 96 ? 4 : 2;
+    context.strokeRect(-radius, -radius, radius * 2, radius * 2);
+  }
+  context.restore();
   context.beginPath();
-  context.moveTo(256, 78);
-  context.lineTo(434, 256);
-  context.lineTo(256, 434);
-  context.lineTo(78, 256);
-  context.closePath();
-  context.strokeStyle = 'rgba(240, 234, 222, 0.16)';
+  context.arc(256, 256, 30, 0, Math.PI * 2);
+  context.strokeStyle = 'rgba(242, 235, 221, 0.22)';
   context.lineWidth = 3;
   context.stroke();
 
@@ -978,6 +1005,133 @@ export function glassSurface(): THREE.Material {
   );
 }
 
+/** A clear window pane: reflective but nearly invisible against the daylight. */
+export function windowGlass(): THREE.Material {
+  return sharedMaterial(
+    'window-glass',
+    () =>
+      new THREE.MeshPhysicalMaterial({
+        color: '#dce9ea',
+        roughness: 0.06,
+        metalness: 0,
+        transparent: true,
+        opacity: 0.12,
+        clearcoat: 1,
+        clearcoatRoughness: 0.04,
+        envMapIntensity: 1.5,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+  );
+}
+
+let curtainMap: THREE.CanvasTexture | null = null;
+let curtainMaterial: THREE.MeshStandardMaterial | null = null;
+
+/**
+ * Sheer linen for the pleated curtains beside the daylight windows. The map is
+ * woven on a canvas: soft vertical fold shading over a warm yarn, so the drape
+ * catches light instead of reading as a flat khaki panel.
+ */
+export function sheerCurtain(): THREE.MeshStandardMaterial {
+  if (curtainMaterial) return curtainMaterial;
+  if (!curtainMap) {
+    const context = context2d(256, 64);
+    if (context) {
+      context.fillStyle = '#e7ddcb';
+      context.fillRect(0, 0, 256, 64);
+      for (let x = 0; x < 256; x += 1) {
+        const wave = (Math.sin((x / 256) * Math.PI * 16) + 1) / 2;
+        context.fillStyle =
+          wave > 0.55
+            ? `rgba(255, 250, 238, ${0.12 + wave * 0.16})`
+            : `rgba(106, 94, 78, ${0.05 + (1 - wave) * 0.12})`;
+        context.fillRect(x, 0, 1, 64);
+      }
+      const random = ledger(211);
+      for (let slub = 0; slub < 240; slub += 1) {
+        context.fillStyle = 'rgba(255, 252, 244, 0.12)';
+        context.fillRect(random() * 256, random() * 64, 2 + random() * 8, 1);
+      }
+      curtainMap = finish(context.canvas, true);
+    }
+  }
+  curtainMaterial = new THREE.MeshStandardMaterial({
+    color: '#efe5d4',
+    map: curtainMap,
+    roughness: 0.96,
+    metalness: 0,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    envMapIntensity: 0.22,
+  });
+  return curtainMaterial;
+}
+
+const shadedMaterials = new Map<string, THREE.MeshBasicMaterial>();
+
+function verticalShade(key: string, top: string, bottom: string): THREE.MeshBasicMaterial {
+  const cached = shadedMaterials.get(key);
+  if (cached) return cached;
+  const material = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    side: THREE.DoubleSide,
+  });
+  const context = context2d(16, 128);
+  if (context) {
+    const gradient = context.createLinearGradient(0, 0, 0, 128);
+    gradient.addColorStop(0, top);
+    gradient.addColorStop(1, bottom);
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 16, 128);
+    material.map = finish(context.canvas, false);
+  }
+  shadedMaterials.set(key, material);
+  return material;
+}
+
+/**
+ * A soft ambient-occlusion band where a wall meets the floor. It is painted,
+ * not a post-processing pass, so every room gains grounded walls on a phone
+ * without another shader or render target.
+ */
+export function wallBaseShade(): THREE.MeshBasicMaterial {
+  return verticalShade('wall-base', 'rgba(10, 9, 7, 0)', 'rgba(10, 9, 7, 0.42)');
+}
+
+/** The matching ceiling-edge shade, lower and cooler than the floor contact. */
+export function ceilingEdgeShade(): THREE.MeshBasicMaterial {
+  return verticalShade('ceiling-edge', 'rgba(9, 10, 9, 0.24)', 'rgba(9, 10, 9, 0)');
+}
+
+/** A horizontal corner shade for wall junctions and tall niche reveals. */
+export function cornerShade(): THREE.MeshBasicMaterial {
+  const cached = shadedMaterials.get('corner');
+  if (cached) return cached;
+  const material = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+    side: THREE.DoubleSide,
+  });
+  const context = context2d(64, 16);
+  if (context) {
+    const gradient = context.createLinearGradient(0, 0, 64, 0);
+    gradient.addColorStop(0, 'rgba(9, 10, 9, 0.32)');
+    gradient.addColorStop(0.55, 'rgba(9, 10, 9, 0.1)');
+    gradient.addColorStop(1, 'rgba(9, 10, 9, 0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 64, 16);
+    material.map = finish(context.canvas, false);
+  }
+  shadedMaterials.set('corner', material);
+  return material;
+}
+
 /** A warm ivory soffit: the calm ceiling behind the slats and the coves. */
 export function ceilingPlaster(hex = '#efe7d8'): THREE.Material {
   return sharedMaterial(
@@ -1194,32 +1348,80 @@ export function skyView(): THREE.MeshBasicMaterial {
   const cached = views.get('sky');
   if (cached) return cached;
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false });
-  const context = context2d(256, 512);
+  const context = context2d(384, 768);
   if (context) {
-    const sky = context.createLinearGradient(0, 0, 0, 512);
-    sky.addColorStop(0, '#ecf2f4');
-    sky.addColorStop(0.42, '#e0e8e9');
-    sky.addColorStop(0.6, '#efeade');
-    sky.addColorStop(0.65, '#c3cdc0');
-    sky.addColorStop(1, '#7f8c7e');
+    // A soft overcast morning with a warm horizon: layered sky, sun bloom,
+    // distant hills, tree crowns and atmospheric haze, so the glazing reads as
+    // an outlook rather than a flat poster of two stripes.
+    const sky = context.createLinearGradient(0, 0, 0, 768);
+    sky.addColorStop(0, '#c8d7df');
+    sky.addColorStop(0.28, '#dfe8e9');
+    sky.addColorStop(0.48, '#f2eadb');
+    sky.addColorStop(0.56, '#f6dfc0');
+    sky.addColorStop(0.62, '#c9d1c1');
+    sky.addColorStop(0.8, '#93a390');
+    sky.addColorStop(1, '#738374');
     context.fillStyle = sky;
-    context.fillRect(0, 0, 256, 512);
+    context.fillRect(0, 0, 384, 768);
 
-    const haze = context.createLinearGradient(0, 250, 0, 340);
-    haze.addColorStop(0, 'rgba(255, 244, 222, 0)');
-    haze.addColorStop(1, 'rgba(255, 242, 214, 0.5)');
-    context.fillStyle = haze;
-    context.fillRect(0, 250, 256, 90);
+    const sun = context.createRadialGradient(288, 338, 4, 288, 338, 150);
+    sun.addColorStop(0, 'rgba(255, 246, 222, 0.75)');
+    sun.addColorStop(0.35, 'rgba(255, 235, 202, 0.26)');
+    sun.addColorStop(1, 'rgba(255, 235, 202, 0)');
+    context.fillStyle = sun;
+    context.fillRect(120, 180, 264, 314);
 
-    // The distant crowns, soft enough never to read as decoration.
     const random = ledger(71);
-    for (let crown = 0; crown < 26; crown += 1) {
-      const x = random() * 256;
-      const y = 318 + random() * 44;
-      const radius = 14 + random() * 30;
-      const tone = random() > 0.5 ? '84, 102, 82' : '70, 88, 74';
+    for (let cloud = 0; cloud < 14; cloud += 1) {
+      const cx = random() * 384;
+      const cy = 90 + random() * 190;
+      const rx = 50 + random() * 110;
+      const ry = 14 + random() * 26;
+      const fill = context.createRadialGradient(cx, cy, 2, cx, cy, rx);
+      fill.addColorStop(0, `rgba(255, 253, 247, ${0.16 + random() * 0.18})`);
+      fill.addColorStop(1, 'rgba(255, 253, 247, 0)');
+      context.save();
+      context.translate(cx, cy);
+      context.scale(1, ry / rx);
+      context.translate(-cx, -cy);
+      context.fillStyle = fill;
+      context.beginPath();
+      context.arc(cx, cy, rx, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    }
+
+    // Two distant hill bands, soft enough to stay behind the haze.
+    for (const [base, height, tone] of [
+      [430, 70, 'rgba(118, 136, 118, 0.35)'],
+      [474, 52, 'rgba(94, 114, 96, 0.42)'],
+    ] as Array<[number, number, string]>) {
+      context.beginPath();
+      context.moveTo(0, 540);
+      for (let x = 0; x <= 384; x += 24) {
+        context.lineTo(x, base - Math.sin((x / 384) * Math.PI * 2 + random()) * height);
+      }
+      context.lineTo(384, 600);
+      context.lineTo(0, 600);
+      context.closePath();
+      context.fillStyle = tone;
+      context.fill();
+    }
+
+    const haze = context.createLinearGradient(0, 390, 0, 620);
+    haze.addColorStop(0, 'rgba(255, 244, 222, 0)');
+    haze.addColorStop(0.55, 'rgba(255, 242, 214, 0.38)');
+    haze.addColorStop(1, 'rgba(255, 240, 212, 0.12)');
+    context.fillStyle = haze;
+    context.fillRect(0, 390, 384, 230);
+
+    for (let crown = 0; crown < 42; crown += 1) {
+      const x = random() * 384;
+      const y = 480 + random() * 68;
+      const radius = 15 + random() * 34;
+      const tone = random() > 0.5 ? '78, 96, 78' : '62, 80, 66';
       const shade = context.createRadialGradient(x, y, 1, x, y, radius);
-      shade.addColorStop(0, `rgba(${tone}, ${0.4 + random() * 0.25})`);
+      shade.addColorStop(0, `rgba(${tone}, ${0.38 + random() * 0.24})`);
       shade.addColorStop(1, `rgba(${tone}, 0)`);
       context.fillStyle = shade;
       context.beginPath();
@@ -1227,11 +1429,11 @@ export function skyView(): THREE.MeshBasicMaterial {
       context.fill();
     }
 
-    const depth = context.createLinearGradient(0, 330, 0, 512);
+    const depth = context.createLinearGradient(0, 520, 0, 768);
     depth.addColorStop(0, 'rgba(238, 234, 222, 0.16)');
-    depth.addColorStop(1, 'rgba(228, 228, 216, 0.48)');
+    depth.addColorStop(1, 'rgba(225, 225, 212, 0.5)');
     context.fillStyle = depth;
-    context.fillRect(0, 330, 256, 182);
+    context.fillRect(0, 520, 384, 248);
 
     material.map = finish(context.canvas, false);
   } else {

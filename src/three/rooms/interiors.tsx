@@ -2,8 +2,10 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { RoomDefinition } from './roomsData';
 import {
+  ceilingEdgeShade,
   ceilingPlaster,
   ceramicFor,
+  cornerShade,
   feltPanel,
   glassSurface,
   lightPool,
@@ -11,12 +13,14 @@ import {
   marbleSurface,
   microcementSurface,
   oakFloor,
+  oakWood,
   parquetFloor,
   plasterSurface,
   stoneFloor,
   timberCeiling,
   travertineSurface,
   veneerWall,
+  wallBaseShade,
   wallWash,
 } from './finishes';
 import { ChildAdolescentRoom } from './childRoom';
@@ -85,6 +89,10 @@ export interface Frame {
   /** True for the room being entered and the ones beside the corridor stop. */
   occupied: boolean;
   detail: number;
+  /** True when this device profile can afford real shadows. */
+  shadows: boolean;
+  /** Shadow map edge chosen for the active quality profile. */
+  shadowMapSize: number;
 }
 
 const HALF = 4.25;
@@ -190,12 +198,37 @@ export function OuterFlanks({ frame, material, reveal }: { frame: Frame; materia
           position={[frame.into(7.89), 0, frame.zc + direction * centre]}
           rotation={[0, inward, 0]}
           width={width}
-          height={2.5}
-          y={1.5}
+          height={3.3}
+          y={1.66}
           material={material}
           reveal={reveal}
         />
       ))}
+      {/* The wall above and below the window takes the same finish, so the
+          window is set into a real wall rather than a flat plaster block. */}
+      <Face
+        position={[frame.into(7.89), 0, frame.zc]}
+        rotation={[0, inward, 0]}
+        width={WINDOW_HALF * 2}
+        height={0.76}
+        y={2.98}
+        material={material}
+        reveal={reveal}
+      />
+      <Face
+        position={[frame.into(7.89), 0, frame.zc]}
+        rotation={[0, inward, 0]}
+        width={WINDOW_HALF * 2}
+        height={1.08}
+        y={0.54}
+        material={material}
+      />
+      <mesh material={marbleSurface()} position={[frame.into(7.76), 1.084, frame.zc]} castShadow receiveShadow>
+        <boxGeometry args={[0.34, 0.042, 3.94]} />
+      </mesh>
+      <mesh material={oakWood()} position={[frame.into(7.82), 1.05, frame.zc]} receiveShadow>
+        <boxGeometry args={[0.12, 0.03, 3.86]} />
+      </mesh>
     </group>
   );
 }
@@ -315,6 +348,18 @@ export function Ceiling({
       <mesh material={ceilingPlaster(color)} position={[frame.into(4), y, frame.zc]} rotation={[Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[7.9, HALF * 2 - 0.1]} />
       </mesh>
+      {/* A recessed tray outline gives the ceiling a real edge and breaks the
+          flat plane into a dressed architectural surface. */}
+      {[
+        { size: [6.1, 0.012, 0.03] as Vec3, at: [frame.into(4), y - 0.006, frame.zc - 3.15] as Vec3 },
+        { size: [6.1, 0.012, 0.03] as Vec3, at: [frame.into(4), y - 0.006, frame.zc + 3.15] as Vec3 },
+        { size: [0.03, 0.012, 6.33] as Vec3, at: [frame.into(4) - 3.05, y - 0.006, frame.zc] as Vec3 },
+        { size: [0.03, 0.012, 6.33] as Vec3, at: [frame.into(4) + 3.05, y - 0.006, frame.zc] as Vec3 },
+      ].map((strip, index) => (
+        <mesh key={`ceiling-tray-${index}`} material={ceilingPlaster('#c5bcab')} position={strip.at}>
+          <boxGeometry args={strip.size} />
+        </mesh>
+      ))}
       {slot && (
         <>
           {/* A dark reveal round the channel, so the light is recessed in the
@@ -494,6 +539,190 @@ function Niche({ frame, at, facing }: { frame: Frame; at: Pair; facing: number }
   );
 }
 
+/**
+ * One warm key light for the active room, aimed at the room's own centre.
+ * The old spot lights relied on a default target at the world origin, so they
+ * usually lit the corridor instead of the room; this target sits on the floor
+ * under the fitting and can cast a soft real shadow when the profile allows.
+ */
+export function RoomSpot({
+  frame,
+  at,
+  intensity = 10,
+  angle = 0.74,
+  distance = 10,
+  color = frame.light,
+  shadow = true,
+}: {
+  frame: Frame;
+  at: Pair;
+  intensity?: number;
+  angle?: number;
+  distance?: number;
+  color?: string;
+  shadow?: boolean;
+}) {
+  const target = useMemo(() => new THREE.Object3D(), []);
+  const size = frame.shadowMapSize >= 2048 ? 1024 : 512;
+  return (
+    <group>
+      <primitive object={target} position={[at[0], 0.72, at[1]]} />
+      <spotLight
+        position={[at[0], 2.96, at[1]]}
+        target={target}
+        angle={angle}
+        penumbra={0.92}
+        intensity={intensity}
+        distance={distance}
+        decay={1.6}
+        color={color}
+        castShadow={frame.shadows && shadow}
+        shadow-mapSize={[size, size]}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.02}
+      />
+    </group>
+  );
+}
+
+/**
+ * Architectural dressing shared by every room: crown moulding with a light
+ * cove, outer-wall baseboards, corner pilasters and painted ambient occlusion
+ * bands where walls meet floor and ceiling. It uses the shared finishes and
+ * keeps every room's own palette and furniture untouched.
+ */
+function RoomArchitecture({ room, frame }: { room: RoomDefinition; frame: Frame }) {
+  const { zc, side } = frame;
+  const inward = (-side * Math.PI) / 2;
+  const crown = plasterSurface('#e2d9c8');
+  const wood =
+    room.id === 'individual-therapy' || room.id === 'couples-family' || room.id === 'addiction'
+      ? veneerWall()
+      : oakWood();
+  const cove = litSurface(frame.light, 0.3);
+  const baseShade = wallBaseShade();
+  const topShade = ceilingEdgeShade();
+  const corner = cornerShade();
+  const xMid = frame.into(4);
+  const xOuter = frame.into(7.86);
+  const xCorridor = frame.into(0.12);
+  const crownY = 3.23;
+
+  return (
+    <group>
+      {/* Crown moulding on every wall and a continuous cove line beneath it. */}
+      {[-1, 1].map((direction) => (
+        <group key={`crown-z-${direction}`}>
+          <mesh
+            material={crown}
+            position={[xMid, crownY, zc + direction * 4.07]}
+            receiveShadow
+          >
+            <boxGeometry args={[7.82, 0.13, 0.1]} />
+          </mesh>
+          <mesh
+            material={cove}
+            position={[xMid, crownY - 0.085, zc + direction * 4.12]}
+          >
+            <boxGeometry args={[7.78, 0.022, 0.025]} />
+          </mesh>
+          <mesh material={wood} position={[xMid, crownY - 0.15, zc + direction * 4.11]}>
+            <boxGeometry args={[7.84, 0.03, 0.045]} />
+          </mesh>
+        </group>
+      ))}
+      <mesh material={crown} position={[frame.into(7.82), crownY, zc]} receiveShadow>
+        <boxGeometry args={[0.1, 0.13, 8.3]} />
+      </mesh>
+      <mesh material={cove} position={[xOuter, crownY - 0.085, zc]}>
+        <boxGeometry args={[0.025, 0.022, 8.2]} />
+      </mesh>
+      <mesh material={crown} position={[xCorridor, crownY, zc]} receiveShadow>
+        <boxGeometry args={[0.1, 0.13, 8.3]} />
+      </mesh>
+      <mesh material={cove} position={[frame.into(0.08), crownY - 0.085, zc]}>
+        <boxGeometry args={[0.025, 0.022, 8.2]} />
+      </mesh>
+
+      {/* Outer-wall baseboard in the room's timber. */}
+      <mesh material={wood} position={[frame.into(7.85), 0.055, zc]} receiveShadow castShadow>
+        <boxGeometry args={[0.045, 0.11, 8.32]} />
+      </mesh>
+      <mesh material={cove} position={[frame.into(7.82), 0.116, zc]}>
+        <boxGeometry args={[0.02, 0.012, 8.3]} />
+      </mesh>
+
+      {/* Slim corner pilasters on the corridor wall corners ground the room's
+          vertical edges without crossing the feature walls or the artworks. */}
+      {[-1, 1].map((zSide) => {
+        const x = xCorridor + (side < 0 ? -0.18 : 0.18);
+        return (
+          <group key={`pilaster-${zSide}`}>
+            <mesh material={wood} position={[x, 1.66, zc + zSide * 3.78]} castShadow receiveShadow>
+              <boxGeometry args={[0.1, 3.1, 0.1]} />
+            </mesh>
+            <mesh material={crown} position={[x, 3.16, zc + zSide * 3.78]}>
+              <boxGeometry args={[0.14, 0.08, 0.14]} />
+            </mesh>
+            <mesh material={crown} position={[x, 0.12, zc + zSide * 3.78]}>
+              <boxGeometry args={[0.14, 0.16, 0.14]} />
+            </mesh>
+          </group>
+        );
+      })}
+
+      {/* Painted ambient occlusion: wall bases and ceiling junctions. */}
+      {[-1, 1].map((direction) => (
+        <group key={`ao-z-${direction}`}>
+          <mesh
+            material={baseShade}
+            position={[xMid, 0.25, zc + direction * 4.105]}
+            rotation={[0, direction > 0 ? Math.PI : 0, 0]}
+          >
+            <planeGeometry args={[7.72, 0.5]} />
+          </mesh>
+          <mesh
+            material={topShade}
+            position={[xMid, 3.13, zc + direction * 4.105]}
+            rotation={[0, direction > 0 ? Math.PI : 0, 0]}
+          >
+            <planeGeometry args={[7.7, 0.26]} />
+          </mesh>
+        </group>
+      ))}
+      {[
+        { width: 2.35, z: zc - 3.075 },
+        { width: 2.35, z: zc + 3.075 },
+        { width: 3.78, z: zc },
+      ].map((panel, index) => (
+        <group key={`ao-outer-${index}`}>
+          <mesh
+            material={baseShade}
+            position={[xOuter, 0.24, panel.z]}
+            rotation={[0, inward, 0]}
+          >
+            <planeGeometry args={[panel.width, 0.48]} />
+          </mesh>
+          <mesh
+            material={topShade}
+            position={[xOuter, 3.13, panel.z]}
+            rotation={[0, inward, 0]}
+          >
+            <planeGeometry args={[panel.width, 0.26]} />
+          </mesh>
+        </group>
+      ))}
+      <mesh
+        material={corner}
+        position={[xCorridor, 1.68, zc - 4.04]}
+        rotation={[0, 0, 0]}
+      >
+        <planeGeometry args={[0.7, 3.1]} />
+      </mesh>
+    </group>
+  );
+}
+
 /* ------------------------------------------------------------------- rooms */
 
 function RecoveryRoom({ frame }: { frame: Frame }) {
@@ -536,7 +765,7 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
         </>
       )}
       {frame.active && (
-        <spotLight position={[centre[0], 2.9, centre[1]]} angle={0.7} penumbra={0.9} intensity={8} distance={8} color={frame.light} castShadow={false} />
+        <RoomSpot frame={frame} at={centre} angle={0.7} intensity={8} distance={8} />
       )}
     </group>
   );
@@ -573,6 +802,7 @@ function FamilyRoom({ frame }: { frame: Frame }) {
       <Armchair at={[centre[0] + 2.0, centre[1] + 1.5]} facing={-Math.PI / 2.5} fabric="#716a58" />
       <Console at={[into(7.3), zc - 3.2]} facing={inward} width={1.9} />
       <ObjectGroup at={[into(7.3), zc - 3.2]} y={0.82} accent="#c2b49a" />
+      <Artwork at={[into(7.86), zc - 3.2]} facing={inward} size={[1.25, 0.86]} accent="#c9b79c" y={2.16} />
       <FloorLamp at={[into(6.6), zc + 2.6]} color={frame.light} />
       <Plant at={[into(2.4), zc + 3.6]} scale={1.0} leaf="#7f9782" detail={detail} />
       <SideTable at={[into(2.3), zc + 1.4]} />
@@ -586,7 +816,7 @@ function FamilyRoom({ frame }: { frame: Frame }) {
         </>
       )}
       {frame.active && (
-        <spotLight position={[centre[0], 2.9, centre[1]]} angle={0.8} penumbra={0.9} intensity={9} distance={10} color={frame.light} castShadow={false} />
+        <RoomSpot frame={frame} at={centre} angle={0.8} intensity={9} distance={10} />
       )}
     </group>
   );
@@ -609,6 +839,9 @@ function IndividualRoom({ frame }: { frame: Frame }) {
       <SlatWall frame={frame} at={[into(2.5), zc - 4.12]} facing={0} width={2.6} height={2.8} color="#b08a5e" />
       <WallGlow frame={frame} at={[into(2.4), zc + 4.14]} facing={Math.PI} width={3.2} />
       <Artwork at={[into(6.8), zc - 4.08]} facing={0} size={[1.7, 1.1]} accent={frame.accent} y={2.1} />
+      <Console at={[into(6.8), zc - 3.92]} facing={0} width={1.9} />
+      <ObjectGroup at={[into(6.8), zc - 3.92]} y={0.82} accent="#c2b39a" />
+      <Bowl at={[into(6.8), zc - 3.92]} y={0.84} color="#e6dcc6" />
 
       <Ceiling frame={frame} color="#ece4d4" slot={{ x: into(6.2), z: zc - 0.2, width: 0.14, depth: 3.0 }} />
 
@@ -636,7 +869,7 @@ function IndividualRoom({ frame }: { frame: Frame }) {
         </>
       )}
       {frame.active && (
-        <spotLight position={[desk[0], 2.95, desk[1]]} angle={0.62} penumbra={0.86} intensity={11} distance={9} color={frame.light} castShadow={false} />
+        <RoomSpot frame={frame} at={desk} angle={0.62} intensity={11} distance={9} />
       )}
     </group>
   );
@@ -667,6 +900,7 @@ function CalmRoom({ frame }: { frame: Frame }) {
       <Plant at={[into(7.2), zc + 3.2]} scale={1.0} leaf="#88a07f" detail={detail} />
       <Planter at={[into(2.5), zc + 3.4]} scale={1.0} leaf="#7f9782" />
       <FloorLamp at={[into(6.8), zc - 3.3]} color={frame.light} />
+      <Artwork at={[into(7.86), zc - 3.05]} facing={facingCorridor} size={[1.15, 0.82]} accent={frame.accent} y={2.18} />
 
       {/* A paper pendant low over the centre, and one person seated on the floor. */}
       <PendantLamp at={[centre[0], zc - 0.1]} y={2.3} radius={0.34} color="#f4e7cd" />
@@ -677,7 +911,7 @@ function CalmRoom({ frame }: { frame: Frame }) {
         </>
       )}
       {frame.active && (
-        <spotLight position={[centre[0], 2.8, centre[1]]} angle={0.66} penumbra={0.95} intensity={6} distance={8} color="#f6ecd6" castShadow={false} />
+        <RoomSpot frame={frame} at={centre} angle={0.66} intensity={6} distance={8} color="#f6ecd6" />
       )}
     </group>
   );
@@ -711,6 +945,7 @@ function GroupRoom({ frame }: { frame: Frame }) {
         return <Chair key={`circle-chair-${index}`} at={[x, z]} facing={Math.atan2(centre[0] - x, centre[1] - z)} fabric="#5b5f52" />;
       })}
       <Console at={[into(7.3), zc + 3.7]} facing={inward} width={1.8} />
+      <Artwork at={[into(7.86), zc + 3.7]} facing={inward} size={[1.3, 0.9]} accent={frame.accent} y={2.12} />
       <Plant at={[into(2.4), zc + 3.9]} scale={0.9} leaf="#7f9782" detail={detail} />
       <Plant at={[into(2.4), zc - 3.9]} scale={0.9} leaf="#88a07f" detail={detail} />
 
@@ -746,7 +981,7 @@ function GroupRoom({ frame }: { frame: Frame }) {
         );
       })}
       {frame.active && (
-        <spotLight position={[centre[0], 3.2, centre[1]]} angle={0.9} penumbra={0.92} intensity={12} distance={11} color={frame.light} castShadow={false} />
+        <RoomSpot frame={frame} at={centre} angle={0.9} intensity={12} distance={11} />
       )}
     </group>
   );
@@ -787,7 +1022,7 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
       {/* A monitor on the desk, angled to the psychologist and set to the side so
           it does not hide her from the doorway. */}
       <group position={[desk[0], 0.78, desk[1]]} rotation={[0, facingCorridor, 0]}>
-        <group position={[0.62, 0, 0]}>
+        <group position={[-0.78, 0, 0]}>
           <mesh material={darkWoodFor()} position={[0, 0.012, 0]} castShadow>
             <boxGeometry args={[0.34, 0.024, 0.22]} />
           </mesh>
@@ -795,10 +1030,10 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
             <boxGeometry args={[0.05, 0.28, 0.06]} />
           </mesh>
           <mesh material={litSurface('#e8f4f2', 0.9)} position={[0, 0.36, -0.04]} castShadow>
-            <boxGeometry args={[0.92, 0.54, 0.035]} />
+            <boxGeometry args={[0.8, 0.48, 0.035]} />
           </mesh>
           <mesh material={litSurface('#9ad3c8', 0.6)} position={[0, 0.36, -0.058]}>
-            <planeGeometry args={[0.84, 0.46]} />
+            <planeGeometry args={[0.74, 0.42]} />
           </mesh>
         </group>
       </group>
@@ -816,7 +1051,7 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
         </>
       )}
       {frame.active && (
-        <spotLight position={[desk[0], 3.0, desk[1]]} angle={0.6} penumbra={0.8} intensity={12} distance={9} color={frame.light} castShadow={false} />
+        <RoomSpot frame={frame} at={desk} angle={0.62} intensity={11} distance={9} />
       )}
     </group>
   );
@@ -854,6 +1089,7 @@ function TraumaRoom({ frame }: { frame: Frame }) {
       <Plant at={[into(2.4), zc - 3.4]} scale={1.0} leaf="#88a07f" detail={detail} />
       <Console at={[into(7.3), zc + 3.6]} facing={inward} width={1.6} />
       <ObjectGroup at={[into(7.3), zc + 3.6]} y={0.82} accent="#c8bda4" />
+      <Artwork at={[into(7.86), zc + 3.6]} facing={inward} size={[1.2, 0.85]} accent={frame.accent} y={2.1} />
 
       {frame.occupied && (
         <>
@@ -862,7 +1098,7 @@ function TraumaRoom({ frame }: { frame: Frame }) {
         </>
       )}
       {frame.active && (
-        <spotLight position={[centre[0], 2.9, centre[1]]} angle={0.75} penumbra={0.95} intensity={6} distance={9} color={frame.light} castShadow={false} />
+        <RoomSpot frame={frame} at={centre} angle={0.75} intensity={7} distance={9} />
       )}
     </group>
   );
@@ -884,8 +1120,10 @@ export function RoomInterior({ room, frame }: { room: RoomDefinition; frame: Fra
   return (
     <>
       {/* Every room meets its floor in a walnut skirting and a shadow gap, so
-          no wall lands on the boards as a raw unfinished edge. */}
+          no wall lands on the boards as a raw unfinished edge. The shared
+          architecture adds crown, baseboards, pilasters and ambient occlusion. */}
       <Skirting frame={frame} />
+      <RoomArchitecture room={room} frame={frame} />
       <RoomBody room={room} frame={frame} />
     </>
   );

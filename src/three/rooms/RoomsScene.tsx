@@ -8,9 +8,12 @@ import { QualityWatcher, RenderScaleSync } from '../QualitySync';
 const keepProfile = () => {};
 import {
   artFor,
+  bronzeSurface,
+  darkWood,
   lightPool,
   metricPlane,
   oakFloor,
+  plasterSurface,
   runnerFloor,
   skyView,
   softShadow,
@@ -21,7 +24,9 @@ import {
   travertineSurface,
   walnutSurface,
   welcomePanel,
+  windowGlass,
 } from './finishes';
+import { PleatedCurtain } from './furniture';
 import { RoomInterior, type Frame } from './interiors';
 import {
   CLINIC_FAR,
@@ -100,6 +105,29 @@ interface Part {
 function Box({ size, position = [0, 0, 0], rotation, look }: Part & { size: Vec3 }) {
   return (
     <mesh position={position} rotation={rotation} material={shaded(look)} castShadow receiveShadow>
+      <boxGeometry args={size} />
+    </mesh>
+  );
+}
+
+/** A box in a shared finish material, for walls and joinery that must not read as flat paint. */
+function BoxMat({
+  size,
+  position = [0, 0, 0],
+  rotation,
+  material,
+  castShadow = true,
+  receiveShadow = true,
+}: {
+  size: Vec3;
+  position?: Vec3;
+  rotation?: Vec3;
+  material: THREE.Material;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+}) {
+  return (
+    <mesh position={position} rotation={rotation} material={material} castShadow={castShadow} receiveShadow={receiveShadow}>
       <boxGeometry args={size} />
     </mesh>
   );
@@ -1414,6 +1442,8 @@ const Room = memo(function Room({
   active,
   occupied,
   detail,
+  shadows,
+  shadowMapSize,
   onEnter,
 }: {
   room: RoomDefinition;
@@ -1422,6 +1452,8 @@ const Room = memo(function Room({
   active: boolean;
   occupied: boolean;
   detail: number;
+  shadows: boolean;
+  shadowMapSize: number;
   onEnter: (id: string) => void;
 }) {
   const zc = roomCenterZ(slot);
@@ -1463,6 +1495,8 @@ const Room = memo(function Room({
     active,
     occupied,
     detail,
+    shadows,
+    shadowMapSize,
   };
 
   return (
@@ -1482,21 +1516,31 @@ const Room = memo(function Room({
       />
 
       {corridorWall.map((piece) => (
-        <Box key={piece.position.join()} size={piece.size} position={piece.position} look={{ color: WALL_HEX, roughness: 0.95 }} />
+        <BoxMat
+          key={piece.position.join()}
+          size={piece.size}
+          position={piece.position}
+          material={plasterSurface('#d7cdba')}
+        />
       ))}
       {outerWall.map((piece) => (
-        <Box key={piece.position.join()} size={piece.size} position={piece.position} look={{ color: PLASTER_HEX, roughness: 1 }} />
+        <BoxMat
+          key={piece.position.join()}
+          size={piece.size}
+          position={piece.position}
+          material={plasterSurface('#d5cbb7')}
+        />
       ))}
 
       {/* The far partition of this room, shared with the room beyond it. */}
-      <Box
+      <BoxMat
         size={[OUTER_X - CORRIDOR_HALF, WALL_H, 0.18]}
         position={[into(4), WALL_H / 2, zc - half]}
-        look={{ color: PLASTER_HEX, roughness: 1 }}
+        material={plasterSurface('#d2c8b4')}
       />
 
       {/* Skirting along the corridor wall, in walnut. */}
-      <Box size={[0.06, 0.1, ROOM_DEPTH]} position={[into(0.03), 0.05, zc]} look={{ color: DARK_WOOD_HEX }} />
+      <BoxMat size={[0.06, 0.1, ROOM_DEPTH]} position={[into(0.03), 0.05, zc]} material={darkWood()} />
 
       {/* Window to the corridor: the room is visible from the corridor. */}
       <Pane
@@ -1524,23 +1568,71 @@ const Room = memo(function Room({
         look={{ color: room.accentHex, emissive: room.accentHex, emissiveIntensity: 1.6 }}
       />
 
-      {/* Window to the outside, the daylight behind it and its curtains. */}
-      <Pane size={[3.8, 1.5]} position={[outerX, 1.85, zc]} rotation={[0, (side * Math.PI) / 2, 0]} opacity={0.1} />
+      {/* Window to the outside: clear glazing in a timber frame, a stone sill,
+          a bronze curtain rail and two pleated sheer drapes. */}
+      <mesh
+        position={[outerX - side * 0.02, 1.85, zc]}
+        rotation={[0, (side * Math.PI) / 2, 0]}
+        material={windowGlass()}
+      >
+        <planeGeometry args={[3.8, 1.5]} />
+      </mesh>
       <Daylight size={[3.9, 1.6]} position={[side * 11.24, 1.85, zc]} rotation={[0, (-side * Math.PI) / 2, 0]} />
-      <Box size={[0.2, 1.5, 0.07]} position={[outerX, 1.85, zc]} look={{ color: DARK_WOOD_HEX }} />
-      {[-0.95, 0.95].map((offset) => (
-        <Box key={offset} size={[0.2, 1.5, 0.07]} position={[outerX, 1.85, zc + offset]} look={{ color: DARK_WOOD_HEX }} />
+      {[-0.95, 0, 0.95].map((offset) => (
+        <BoxMat
+          key={`window-mullion-${offset}`}
+          size={[0.16, 1.52, 0.06]}
+          position={[outerX - side * 0.02, 1.85, zc + offset]}
+          material={darkWood()}
+        />
       ))}
-      <Box size={[0.22, 0.08, 4]} position={[outerX, 1.1, zc]} look={{ color: DARK_WOOD_HEX }} />
-      {[-1.62, 1.62].map((offset) => (
-        <Box key={`curtain-${offset}`} size={[0.04, 1.9, 0.9]} position={[into(7.6), 1.9, zc + offset]} look={{ color: '#b9ab92', roughness: 1 }} />
+      {[1.08, 2.62].map((y) => (
+        <BoxMat
+          key={`window-transom-${y}`}
+          size={[0.16, 0.07, 3.9]}
+          position={[outerX - side * 0.02, y, zc]}
+          material={darkWood()}
+        />
+      ))}
+      <BoxMat
+        size={[0.04, 1.54, 0.035]}
+        position={[outerX - side * 0.13, 1.85, zc]}
+        material={bronzeSurface()}
+        castShadow={false}
+      />
+      <BoxMat size={[0.035, 0.035, 4.38]} position={[into(7.52), 2.735, zc]} material={bronzeSurface()} />
+      {[-2.17, 2.17].map((offset) => (
+        <mesh
+          key={`curtain-finial-${offset}`}
+          material={bronzeSurface()}
+          position={[into(7.52), 2.735, zc + offset]}
+          castShadow
+        >
+          <sphereGeometry args={[0.035, 12, 10]} />
+        </mesh>
+      ))}
+      {[-1.67, 1.67].map((offset) => (
+        <PleatedCurtain
+          key={`curtain-${offset}`}
+          at={[into(7.54), zc + offset]}
+          facing={(-side * Math.PI) / 2}
+          width={1.05}
+          height={2.5}
+          y={1.44}
+        />
       ))}
 
       <RoomInterior room={room} frame={frame} />
       <RoomWalls room={room} side={side} zc={zc} onEnter={onEnter} />
 
       {/* The room's own light: every room builds its own ceiling composition. */}
-      <pointLight position={[into(4), 3, zc]} intensity={active ? 15 : 10} distance={15} color={room.lightHex} />
+      <pointLight
+        position={[into(4.4), 2.88, zc]}
+        intensity={active ? 8.5 : 4.2}
+        distance={13}
+        decay={1.8}
+        color={room.lightHex}
+      />
 
       {/* The doorway: one tap on the corridor side steps in, one more steps out. */}
       <mesh
@@ -1592,17 +1684,45 @@ function SlatCeiling() {
   return <primitive object={ceiling} />;
 }
 
+/** A small read-only probe the performance workflow uses to record GPU cost. */
+function ClinicMetrics({ profile }: { profile: Exclude<QualityProfile, 'accessible'> }) {
+  const gl = useThree((state) => state.gl);
+  useEffect(() => {
+    const target = window as unknown as {
+      __RAVANPLUS_CLINIC__?: { snapshot: () => Record<string, unknown> };
+    };
+    target.__RAVANPLUS_CLINIC__ = {
+      snapshot: () => ({
+        profile,
+        calls: gl.info.render.calls,
+        triangles: gl.info.render.triangles,
+        geometries: gl.info.memory.geometries,
+        textures: gl.info.memory.textures,
+        programs: gl.info.programs?.length ?? 0,
+        pixelRatio: gl.getPixelRatio(),
+        shadows: gl.shadowMap.enabled,
+      }),
+    };
+    return () => {
+      delete target.__RAVANPLUS_CLINIC__;
+    };
+  }, [gl, profile]);
+  return null;
+}
+
 /** The studio environment that gives the oak, the stone and the bronze their sheen. */
-function StudioLight() {
+function StudioLight({ intensity }: { intensity: number }) {
   const scene = useThree((state) => state.scene);
   useEffect(() => {
     const environment = studioEnvironment();
     if (!environment) return;
     scene.environment = environment;
+    scene.environmentIntensity = intensity;
     return () => {
       scene.environment = null;
+      scene.environmentIntensity = 1;
     };
-  }, [scene]);
+  }, [scene, intensity]);
   return null;
 }
 
@@ -1994,11 +2114,9 @@ function ClinicCamera({ view }: { view: View }) {
       const side = roomSide(id);
       const z = roomCenterZ(roomSlot(id));
       return {
-        position: new THREE.Vector3(side * 3.75, 1.72, z + 3.0),
-        target: new THREE.Vector3(side * 9.0, 1.28, z - 2.1),
-        // Wide enough for four working areas, short of the barrel distortion a
-        // 76-degree lens gave the walls.
-        fov: 63,
+        position: new THREE.Vector3(side * 3.45, 1.66, z + 3.35),
+        target: new THREE.Vector3(side * 8.9, 1.08, z - 1.9),
+        fov: 60,
       };
     }
     const roomView =
@@ -2007,13 +2125,12 @@ function ClinicCamera({ view }: { view: View }) {
         : (() => {
             const side = roomSide(id);
             const z = roomCenterZ(roomSlot(id));
-            // Stand at standing eye height just inside the doorway, one step off
-            // the corridor wall, and look across the room rather than down it:
-            // the desk, the person behind it, the far wall and the ceiling all
-            // sit in the frame, and the near floor does not fill the lower half.
+            // Stand just inside the doorway with a slightly tighter lens so the
+            // furniture, the feature wall and Noor fill the frame instead of a
+            // wide slice of empty floor and ceiling.
             return {
-              position: new THREE.Vector3(side * 4.35, 1.62, z + 2.2),
-              target: new THREE.Vector3(side * 9.35, 1.34, z - 0.65),
+              position: new THREE.Vector3(side * 3.95, 1.56, z + 2.45),
+              target: new THREE.Vector3(side * 8.85, 1.16, z - 0.6),
             };
           })();
     if (roomView) return roomView;
@@ -2041,7 +2158,7 @@ function ClinicCamera({ view }: { view: View }) {
     const aspect = size.width / Math.max(1, size.height);
     // A room may ask for its own lens: the child room holds four working areas
     // and needs the wider one to show them.
-    const fov = goal.fov ?? (aspect < 0.8 ? 54 : aspect < 1.2 ? 50 : 46);
+    const fov = goal.fov ?? (aspect < 0.8 ? 51 : aspect < 1.2 ? 47 : 43);
     const perspective = camera as THREE.PerspectiveCamera;
     if (Math.abs(perspective.fov - fov) > 0.05) {
       perspective.fov = fov;
@@ -2124,7 +2241,7 @@ export default function RoomsScene({
                * its grain in the brightest part of the room.
                */
               gl.toneMapping = THREE.ACESFilmicToneMapping;
-              gl.toneMappingExposure = 1.02;
+              gl.toneMappingExposure = 1.06;
               gl.shadowMap.type = THREE.PCFSoftShadowMap;
               if (gl.outputColorSpace !== THREE.SRGBColorSpace) {
                 gl.outputColorSpace = THREE.SRGBColorSpace;
@@ -2142,27 +2259,33 @@ export default function RoomsScene({
             <fog attach="fog" args={['#101410', 36, 84]} />
             <RenderScaleSync profile={profile} />
             <QualityWatcher profile={profile} onChange={onQualityChange ?? keepProfile} />
-            <StudioLight />
-            {/*
-              A lower ambient fill under a stronger key light: the walls fall off
-              towards the corners, the downlights pool on the floor and the rooms
-              read as lit spaces with direction and depth instead of evenly lit
-              boxes. Shadows stay off where the profile cannot afford them.
-            */}
-            <ambientLight intensity={0.26} color="#f8eedf" />
-            <hemisphereLight args={['#e7eef3', '#222b22', 0.18]} />
-            <directionalLight
-              position={[9, 17, 16]}
-              intensity={1.02}
-              color="#fff0d4"
-              castShadow={quality.shadows}
-              shadow-mapSize={quality.shadows ? [2048, 2048] : [512, 512]}
-              shadow-bias={-0.0004}
-              shadow-camera-left={-14}
-              shadow-camera-right={14}
-              shadow-camera-top={24}
-              shadow-camera-bottom={-24}
+            <ClinicMetrics profile={profile} />
+            <StudioLight
+              intensity={profile === 'high' ? 0.58 : profile === 'balanced' ? 0.44 : 0.3}
             />
+            {/*
+              A cinematic two-source balance: a warm key from the window side, a
+              cooler fill from the opposite side, low ambient and hemisphere
+              spill, and each room's own practical spot and ceiling light. The
+              shadows only exist where the profile pays for them, and use the
+              profile's own map size.
+            */}
+            <ambientLight intensity={0.21} color="#fff2e1" />
+            <hemisphereLight args={['#fff0dc', '#23251f', 0.38]} />
+            <directionalLight
+              position={[10, 16, 12]}
+              intensity={1.55}
+              color="#ffeed5"
+              castShadow={quality.shadows}
+              shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]}
+              shadow-bias={-0.0004}
+              shadow-normalBias={0.02}
+              shadow-camera-left={-16}
+              shadow-camera-right={16}
+              shadow-camera-top={26}
+              shadow-camera-bottom={-26}
+            />
+            <directionalLight position={[-12, 9, -10]} intensity={0.34} color="#dbe8f2" />
             <SlatCeiling />
             <ClinicShell lang={lang} />
             {ROOMS.map((room) => (
@@ -2176,7 +2299,9 @@ export default function RoomsScene({
                   room.id === activeRoomId ||
                   (slot > 0 && Math.abs(roomSlot(room.id) - (slot - 1)) <= 1)
                 }
-                detail={profile === 'high' ? 1 : 0.5}
+                detail={profile === 'high' ? 1 : profile === 'balanced' ? 0.85 : 0.45}
+                shadows={quality.shadows}
+                shadowMapSize={quality.shadowMapSize}
                 onEnter={handleEnter}
               />
             ))}

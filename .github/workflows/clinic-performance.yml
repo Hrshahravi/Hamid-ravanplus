@@ -1,0 +1,54 @@
+name: Clinic performance
+
+# Measures the corridor and all eight rooms in headless Chromium (software
+# WebGL) at a phone and a desktop viewport. It records the actual renderer in
+# the report and never treats the headless result as a physical-device test.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/three/rooms/**'
+      - 'src/three/quality.ts'
+      - 'src/three/QualitySync.tsx'
+      - 'scripts/measureClinicPerformance.mjs'
+      - '.github/workflows/clinic-performance.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Build the site
+        run: npm run build
+      - name: Serve the production build
+        shell: bash
+        run: |
+          npx vite preview --port 4173 --strictPort --host 127.0.0.1 > preview.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "preview server did not start" >&2
+          cat preview.log >&2
+          exit 1
+      - name: Measure the clinic
+        env:
+          CLINIC_URL: http://127.0.0.1:4173/
+        run: node scripts/measureClinicPerformance.mjs
+      - name: Upload the clinic performance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinic-performance-report
+          path: docs/clinic-performance-report.json
+          retention-days: 30

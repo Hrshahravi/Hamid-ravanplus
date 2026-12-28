@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { cushionSlab, legGeometry, leafGeometry, roundedDisc, roundedSlab, shadeGeometry } from './geometry';
+import { cushionSlab, curtainGeometry, legGeometry, leafGeometry, roundedDisc, roundedSlab, shadeGeometry } from './geometry';
 import {
   artFor,
   bronzeSurface,
@@ -17,6 +17,7 @@ import {
   metricPlane,
   oakWood,
   rugFor,
+  sheerCurtain,
   softShadow,
   tiledPlane,
   veneerWall,
@@ -653,6 +654,30 @@ export function FloorRug({
     <group position={[at[0], 0, at[1]]}>
       <Solid width={size[0] + 0.05} height={0.014} depth={size[1] + 0.05} radius={0.05} bevel={0.005} material={fabricFor('#c9bda6')} position={[0, 0.018, 0]} />
       <Solid width={size[0]} height={0.022} depth={size[1]} radius={0.06} bevel={0.006} material={rugFor(color)} position={[0, 0.03, 0]} />
+    </group>
+  );
+}
+
+/** A sheer drape beside a window: folded, translucent and gathered at the heading. */
+export function PleatedCurtain({
+  at,
+  facing = 0,
+  width = 0.95,
+  height = 2.45,
+  y = 1.38,
+  folds = 6,
+}: {
+  at: Pair;
+  facing?: number;
+  width?: number;
+  height?: number;
+  y?: number;
+  folds?: number;
+}) {
+  const geometry = useMemo(() => curtainGeometry(width, height, folds), [width, height, folds]);
+  return (
+    <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
+      <mesh geometry={geometry} material={sheerCurtain()} position={[0, y, 0]} receiveShadow />
     </group>
   );
 }
