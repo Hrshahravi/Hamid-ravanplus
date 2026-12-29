@@ -35,13 +35,12 @@ async function clinicState(page: Page): Promise<Record<string, unknown>> {
 }
 
 async function clickRobust(locator: Locator): Promise<void> {
-  await locator
-    .click({ timeout: 6000 })
-    .catch(async () => {
-      await locator.evaluate((element) => {
-        (element as HTMLElement).click();
-      });
-    });
+  // Under SwiftShader a normal Playwright click can time out after the click
+  // already took effect; clicking the element directly avoids retrying a
+  // button that has just been swapped out (e.g. Sit -> Stand).
+  await locator.evaluate((element) => {
+    (element as HTMLElement).click();
+  });
 }
 
 async function touchDrag(
