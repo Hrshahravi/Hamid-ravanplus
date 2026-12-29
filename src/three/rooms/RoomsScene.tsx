@@ -1781,8 +1781,7 @@ function ClinicMetrics({
       };
     };
     target.__RAVANPLUS_CLINIC__ = {
-      {
-        snapshot: () => ({
+      snapshot: () => ({
           profile,
           calls: gl.info.render.calls,
           triangles: gl.info.render.triangles,
