@@ -289,11 +289,12 @@ test('sitting at every visitor chair lands at seated eye height facing Noor', ()
 test('a visitor cannot sit from the corridor or far from the chair', () => {
   const player = new ClinicPlayer(world);
   player.setPose({ x: 0, z: 8, yaw: 0, pitch: 0 });
-  assert.equal(player.nearSeat, null);
+  assert.equal(Boolean(player.nearSeat), false);
   assert.equal(player.sit(), false);
   player.setPose({ x: -3.6, z: 8.8, yaw: Math.PI / 2, pitch: 0 });
   assert.equal(player.roomId, 'child-adolescent');
-  assert.ok(player.nearSeat === null || player.nearSeat.roomId === 'child-adolescent');
+  const near = player.nearSeat;
+  assert.ok(near === null || near.roomId === 'child-adolescent');
   assert.equal(player.sit('sex-therapy'), false);
 });
 

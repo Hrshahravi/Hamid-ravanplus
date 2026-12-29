@@ -76,7 +76,6 @@ async function holdUntil(key, predicate, timeoutMs) {
 
 async function clickWithFallback(testId) {
   const locator = page.getByTestId(testId);
-  await locator.scrollIntoViewIfNeeded().catch(() => undefined);
   await locator
     .click({ timeout: 6000 })
     .catch(async () => {

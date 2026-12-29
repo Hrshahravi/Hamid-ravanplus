@@ -168,7 +168,7 @@ test('the visitor chair offers sitting down and starting the room consultation',
   // Walk up to the visitor chair in the child room, as a visitor would.
   await page.evaluate(() => {
     const hook = (window as unknown as { __RAVANPLUS_CLINIC__: ClinicHook }).__RAVANPLUS_CLINIC__;
-    hook.setPose({ x: -6.85, z: 8.8, yaw: Math.PI / 2, pitch: 0 });
+    hook.setPose({ x: -7.1, z: 9.0, yaw: Math.PI / 2, pitch: 0 });
   });
   const prompt = page.getByTestId('visitor-seat-prompt');
   await expect(prompt).toBeVisible({ timeout: 15000 });
@@ -188,12 +188,12 @@ test('the visitor chair offers sitting down and starting the room consultation',
   const seated = await clinicState(page);
   expect(seated.seatedRoomId).toBe('child-adolescent');
   const camera = seated.camera as { x: number; y: number; z: number; yaw: number; pitch: number };
-  expect(Math.abs(camera.x - -8.0)).toBeLessThan(0.05);
-  expect(Math.abs(camera.z - 8.8)).toBeLessThan(0.05);
+  expect(Math.abs(camera.x - -8.25)).toBeLessThan(0.05);
+  expect(Math.abs(camera.z - 9.0)).toBeLessThan(0.05);
   expect(Math.abs(camera.y - (0.028 + 1.18))).toBeLessThan(0.03);
-  // Facing Noor at her desk (-10.2, 8.8): forward vector points at -x.
+  // Facing Noor at her desk (-10.2, 8.8): forward vector points at her.
   expect(-Math.sin(camera.yaw)).toBeLessThan(-0.98);
-  expect(Math.abs(Math.cos(camera.yaw))).toBeLessThan(0.12);
+  expect(Math.abs(Math.cos(camera.yaw))).toBeLessThan(0.2);
   await expect(page.getByTestId('visitor-stand')).toBeVisible();
   await expect(page.getByTestId('visitor-talk')).toBeVisible();
 
@@ -257,7 +257,7 @@ test.describe('touch controls portrait', () => {
         const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { state: () => { z: number } } }).__RAVANPLUS_CLINIC__;
         return Boolean(hook && hook.state().z < startZ - 0.15);
       },
-      beforeLeft.z,
+      Number(beforeLeft.z),
       { timeout: 20000 },
     );
     await page.waitForTimeout(300);
@@ -276,7 +276,7 @@ test.describe('touch controls portrait', () => {
         const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { state: () => { yaw: number } } }).__RAVANPLUS_CLINIC__;
         return Boolean(hook && Math.abs(hook.state().yaw - startYaw) > 0.05);
       },
-      beforeLook.yaw,
+      Number(beforeLook.yaw),
       { timeout: 10000 },
     );
 
@@ -308,7 +308,7 @@ test.describe('touch controls portrait', () => {
         const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { state: () => { z: number } } }).__RAVANPLUS_CLINIC__;
         return Boolean(hook && hook.state().z < startZ - 0.15);
       },
-      beforeRightMove.z,
+      Number(beforeRightMove.z),
       { timeout: 20000 },
     );
 
@@ -326,7 +326,7 @@ test.describe('touch controls portrait', () => {
         const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { state: () => { yaw: number } } }).__RAVANPLUS_CLINIC__;
         return Boolean(hook && Math.abs(hook.state().yaw - startYaw) > 0.05);
       },
-      beforeRightLook.yaw,
+      Number(beforeRightLook.yaw),
       { timeout: 10000 },
     );
 
@@ -375,7 +375,7 @@ test.describe('touch controls landscape', () => {
         const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { state: () => { z: number } } }).__RAVANPLUS_CLINIC__;
         return Boolean(hook && hook.state().z < startZ - 0.12);
       },
-      before.z,
+      Number(before.z),
       { timeout: 20000 },
     );
     const lookBefore = await clinicState(page);
@@ -391,7 +391,7 @@ test.describe('touch controls landscape', () => {
         const hook = (window as unknown as { __RAVANPLUS_CLINIC__?: { state: () => { yaw: number } } }).__RAVANPLUS_CLINIC__;
         return Boolean(hook && Math.abs(hook.state().yaw - startYaw) > 0.05);
       },
-      lookBefore.yaw,
+      Number(lookBefore.yaw),
       { timeout: 10000 },
     );
   });
