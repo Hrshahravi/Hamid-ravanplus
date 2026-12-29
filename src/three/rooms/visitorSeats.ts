@@ -89,7 +89,7 @@ function buildSeats(): Record<string, VisitorSeat> {
     seats[id] = makeSeat(
       id,
       x(5.25),
-      z(0.25),
+      z(0.05),
       x(7.2),
       z(0.05),
       facingCorridor(id),

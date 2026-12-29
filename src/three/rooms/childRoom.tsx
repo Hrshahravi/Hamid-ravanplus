@@ -293,8 +293,8 @@ function Workstation({ at, facing = 0 }: { at: Pair; facing?: number }) {
   const metal = darkBronze();
   const timber = darkWood();
   const screens: { x: number; turn: number; width: number }[] = [
-    { x: -0.42, turn: 0.3, width: 0.6 },
-    { x: 0.3, turn: -0.24, width: 0.5 },
+    { x: -0.48, turn: 0.32, width: 0.55 },
+    { x: 0.48, turn: -0.28, width: 0.5 },
   ];
   return (
     <group position={[at[0], 0.78, at[1]]} rotation={[0, facing, 0]}>
@@ -477,7 +477,7 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
       <Desk at={desk} facing={facingCorridor} width={1.9} depth={0.8} height={0.75} top={veneer} />
       <TaskChair at={[into(7.2), zc + 0.05]} facing={facingCorridor} fabric="#3f4a44" />
       <Workstation at={desk} facing={facingCorridor} />
-      <TableLamp at={[desk[0] + 0.62, desk[1] + 0.12]} y={0.78} color={frame.light} />
+      <TableLamp at={[desk[0] + 0.1, desk[1] - 0.78]} y={0.78} color={frame.light} />
       <ShelfUnit at={[into(3.0), zc + 4.06]} facing={Math.PI} width={2.0} height={2.2} detail={detail} />
       <Plant at={[into(7.6), zc + 1.9]} scale={1.05} leaf="#7f9782" detail={detail} />
       <Planter at={[into(1.4), zc + 3.6]} scale={0.85} leaf="#7f9782" />

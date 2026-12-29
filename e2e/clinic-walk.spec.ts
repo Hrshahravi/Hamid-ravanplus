@@ -185,7 +185,7 @@ test('the visitor chair offers sitting down and starting the room consultation',
   // Walk up to the visitor chair in the child room, as a visitor would.
   await page.evaluate(() => {
     const hook = (window as unknown as { __RAVANPLUS_CLINIC__: ClinicHook }).__RAVANPLUS_CLINIC__;
-    hook.setPose({ x: -7.1, z: 9.0, yaw: Math.PI / 2, pitch: 0 });
+    hook.setPose({ x: -7.1, z: 8.8, yaw: Math.PI / 2, pitch: 0 });
   });
   const prompt = page.getByTestId('visitor-seat-prompt');
   await expect(prompt).toBeVisible({ timeout: 15000 });
@@ -206,7 +206,7 @@ test('the visitor chair offers sitting down and starting the room consultation',
   expect(seated.seatedRoomId).toBe('child-adolescent');
   const camera = seated.camera as { x: number; y: number; z: number; yaw: number; pitch: number };
   expect(Math.abs(camera.x - -8.25)).toBeLessThan(0.05);
-  expect(Math.abs(camera.z - 9.0)).toBeLessThan(0.05);
+  expect(Math.abs(camera.z - 8.8)).toBeLessThan(0.05);
   expect(Math.abs(camera.y - (0.028 + 1.18))).toBeLessThan(0.03);
   // Facing Noor at her desk (-10.2, 8.8): forward vector points at her.
   expect(-Math.sin(camera.yaw)).toBeLessThan(-0.98);
