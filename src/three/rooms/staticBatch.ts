@@ -169,6 +169,11 @@ export function planStaticBatch(root: THREE.Group, chunkSize = 4): StaticBatchHa
     const merged = mergeGeometries(temporary, false);
     for (const geometry of temporary) geometry.dispose();
     if (!merged) return;
+    const position = merged.attributes.position;
+    if (!position) {
+      merged.dispose();
+      return;
+    }
     merged.computeBoundingBox();
     merged.computeBoundingSphere();
     const mesh = new THREE.Mesh(merged, bucket.material);
@@ -177,7 +182,6 @@ export function planStaticBatch(root: THREE.Group, chunkSize = 4): StaticBatchHa
     mesh.renderOrder = bucket.renderOrder;
     mesh.frustumCulled = true;
     const index = merged.index;
-    const position = merged.attributes.position;
     const triangles = index ? index.count / 3 : position.count / 3;
     trianglesAfter += triangles;
     mergedMeshes += 1;
@@ -190,7 +194,12 @@ export function planStaticBatch(root: THREE.Group, chunkSize = 4): StaticBatchHa
       const started = now();
       while (work.length > 0) {
         const bucket = work.pop()!;
-        buildBucket(bucket);
+        try {
+          buildBucket(bucket);
+        } catch {
+          // A single incompatible bucket must not abort the rest of the batch
+          // or surface as an uncaught frame error; its original meshes stay.
+        }
         if (now() - started >= budgetMs) break;
       }
       return work.length === 0;
