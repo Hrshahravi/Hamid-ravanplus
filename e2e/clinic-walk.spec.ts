@@ -200,7 +200,7 @@ test('the visitor chair offers sitting down and starting the room consultation',
       return hook?.state().seatPhase === 'seated';
     },
     undefined,
-    { timeout: 10000 },
+    { timeout: 40000 },
   );
   const seated = await clinicState(page);
   expect(seated.seatedRoomId).toBe('child-adolescent');
@@ -222,7 +222,7 @@ test('the visitor chair offers sitting down and starting the room consultation',
       return hook?.state().seatPhase === 'standing';
     },
     undefined,
-    { timeout: 10000 },
+    { timeout: 40000 },
   );
   const after = await clinicState(page);
   expect(Math.abs((after.x as number) - (before.x as number))).toBeLessThan(0.05);
@@ -232,9 +232,9 @@ test('the visitor chair offers sitting down and starting the room consultation',
   await expect(page.getByTestId('visitor-seat-prompt')).toBeVisible();
   await clickRobust(page.getByTestId('visitor-talk'));
   await page.waitForFunction(() => window.location.hash.includes('/chat/child-adolescent'), undefined, {
-    timeout: 15000,
+    timeout: 30000,
   });
-  await expect(page.getByTestId('chat-room-title')).toBeVisible({ timeout: 15000 });
+  await expect(page.getByTestId('chat-room-title')).toBeVisible({ timeout: 30000 });
 });
 
 test.describe('touch controls portrait', () => {

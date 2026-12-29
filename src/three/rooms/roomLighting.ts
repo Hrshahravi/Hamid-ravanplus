@@ -3,11 +3,12 @@ import { CORRIDOR_HALF, ROOMS, roomCenterZ, roomSide, roomSlot } from './roomsDa
 /*
  * The fixed light rig for the active room.
  *
- * Every room shares one set of lights (one ceiling point, two shadow-capable
- * spots and two more soft spots). Entering or leaving a room only moves those
- * lights and changes their intensities, so the shader program never sees a
- * different light count between corridor and room — which is what used to
- * trigger a full material recompile on room entry and exit.
+ * Every room shares one set of lights (one ceiling point and two shadow-capable
+ * spots). Entering or leaving a room only moves those lights and changes their
+ * intensities, so the shader program never sees a different light count between
+ * corridor and room — which is what used to trigger a full material recompile
+ * on room entry and exit. Two spots is the same light count the rooms already
+ * used, so no room pays for extra per-fragment lighting.
  */
 
 export interface PointLightSpec {
@@ -39,7 +40,7 @@ export interface SpotLightSpec {
 
 export interface RoomLightRig {
   point: PointLightSpec;
-  spots: [SpotLightSpec, SpotLightSpec, SpotLightSpec, SpotLightSpec];
+  spots: [SpotLightSpec, SpotLightSpec];
 }
 
 function into(roomId: string, distance: number): number {
@@ -53,21 +54,6 @@ function zFor(roomId: string, offset: number): number {
 function roomLight(roomId: string): string {
   return ROOMS.find((room) => room.id === roomId)?.lightHex ?? '#ffe8c2';
 }
-
-const emptySpot = (): SpotLightSpec => ({
-  x: 0,
-  y: 5,
-  z: 0,
-  tx: 0,
-  ty: 0,
-  tz: 0,
-  intensity: 0,
-  angle: 0.5,
-  penumbra: 0.9,
-  distance: 1,
-  decay: 1,
-  color: '#000000',
-});
 
 function keySpot(
   atX: number,
@@ -139,21 +125,21 @@ function nonChildRig(
     spots: [
       keySpot(atX, atZ, intensity, angle, distance, color),
       daylightSpot(roomId),
-      emptySpot(),
-      emptySpot(),
     ],
   };
+}
+
+function childPointFor(): PointLightSpec {
+  return { ...pointFor('child-adolescent'), intensity: 7.4 };
 }
 
 function childRig(): RoomLightRig {
   const id = 'child-adolescent';
   const zc = zFor(id, 0);
   return {
-    point: pointFor(id),
+    point: childPointFor(),
     spots: [
-      // The psychologist's desk.
-      keySpot(into(id, 6.2), zc + 0.05, 10, 0.66, 9, '#fff0d8'),
-      // Then the window sun, the bright key through the outer window.
+      // The window sun: the bright key through the outer window.
       {
         x: into(id, 7.75),
         y: 2.35,
@@ -168,9 +154,9 @@ function childRig(): RoomLightRig {
         decay: 1.4,
         color: '#fff3da',
       },
-      // Play corner and adolescent lounge.
-      keySpot(into(id, 3.6), zc + 0.75, 8, 0.8, 8, roomLight(id)),
-      keySpot(into(id, 6.6), zc - 3.75, 7, 0.8, 9, roomLight(id)),
+      // The psychologist's desk. The play and lounge halves are carried by the
+      // window sun, the raised ceiling point and the room's own lamps.
+      keySpot(into(id, 6.2), zc + 0.05, 10, 0.66, 9, '#fff0d8'),
     ],
   };
 }

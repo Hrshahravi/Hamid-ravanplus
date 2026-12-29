@@ -7,14 +7,14 @@ import * as THREE from 'three';
 /*
  * The active room's light rig, mounted once for the whole clinic.
  *
- * The four spots and the point light never enter or leave the scene: moving
+ * The two spots and the point light never enter or leave the scene: moving
  * between the corridor and a room only changes their positions, colours and
  * intensities. Because the scene always sees the same number of lights and the
  * same number of shadow maps, stepping through a door no longer forces Three.js
  * to recompile every lit material for a new light count.
  */
 
-const SPOT_COUNT = 4;
+const SPOT_COUNT = 2;
 
 export function ActiveRoomLights({
   roomId,

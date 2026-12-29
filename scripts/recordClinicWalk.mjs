@@ -208,7 +208,7 @@ try {
       return Boolean(hook && hook.state().seatPhase === 'seated');
     },
     undefined,
-    { timeout: 15000 },
+    { timeout: 40000 },
   );
   await page.waitForTimeout(900);
   log(`seated ${JSON.stringify(await state())}`);
@@ -217,9 +217,9 @@ try {
   // Start the consultation through the existing room chat.
   await clickWithFallback('visitor-talk');
   await page.waitForFunction(() => window.location.hash.includes('/chat/child-adolescent'), undefined, {
-    timeout: 15000,
+    timeout: 30000,
   });
-  await page.getByTestId('chat-room-title').waitFor({ state: 'visible', timeout: 15000 });
+  await page.getByTestId('chat-room-title').waitFor({ state: 'visible', timeout: 30000 });
   await page.waitForTimeout(900);
   log(`consultation opened ${await page.evaluate(() => window.location.hash)}`);
   await page.screenshot({ path: path.join(outDir, '08-consultation-started.jpg'), type: 'jpeg', quality: 82 });
