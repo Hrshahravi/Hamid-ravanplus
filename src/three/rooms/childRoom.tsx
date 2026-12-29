@@ -25,7 +25,9 @@ import {
   TableLamp,
   TaskChair,
   ToyShelf,
+  VisitorChair,
 } from './furniture';
+import { VISITOR_SEATS } from './visitorSeats';
 import {
   Downlights,
   Floor,
@@ -351,7 +353,7 @@ function WindowSun({ frame }: { frame: Frame }) {
         distance={17}
         decay={1.4}
         color="#fff3da"
-        castShadow={frame.active && frame.shadows}
+        castShadow={frame.active && frame.shadows && frame.shadowMapSize >= 2048}
         shadow-mapSize={[
           frame.shadowMapSize >= 2048 ? 1024 : 512,
           frame.shadowMapSize >= 2048 ? 1024 : 512,
@@ -480,23 +482,18 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
       <Plant at={[into(7.6), zc + 1.9]} scale={1.05} leaf="#7f9782" detail={detail} />
       <Planter at={[into(1.4), zc + 3.6]} scale={0.85} leaf="#7f9782" />
 
-      {/*
-        Three different people, three different rigged models: the psychologist
-        at her desk, a child on the play rug and an adolescent on the lounge sofa,
-        each seated at that furniture's own seat height.
-      */}
+      {/* The psychologist at her desk, and the visitor's chair opposite her. */}
+      <VisitorChair
+        at={[VISITOR_SEATS['child-adolescent'].x, VISITOR_SEATS['child-adolescent'].z]}
+        facing={VISITOR_SEATS['child-adolescent'].facing}
+        fabric={VISITOR_SEATS['child-adolescent'].fabric}
+      />
       {frame.occupied && (
-        <>
-          <Avatar human="therapist" at={[into(7.2), zc + 0.05]} facing={facingCorridor} seat={0.46} animate={frame.active} />
-          {/* A child-sized chair, so the child is seated on a seat and not
-              kneeling on a cushion on the floor. */}
-          <Avatar human="child" at={[into(3.4), zc + 0.95]} facing={facingOuter} seat={0.34} />
-          <Avatar human="adolescent" at={[into(6.6) - 0.6, zc - 3.75]} facing={0} seat={0.46} turnTowards={0.25} />
-        </>
+        <Avatar human="therapist" at={[into(7.2), zc + 0.05]} facing={facingCorridor} seat={0.46} animate={frame.active} />
       )}
 
       {/* The room's own light, strongest where someone is working. */}
-      <WindowSun frame={frame} />
+      {frame.active && <WindowSun frame={frame} />}
       {frame.active && (
         <>
           <RoomSpot frame={frame} at={desk} angle={0.66} intensity={10} distance={9} color="#fff0d8" shadow={false} />

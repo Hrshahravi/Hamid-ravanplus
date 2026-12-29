@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 /**
@@ -58,6 +58,11 @@ export function RoomsExperience({
   const activeRoom = activeRoomId
     ? ROOMS.find((room) => room.id === activeRoomId) ?? null
     : null;
+  const handleRoomChange = useCallback((roomId: string | null) => {
+    setPhysicalRoomId(roomId);
+    setActiveRoomId(roomId);
+  }, []);
+  const handleQualityChange = useCallback((next: QualityProfile) => setProfile(next), []);
   // The chosen room decides which consultant configuration is active.
   const activeConsultant = activeRoom ? consultantForRoom(activeRoom.id) : null;
   const enterLabel = lang === 'fa' ? 'ورود' : 'Enter';
@@ -73,8 +78,8 @@ export function RoomsExperience({
         </h2>
         <p className="text-sm text-[var(--text-muted-warm)]">
           {lang === 'fa'
-            ? 'از پذیرش وارد شوید، در راهرو قدم بزنید و هر اتاق را از درِ خودش باز کنید. روی گوشی با کشیدن انگشت راه بروید و نگاه کنید؛ روی رایانه با WASD و ماوس.'
-            : 'Enter at reception, walk the corridor and open each room through its own door. On a phone drag to walk and look; on a computer use WASD and the mouse.'}
+            ? 'از پذیرش وارد شوید، در راهرو قدم بزنید و هر اتاق را از درِ خودش باز کنید. روی گوشی سمت جویی‌استیک را انتخاب کنید، با آن راه بروید و بقیه صحنه را برای نگاه بکشید؛ روی رایانه با WASD و ماوس.'
+            : 'Enter at reception, walk the corridor and open each room through its own door. On a phone choose the joystick side, walk with it and drag the rest of the scene to look; on a computer use WASD and the mouse.'}
         </p>
       </div>
 
@@ -102,11 +107,9 @@ export function RoomsExperience({
           <RoomsScene
             lang={lang}
             profile={profile as Exclude<QualityProfile, 'accessible'>}
-            onRoomChange={(roomId) => {
-              setPhysicalRoomId(roomId);
-              setActiveRoomId(roomId);
-            }}
-            onQualityChange={setProfile}
+            onRoomChange={handleRoomChange}
+            onQualityChange={handleQualityChange}
+            onOpenChat={onOpenChat}
           />
           </Suspense>
         </SceneBoundary>

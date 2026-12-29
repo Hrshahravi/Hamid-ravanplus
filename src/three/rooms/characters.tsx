@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { requestClinicShadowRefresh } from './clinicPerf';
 import {
   disposePsychologistClone,
   installPsychologistTargets,
@@ -347,6 +348,13 @@ export function Avatar({
     },
     [figure, human],
   );
+
+  // A figure arriving (or leaving) changes what casts shadows: refresh once.
+  useEffect(() => {
+    if (!figure) return;
+    requestClinicShadowRefresh();
+    return () => requestClinicShadowRefresh();
+  }, [figure]);
 
   useFrame((state, delta) => {
     if (!figure) return;

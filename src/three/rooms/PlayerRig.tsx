@@ -1,8 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { PerspectiveCamera } from 'three';
-import { EYE_HEIGHT, roomsToMount, type ZoneKind } from './clinicWorld';
-import type { ClinicPlayer } from './clinicPlayer';
+import { roomsToMount, type ZoneKind } from './clinicWorld';
+import type { ClinicPlayer, SeatPhase } from './clinicPlayer';
 import type { ClinicAudio } from './clinicAudio';
 import { roomSide } from './roomsData';
 
@@ -10,6 +10,9 @@ export interface PlayerStatus {
   roomId: string | null;
   zone: ZoneKind;
   nearDoor: { roomId: string; open: boolean; target: 0 | 1 } | null;
+  nearSeatRoomId: string | null;
+  seatPhase: SeatPhase;
+  seatedRoomId: string | null;
   mounted: string[];
 }
 
@@ -18,7 +21,7 @@ export interface PlayerStatus {
  * physics, lays the camera at standing eye height with a gentle walk bob,
  * streams nearby room interiors and forwards sound/room transitions.
  */
-export function PlayerRig({
+export const PlayerRig = memo(function PlayerRig({
   player,
   audio,
   profile,
@@ -52,8 +55,9 @@ export function PlayerRig({
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    camera.position.set(player.x, player.y + EYE_HEIGHT + player.bobOffset, player.z);
-    camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+    const cameraGoal = player.cameraPose();
+    camera.position.set(cameraGoal.x, cameraGoal.y, cameraGoal.z);
+    camera.rotation.set(cameraGoal.pitch, cameraGoal.yaw, 0, 'YXZ');
 
     const audioEngine = audio;
     for (const event of player.takeEvents()) {
@@ -77,17 +81,21 @@ export function PlayerRig({
     const mounted = roomsToMount(player.x, player.z, profile, player.roomId);
     const mountedKey = [...mounted].sort().join(',');
     const near = player.nearDoor;
-    const statusKey = `${player.roomId ?? ''}|${player.zone}|${near?.roomId ?? ''}|${near?.open ? 1 : 0}|${near?.target ?? 0}|${mountedKey}`;
+    const nearSeatRoomId = player.nearSeat?.roomId ?? null;
+    const statusKey = `${player.roomId ?? ''}|${player.zone}|${near?.roomId ?? ''}|${near?.open ? 1 : 0}|${near?.target ?? 0}|${nearSeatRoomId ?? ''}|${player.seatPhase}|${player.seatedRoomId ?? ''}|${mountedKey}`;
     if (statusKey !== lastStatus.current) {
       lastStatus.current = statusKey;
       onStatus({
         roomId: player.roomId,
         zone: player.zone,
         nearDoor: near ? { roomId: near.roomId, open: near.open, target: near.target } : null,
+        nearSeatRoomId,
+        seatPhase: player.seatPhase,
+        seatedRoomId: player.seatedRoomId,
         mounted: [...mounted].sort(),
       });
     }
   });
 
   return null;
-}
+});

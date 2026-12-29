@@ -2,14 +2,17 @@ import { chromium } from '@playwright/test';
 import fs from 'node:fs';
 
 /*
- * Automated, headless FPS and GPU-cost probe for the 3D clinic.
+ * Automated headless performance probe for the 3D clinic.
  *
  * It runs in Chromium with software WebGL (SwiftShader) in GitHub Actions and
  * records the renderer it actually used: this is reproducible CI evidence, not
- * a claim about a physical phone. It measures the corridor and each of the
- * eight rooms at a phone viewport (390x844, DPR 2) and a desktop viewport
- * (1280x800, DPR 1), including frame rate, canvas resolution, draw calls,
- * triangles, geometry/texture counts and JS heap when the browser exposes it.
+ * a claim about a physical phone. Every scenario the Phase 3 brief asks for is
+ * sampled separately: lobby, corridor, door opening/closing, entering and
+ * leaving each of the eight rooms (including Noor's idle animation), sitting in
+ * each visitor chair, and the left/right mobile joystick states.
+ *
+ * Each sample reports average FPS, p95/p99/worst frame time, draw calls,
+ * triangles, geometries, textures, shader programs, memory and canvas size.
  */
 const base = process.env.CLINIC_URL || 'http://127.0.0.1:4173/';
 const ROOM_IDS = [
@@ -22,12 +25,27 @@ const ROOM_IDS = [
   'trauma-grief',
   'addiction',
 ];
+const SLOT_Z = {
+  'child-adolescent': 8.75,
+  'clinical-psychology': 0.25,
+  'individual-therapy': -8.25,
+  'couples-family': -16.75,
+  'sex-therapy': 8.75,
+  'anxiety-stress': 0.25,
+  'trauma-grief': -8.25,
+  addiction: -16.75,
+};
 
 const report = {
   measuredAt: new Date().toISOString(),
-  environment: 'GitHub Actions Chromium, headless, software WebGL (SwiftShader) unless reported otherwise',
+  environment:
+    'GitHub Actions Chromium, headless, software WebGL (SwiftShader) unless a row reports another renderer',
   physicalDevice: false,
-  targetFrameRates: { mobileBalanced: 30, desktopHigh: 45 },
+  softwareRenderer: true,
+  disclaimer:
+    'SwiftShader/headless numbers are CPU software rasterisation; they are not physical mobile GPU performance certification.',
+  targetFrameRates: { mobile: 30, highEndMobile: 60, desktop: 60 },
+  loading: [],
   views: [],
 };
 
@@ -41,23 +59,23 @@ const browser = await chromium.launch({
 });
 
 const VIEWPORTS = [
-  { name: 'mobile-390x844', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 },
-  { name: 'desktop-1280x800', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+  { name: 'mobile-390x844', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, mobile: true },
+  { name: 'desktop-1280x800', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, mobile: false },
 ];
 
-async function measure(page, label, viewportName) {
+async function measure(page, label, viewportName, durationMs) {
   return page.evaluate(
-    async ({ label, viewportName }) => {
+    async ({ label, viewportName, durationMs }) => {
       const start = performance.now();
       let frames = 0;
-      let last = performance.now();
+      let last = start;
       const deltas = [];
       await new Promise((resolve) => {
         const tick = (now) => {
           if (frames > 0) deltas.push(now - last);
           last = now;
           frames += 1;
-          if (now - start >= 4000) resolve();
+          if (now - start >= durationMs) resolve();
           else requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
@@ -66,11 +84,14 @@ async function measure(page, label, viewportName) {
       const seconds = (performance.now() - start) / 1000;
       const avg = deltas.reduce((sum, delta) => sum + delta, 0) / Math.max(1, deltas.length);
       const p95 = deltas[Math.floor(deltas.length * 0.95)] ?? avg;
+      const p99 = deltas[Math.floor(deltas.length * 0.99)] ?? avg;
+      const max = deltas[deltas.length - 1] ?? avg;
       const canvas = document.querySelector('[data-testid="clinic-scene"] canvas');
       const gl = canvas ? canvas.getContext('webgl2') || canvas.getContext('webgl') : null;
       const debug = gl ? gl.getExtension('WEBGL_debug_renderer_info') : null;
       const hook = window.__RAVANPLUS_CLINIC__;
       const snapshot = hook && typeof hook.snapshot === 'function' ? hook.snapshot() : null;
+      const state = hook && typeof hook.state === 'function' ? hook.state() : null;
       const memory = performance.memory
         ? {
             usedJSHeapMB: Math.round((performance.memory.usedJSHeapSize || 0) / 1048576),
@@ -83,21 +104,43 @@ async function measure(page, label, viewportName) {
         fps: Math.round((frames / seconds) * 10) / 10,
         avgFrameMs: Math.round(avg * 10) / 10,
         p95FrameMs: Math.round(p95 * 10) / 10,
+        p99FrameMs: Math.round(p99 * 10) / 10,
+        maxFrameMs: Math.round(max * 10) / 10,
         frames,
         renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : 'unknown',
         canvas: canvas ? { width: canvas.width, height: canvas.height } : null,
         scene: snapshot,
+        seat: state
+          ? {
+              seatPhase: state.seatPhase,
+              seatedRoomId: state.seatedRoomId,
+              hand: state.hand,
+              roomId: state.roomId,
+              zone: state.zone,
+            }
+          : null,
         deviceMemory: navigator.deviceMemory ?? null,
         hardwareConcurrency: navigator.hardwareConcurrency ?? null,
         memory,
       };
     },
-    { label, viewportName },
+    { label, viewportName, durationMs },
+  );
+}
+
+async function callHook(page, name, ...args) {
+  return page.evaluate(
+    ({ name, args }) => {
+      const hook = window.__RAVANPLUS_CLINIC__;
+      if (!hook || typeof hook[name] !== 'function') return null;
+      return hook[name](...args);
+    },
+    { name, args },
   );
 }
 
 try {
-  for (const { name, viewport, deviceScaleFactor } of VIEWPORTS) {
+  for (const { name, viewport, deviceScaleFactor, mobile } of VIEWPORTS) {
     const context = await browser.newContext({ viewport, deviceScaleFactor });
     const page = await context.newPage();
     const errors = [];
@@ -106,36 +149,85 @@ try {
       if (message.type() === 'error') errors.push(`console: ${message.text()}`);
     });
     const loadStarted = Date.now();
-    await page.goto(`${base}#/rooms`, { waitUntil: 'load', timeout: 60000 });
+    await page.goto(`${base}#/rooms`, { waitUntil: 'load', timeout: 90000 });
     await page.waitForSelector('[data-testid="clinic-scene"]', { timeout: 90000 });
     await page.waitForFunction(
-      () => window.__RAVANPLUS_CLINIC__ && typeof window.__RAVANPLUS_CLINIC__.visitRoom === 'function',
+      () =>
+        window.__RAVANPLUS_CLINIC__ &&
+        typeof window.__RAVANPLUS_CLINIC__.visitRoom === 'function' &&
+        typeof window.__RAVANPLUS_CLINIC__.sitRoom === 'function',
       undefined,
-      { timeout: 30000 },
+      { timeout: 45000 },
     );
     const loadingMs = Date.now() - loadStarted;
-    await page.waitForTimeout(4000);
+    report.loading.push({ viewport: name, loadingMs });
+    await page.waitForTimeout(3500);
+
     report.views.push({
-      ...(await measure(page, 'lobby', name)),
+      ...(await measure(page, 'lobby', name, 3000)),
       loadingMs,
       errors: [...errors],
     });
-    await page.evaluate(() => window.__RAVANPLUS_CLINIC__.setPose({ x: 0, z: 6, yaw: 0, pitch: 0 }));
-    await page.waitForTimeout(2600);
-    report.views.push({
-      ...(await measure(page, 'corridor', name)),
-      loadingMs: null,
-      errors: [...errors],
-    });
-    for (const id of ROOM_IDS) {
-      await page.evaluate((roomId) => window.__RAVANPLUS_CLINIC__.visitRoom(roomId), id);
-      await page.waitForTimeout(2600);
-      report.views.push({
-        ...(await measure(page, `room:${id}`, name)),
-        loadingMs: null,
-        errors: [...errors],
-      });
+
+    // Full corridor: sample three points along its length and the steady middle.
+    await callHook(page, 'setPose', { x: 0, z: 11, yaw: 0, pitch: 0 });
+    await page.waitForTimeout(1800);
+    report.views.push({ ...(await measure(page, 'corridor:north', name, 1600)), loadingMs: null, errors: [...errors] });
+    await callHook(page, 'setPose', { x: 0, z: 0, yaw: 0, pitch: 0 });
+    await page.waitForTimeout(1800);
+    report.views.push({ ...(await measure(page, 'corridor:middle', name, 2400)), loadingMs: null, errors: [...errors] });
+    await callHook(page, 'setPose', { x: 0, z: -14, yaw: 0, pitch: 0 });
+    await page.waitForTimeout(1800);
+    report.views.push({ ...(await measure(page, 'corridor:south', name, 1600)), loadingMs: null, errors: [...errors] });
+
+    // Door opening and closing animation.
+    await callHook(page, 'setPose', { x: -2.45, z: 10.95, yaw: Math.PI / 2, pitch: 0 });
+    await page.waitForTimeout(1200);
+    await callHook(page, 'toggleDoor', 'child-adolescent', true);
+    report.views.push({ ...(await measure(page, 'door:open-animation', name, 1000)), loadingMs: null, errors: [...errors] });
+    await callHook(page, 'toggleDoor', 'child-adolescent', true);
+    report.views.push({ ...(await measure(page, 'door:close-animation', name, 1000)), loadingMs: null, errors: [...errors] });
+
+    // Mobile joystick side states (rendering cost of each control layout).
+    if (mobile) {
+      await callHook(page, 'setPose', { x: 0, z: 18.6, yaw: 0, pitch: 0 });
+      await callHook(page, 'setHand', 'left');
+      await page.waitForTimeout(800);
+      report.views.push({ ...(await measure(page, 'controls:left-hand', name, 1600)), loadingMs: null, errors: [...errors] });
+      await callHook(page, 'setHand', 'right');
+      await page.waitForTimeout(800);
+      report.views.push({ ...(await measure(page, 'controls:right-hand', name, 1600)), loadingMs: null, errors: [...errors] });
     }
+
+    for (const id of ROOM_IDS) {
+      // Entering from the corridor: includes the mount/first-frame spike.
+      await callHook(page, 'setPose', { x: 0, z: SLOT_Z[id], yaw: 0, pitch: 0 });
+      await page.waitForTimeout(1200);
+      await callHook(page, 'visitRoom', id);
+      const enter = await measure(page, `enter:${id}`, name, 1000);
+      report.views.push({ ...enter, loadingMs: null, errors: [...errors] });
+
+      // Steady inside the room with Noor's idle animation running.
+      await page.waitForTimeout(1800);
+      const steady = await measure(page, `room:${id}`, name, 2400);
+      report.views.push({ ...steady, loadingMs: null, errors: [...errors] });
+
+      // Sitting down in the visitor chair, then the settled seated consultation.
+      await callHook(page, 'sitRoom', id);
+      await page.waitForTimeout(1200);
+      const seated = await measure(page, `seated:${id}`, name, 2000);
+      report.views.push({ ...seated, loadingMs: null, errors: [...errors] });
+      await callHook(page, 'stand');
+      await page.waitForTimeout(900);
+
+      // Leaving the room back to the corridor: captures the unmount side.
+      await callHook(page, 'setPose', { x: 0, z: SLOT_Z[id], yaw: 0, pitch: 0 });
+      const leave = await measure(page, `leave:${id}`, name, 1000);
+      report.views.push({ ...leave, loadingMs: null, errors: [...errors] });
+      await page.waitForTimeout(500);
+    }
+
+    await page.screenshot({ path: `docs/clinic-performance-${name}.png`, type: 'png' }).catch(() => undefined);
     await context.close();
   }
 } finally {
@@ -147,7 +239,7 @@ fs.writeFileSync('docs/clinic-performance-report.json', `${JSON.stringify(report
 for (const view of report.views) {
   const scene = view.scene || {};
   console.log(
-    `${view.viewport} ${view.view} · ${view.fps} fps · ${view.avgFrameMs} ms avg · p95 ${view.p95FrameMs} ms · canvas ${view.canvas?.width ?? '?'}x${view.canvas?.height ?? '?'} · calls ${scene.calls ?? '?'} · tris ${scene.triangles ?? '?'} · textures ${scene.textures ?? '?'} · profiles ${scene.profile ?? '?'}${view.errors.length ? ` · errors ${view.errors.length}` : ''}`,
+    `${view.viewport} ${view.view} · ${view.fps} fps · ${view.avgFrameMs} ms avg · p95 ${view.p95FrameMs} · p99 ${view.p99FrameMs} · max ${view.maxFrameMs} · calls ${scene.calls ?? '?'} · tris ${scene.triangles ?? '?'} · tex ${scene.textures ?? '?'} · profile ${scene.profile ?? '?'}${view.errors.length ? ` · errors ${view.errors.length}` : ''}`,
   );
 }
-console.log(`loading (${report.views[0]?.viewport}): ${report.views[0]?.loadingMs} ms`);
+for (const load of report.loading) console.log(`loading ${load.viewport}: ${load.loadingMs} ms`);

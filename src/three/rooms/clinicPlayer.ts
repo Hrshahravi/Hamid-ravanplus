@@ -22,6 +22,14 @@ import {
   type SurfaceKind,
   type ZoneKind,
 } from './clinicWorld';
+import {
+  VISITOR_PROMPT_RADIUS,
+  VISITOR_SEATS,
+  seatCameraGoal,
+  seatInReach,
+  visitorSeatFor,
+  type VisitorSeat,
+} from './visitorSeats';
 
 /*
  * The first-person walker.
@@ -33,7 +41,7 @@ import {
  */
 
 export interface PlayerEvent {
-  type: 'step' | 'door' | 'room';
+  type: 'step' | 'door' | 'room' | 'seat';
   surface?: SurfaceKind;
   side?: -1 | 1;
   speed?: number;
@@ -41,6 +49,17 @@ export interface PlayerEvent {
   opening?: boolean;
   distance?: number;
   zone?: ZoneKind;
+  seated?: boolean;
+}
+
+export type SeatPhase = 'standing' | 'sitting' | 'seated' | 'rising';
+
+export interface CameraPose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
 }
 
 export interface PlayerKeyState {
@@ -60,10 +79,32 @@ export interface HudSnapshot {
   zone: ZoneKind;
   roomId: string | null;
   nearDoor: { roomId: string; distance: number; open: boolean; target: 0 | 1 } | null;
+  nearSeat: { roomId: string; distance: number } | null;
+  seatPhase: SeatPhase;
+  seatedRoomId: string | null;
   speed: number;
   layout: ControlLayout;
   hand: Handedness;
   moving: boolean;
+}
+
+const SIT_DURATION = 0.85;
+const STAND_DURATION = 0.7;
+const SEAT_LOOK_YAW_LIMIT = 0.55;
+const SEAT_LOOK_PITCH_LIMIT = 0.32;
+
+function easeInOut(t: number): number {
+  const clamped = Math.max(0, Math.min(1, t));
+  return clamped * clamped * (3 - 2 * clamped);
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  const delta = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + delta * t;
 }
 
 export class ClinicPlayer {
@@ -81,6 +122,9 @@ export class ClinicPlayer {
   roomId: string | null = null;
   zone: ZoneKind = 'lobby';
   nearDoor: HudSnapshot['nearDoor'] = null;
+  nearSeat: HudSnapshot['nearSeat'] = null;
+  seatPhase: SeatPhase = 'standing';
+  seatedRoomId: string | null = null;
   speed = WALK_SPEED_DEFAULT;
   layout: ControlLayout = 'two';
   hand: Handedness = 'left';
@@ -93,11 +137,20 @@ export class ClinicPlayer {
   private bobTime = 0;
   bobOffset = 0;
   private events: PlayerEvent[] = [];
+  private preSit: CameraPose | null = null;
+  private seatFrom: CameraPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  private seatTo: CameraPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  private riseTo: CameraPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  private seatT = 0;
+  private seatDuration = SIT_DURATION;
+  private seatLookYaw = 0;
+  private seatLookPitch = 0;
 
   constructor(world: ClinicWorld = createClinicWorld()) {
     this.world = world;
     this.doors = createDoorStates(world);
     this.syncRoom();
+    this.refreshNearSeat();
   }
 
   setKey(code: string, down: boolean): void {
@@ -123,6 +176,18 @@ export class ClinicPlayer {
   }
 
   look(dx: number, dy: number, sensitivity = 0.0026): void {
+    if (this.seatPhase === 'rising') return;
+    if (this.seatPhase === 'sitting' || this.seatPhase === 'seated') {
+      this.seatLookYaw = Math.max(
+        -SEAT_LOOK_YAW_LIMIT,
+        Math.min(SEAT_LOOK_YAW_LIMIT, this.seatLookYaw - dx * sensitivity),
+      );
+      this.seatLookPitch = Math.max(
+        -SEAT_LOOK_PITCH_LIMIT,
+        Math.min(SEAT_LOOK_PITCH_LIMIT, this.seatLookPitch - dy * sensitivity),
+      );
+      return;
+    }
     this.yaw -= dx * sensitivity;
     this.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.pitch - dy * sensitivity));
   }
@@ -145,6 +210,7 @@ export class ClinicPlayer {
   }
 
   setPose(pose: ClinicPose): void {
+    this.resetSeat();
     this.x = pose.x;
     this.z = pose.z;
     this.yaw = pose.yaw;
@@ -158,6 +224,155 @@ export class ClinicPlayer {
     this.x = resolved.x;
     this.z = resolved.z;
     this.syncRoom();
+    this.refreshNearSeat();
+  }
+
+  private resetSeat(): void {
+    if (this.seatPhase === 'standing') return;
+    this.seatPhase = 'standing';
+    this.seatedRoomId = null;
+    this.preSit = null;
+    this.seatT = 0;
+    this.seatLookYaw = 0;
+    this.seatLookPitch = 0;
+    this.nearSeat = null;
+  }
+
+  private refreshNearSeat(): void {
+    if (this.seatPhase !== 'standing') {
+      this.nearSeat = null;
+      return;
+    }
+    const near = seatInReach(this.roomId, this.x, this.z);
+    this.nearSeat = near
+      ? { roomId: near.seat.roomId, distance: Math.round(near.distance * 100) / 100 }
+      : null;
+  }
+
+  /** Sits in the room's visitor chair. Only possible from inside that room. */
+  sit(roomId?: string): boolean {
+    if (this.seatPhase !== 'standing') return false;
+    const seat = roomId ? visitorSeatFor(roomId) : this.nearSeat ? VISITOR_SEATS[this.nearSeat.roomId] : null;
+    if (!seat || this.roomId !== seat.roomId) return false;
+    const distance = Math.hypot(seat.x - this.x, seat.z - this.z);
+    if (!roomId && distance > VISITOR_PROMPT_RADIUS) return false;
+
+    const standing: CameraPose = {
+      x: this.x,
+      y: this.y + EYE_HEIGHT + this.bobOffset,
+      z: this.z,
+      yaw: this.yaw,
+      pitch: this.pitch,
+    };
+    this.preSit = { ...standing };
+    this.seatFrom = { ...standing };
+    this.seatTo = seatCameraGoal(seat);
+    this.seatedRoomId = seat.roomId;
+    this.seatLookYaw = 0;
+    this.seatLookPitch = 0;
+    this.seatT = 0;
+    this.seatDuration = SIT_DURATION;
+    this.seatPhase = 'sitting';
+    this.nearSeat = null;
+    this.nearDoor = null;
+    this.keys.clear();
+    this.stick.x = 0;
+    this.stick.y = 0;
+    this.vx = 0;
+    this.vz = 0;
+    this.bobOffset = 0;
+    this.events.push({ type: 'seat', roomId: seat.roomId, seated: true });
+    return true;
+  }
+
+  /** Stands up and returns along the same short path to the standing pose. */
+  stand(): boolean {
+    if (this.seatPhase !== 'seated' && this.seatPhase !== 'sitting') return false;
+    if (!this.preSit) return false;
+    this.seatFrom = this.cameraPose();
+    this.riseTo = { ...this.preSit };
+    this.seatT = 0;
+    this.seatDuration = STAND_DURATION;
+    this.seatPhase = 'rising';
+    this.seatLookYaw = 0;
+    this.seatLookPitch = 0;
+    this.events.push({ type: 'seat', roomId: this.seatedRoomId, seated: false });
+    return true;
+  }
+
+  toggleSeat(): boolean {
+    if (this.seatPhase === 'seated' || this.seatPhase === 'sitting') return this.stand();
+    if (this.seatPhase === 'standing' && this.nearSeat) return this.sit();
+    return false;
+  }
+
+  private finishStanding(): void {
+    const target = this.riseTo;
+    this.seatPhase = 'standing';
+    this.seatedRoomId = null;
+    this.preSit = null;
+    this.seatT = 0;
+    this.x = target.x;
+    this.z = target.z;
+    this.y = FLOOR_Y;
+    this.vy = 0;
+    this.grounded = true;
+    this.yaw = target.yaw;
+    this.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, target.pitch));
+    this.vx = 0;
+    this.vz = 0;
+    this.keys.clear();
+    this.stick.x = 0;
+    this.stick.y = 0;
+    this.syncRoom();
+    this.refreshNearSeat();
+  }
+
+  /** The camera pose for this frame, blending smoothly in and out of the chair. */
+  cameraPose(): CameraPose {
+    if (this.seatPhase === 'standing') {
+      return {
+        x: this.x,
+        y: this.y + EYE_HEIGHT + this.bobOffset,
+        z: this.z,
+        yaw: this.yaw,
+        pitch: this.pitch,
+      };
+    }
+    if (this.seatPhase === 'sitting') {
+      const t = easeInOut(this.seatT);
+      return {
+        x: lerp(this.seatFrom.x, this.seatTo.x, t),
+        y: lerp(this.seatFrom.y, this.seatTo.y, t),
+        z: lerp(this.seatFrom.z, this.seatTo.z, t),
+        yaw: lerpAngle(this.seatFrom.yaw, this.seatTo.yaw + this.seatLookYaw, t),
+        pitch: lerp(
+          this.seatFrom.pitch,
+          Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.seatTo.pitch + this.seatLookPitch)),
+          t,
+        ),
+      };
+    }
+    if (this.seatPhase === 'seated') {
+      return {
+        x: this.seatTo.x,
+        y: this.seatTo.y,
+        z: this.seatTo.z,
+        yaw: this.seatTo.yaw + this.seatLookYaw,
+        pitch: Math.max(
+          -PITCH_LIMIT,
+          Math.min(PITCH_LIMIT, this.seatTo.pitch + this.seatLookPitch),
+        ),
+      };
+    }
+    const t = easeInOut(this.seatT);
+    return {
+      x: lerp(this.seatFrom.x, this.riseTo.x, t),
+      y: lerp(this.seatFrom.y, this.riseTo.y, t),
+      z: lerp(this.seatFrom.z, this.riseTo.z, t),
+      yaw: lerpAngle(this.seatFrom.yaw, this.riseTo.yaw, t),
+      pitch: lerp(this.seatFrom.pitch, this.riseTo.pitch, t),
+    };
   }
 
   private syncRoom(): void {
@@ -233,86 +448,108 @@ export class ClinicPlayer {
 
     this.updateDoors(dt);
 
-    const forwardKey =
-      (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
-      (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
-    const strafeKey =
-      (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
-      (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
-    let moveForward = forwardKey + this.stick.y;
-    let moveStrafe = strafeKey + this.stick.x;
-    const magnitude = Math.hypot(moveForward, moveStrafe);
-    if (magnitude > 1) {
-      moveForward /= magnitude;
-      moveStrafe /= magnitude;
+    if (this.seatPhase === 'sitting' || this.seatPhase === 'rising') {
+      this.seatT = Math.min(1, this.seatT + dt / this.seatDuration);
+      if (this.seatT >= 1) {
+        if (this.seatPhase === 'sitting') {
+          this.seatPhase = 'seated';
+        } else {
+          this.finishStanding();
+        }
+      }
     }
-    const sprinting = this.keys.has('ShiftLeft') && moveForward > 0.4;
-    const maxSpeed = this.speed * (sprinting ? 1.32 : 1);
 
-    const forwardX = -Math.sin(this.yaw);
-    const forwardZ = -Math.cos(this.yaw);
-    const rightX = Math.cos(this.yaw);
-    const rightZ = -Math.sin(this.yaw);
-    const targetVx = (forwardX * moveForward + rightX * moveStrafe) * maxSpeed;
-    const targetVz = (forwardZ * moveForward + rightZ * moveStrafe) * maxSpeed;
-    const response = magnitude > 0.01 ? 10.5 : 13;
-    const blend = 1 - Math.exp(-response * dt);
-    this.vx += (targetVx - this.vx) * blend;
-    this.vz += (targetVz - this.vz) * blend;
-    if (Math.hypot(this.vx, this.vz) < 0.012) {
+    if (this.seatPhase === 'standing') {
+      const forwardKey =
+        (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
+        (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+      const strafeKey =
+        (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
+        (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+      let moveForward = forwardKey + this.stick.y;
+      let moveStrafe = strafeKey + this.stick.x;
+      const magnitude = Math.hypot(moveForward, moveStrafe);
+      if (magnitude > 1) {
+        moveForward /= magnitude;
+        moveStrafe /= magnitude;
+      }
+      const sprinting = this.keys.has('ShiftLeft') && moveForward > 0.4;
+      const maxSpeed = this.speed * (sprinting ? 1.32 : 1);
+
+      const forwardX = -Math.sin(this.yaw);
+      const forwardZ = -Math.cos(this.yaw);
+      const rightX = Math.cos(this.yaw);
+      const rightZ = -Math.sin(this.yaw);
+      const targetVx = (forwardX * moveForward + rightX * moveStrafe) * maxSpeed;
+      const targetVz = (forwardZ * moveForward + rightZ * moveStrafe) * maxSpeed;
+      const response = magnitude > 0.01 ? 10.5 : 13;
+      const blend = 1 - Math.exp(-response * dt);
+      this.vx += (targetVx - this.vx) * blend;
+      this.vz += (targetVz - this.vz) * blend;
+      if (Math.hypot(this.vx, this.vz) < 0.012) {
+        this.vx = 0;
+        this.vz = 0;
+      }
+
+      const stepDistance = Math.hypot(this.vx, this.vz) * dt;
+      const substeps = Math.max(1, Math.ceil(stepDistance / 0.09));
+      let moved = 0;
+      for (let step = 0; step < substeps; step += 1) {
+        const fromX = this.x;
+        const fromZ = this.z;
+        const proposed = resolvePlayerPosition(
+          this.world,
+          this.doors,
+          this.x + (this.vx * dt) / substeps,
+          this.z + (this.vz * dt) / substeps,
+          PLAYER_RADIUS,
+        );
+        this.x = proposed.x;
+        this.z = proposed.z;
+        moved += Math.hypot(this.x - fromX, this.z - fromZ);
+      }
+
+      // Gravity keeps the walker on the floor even though this clinic has one level.
+      this.vy -= 9.81 * dt;
+      this.y += this.vy * dt;
+      if (this.y <= FLOOR_Y) {
+        this.y = FLOOR_Y;
+        this.vy = 0;
+        this.grounded = true;
+      } else {
+        this.grounded = false;
+      }
+
+      const actualSpeed = moved / dt;
+      if (actualSpeed > 0.25) {
+        this.stepDistance += actualSpeed * dt;
+        if (this.stepDistance >= STEP_LENGTH) {
+          this.stepDistance -= STEP_LENGTH;
+          this.stepSide = this.stepSide === 1 ? -1 : 1;
+          this.events.push({
+            type: 'step',
+            surface: surfaceAtPosition(this.x, this.z, this.roomId),
+            side: this.stepSide,
+            speed: actualSpeed,
+          });
+        }
+        this.bobTime += dt * (5.4 + actualSpeed * 1.2);
+      }
+      const targetBob = actualSpeed > 0.2 ? Math.sin(this.bobTime) * 0.016 : 0;
+      this.bobOffset += (targetBob - this.bobOffset) * Math.min(1, dt * 12);
+    } else {
+      // Seated or moving between the chair and standing: no walking physics.
       this.vx = 0;
       this.vz = 0;
-    }
-
-    const stepDistance = Math.hypot(this.vx, this.vz) * dt;
-    const substeps = Math.max(1, Math.ceil(stepDistance / 0.09));
-    let moved = 0;
-    for (let step = 0; step < substeps; step += 1) {
-      const fromX = this.x;
-      const fromZ = this.z;
-      const proposed = resolvePlayerPosition(
-        this.world,
-        this.doors,
-        this.x + (this.vx * dt) / substeps,
-        this.z + (this.vz * dt) / substeps,
-        PLAYER_RADIUS,
-      );
-      this.x = proposed.x;
-      this.z = proposed.z;
-      moved += Math.hypot(this.x - fromX, this.z - fromZ);
-    }
-
-    // Gravity keeps the walker on the floor even though this clinic has one level.
-    this.vy -= 9.81 * dt;
-    this.y += this.vy * dt;
-    if (this.y <= FLOOR_Y) {
       this.y = FLOOR_Y;
       this.vy = 0;
       this.grounded = true;
-    } else {
-      this.grounded = false;
+      this.bobOffset += (0 - this.bobOffset) * Math.min(1, dt * 12);
     }
-
-    const actualSpeed = moved / dt;
-    if (actualSpeed > 0.25) {
-      this.stepDistance += actualSpeed * dt;
-      if (this.stepDistance >= STEP_LENGTH) {
-        this.stepDistance -= STEP_LENGTH;
-        this.stepSide = this.stepSide === 1 ? -1 : 1;
-        this.events.push({
-          type: 'step',
-          surface: surfaceAtPosition(this.x, this.z, this.roomId),
-          side: this.stepSide,
-          speed: actualSpeed,
-        });
-      }
-      this.bobTime += dt * (5.4 + actualSpeed * 1.2);
-    }
-    const targetBob = actualSpeed > 0.2 ? Math.sin(this.bobTime) * 0.016 : 0;
-    this.bobOffset += (targetBob - this.bobOffset) * Math.min(1, dt * 12);
 
     this.syncRoom();
-    const near = nearestDoor(this.world, this.doors, this.x, this.z);
+    this.refreshNearSeat();
+    const near = this.seatPhase === 'standing' ? nearestDoor(this.world, this.doors, this.x, this.z) : null;
     this.nearDoor = near
       ? {
           roomId: near.door.roomId,
@@ -363,6 +600,9 @@ export class ClinicPlayer {
       zone: this.zone,
       roomId: this.roomId,
       nearDoor: this.nearDoor,
+      nearSeat: this.nearSeat,
+      seatPhase: this.seatPhase,
+      seatedRoomId: this.seatedRoomId,
       speed: this.speed,
       layout: this.layout,
       hand: this.hand,
@@ -371,6 +611,7 @@ export class ClinicPlayer {
   }
 
   snapshot(): Record<string, unknown> {
+    const camera = this.cameraPose();
     return {
       x: Math.round(this.x * 1000) / 1000,
       z: Math.round(this.z * 1000) / 1000,
@@ -385,6 +626,16 @@ export class ClinicPlayer {
       hand: this.hand,
       pointerLocked: this.pointerLocked,
       nearDoor: this.nearDoor,
+      nearSeat: this.nearSeat,
+      seatPhase: this.seatPhase,
+      seatedRoomId: this.seatedRoomId,
+      camera: {
+        x: Math.round(camera.x * 1000) / 1000,
+        y: Math.round(camera.y * 1000) / 1000,
+        z: Math.round(camera.z * 1000) / 1000,
+        yaw: Math.round(camera.yaw * 1000) / 1000,
+        pitch: Math.round(camera.pitch * 1000) / 1000,
+      },
       doors: Object.fromEntries(
         Object.entries(this.doors).map(([id, state]) => [
           id,

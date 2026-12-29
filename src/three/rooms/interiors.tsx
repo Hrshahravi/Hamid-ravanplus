@@ -51,18 +51,9 @@ import {
   Stool,
   TableLamp,
   TaskChair,
+  VisitorChair,
 } from './furniture';
-import {
-  CHILD,
-  CLIENT_MAN,
-  CLIENT_WOMAN,
-  FATHER,
-  GROUP_MEMBER,
-  GROUP_MEMBER_TWO,
-  MOTHER,
-  Person,
-  RECOVERY_VISITOR,
-} from './people';
+import { VISITOR_SEATS } from './visitorSeats';
 
 /*
  * The eight interiors of the clinic.
@@ -738,7 +729,11 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
 
       {/* Two deep seats facing one another, a table between them, stone under. */}
       <FloorRug at={centre} size={[3.2, 3.0]} color="#4a5346" />
-      <Armchair at={[centre[0] - 1.25, centre[1]]} facing={Math.PI / 2} fabric="#5f6f60" />
+      <VisitorChair
+        at={[VISITOR_SEATS.addiction.x, VISITOR_SEATS.addiction.z]}
+        facing={VISITOR_SEATS.addiction.facing}
+        fabric={VISITOR_SEATS.addiction.fabric}
+      />
       <Armchair at={[centre[0] + 1.25, centre[1]]} facing={-Math.PI / 2} fabric="#5f6f60" />
       <RoundTable at={[centre[0], centre[1]]} radius={0.34} height={0.5} />
       <Bowl at={[centre[0], centre[1]]} y={0.53} color="#e4dcc8" />
@@ -750,10 +745,7 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
       <TableLamp at={[into(6.3), zc + 2.4]} y={0.5} color={frame.light} />
 
       {frame.occupied && (
-        <>
-          <Person at={[centre[0] - 1.3, centre[1]]} facing={Math.PI / 2} pose="chair" figure={RECOVERY_VISITOR} detail={detail} animate={frame.active} />
-          <Avatar human="therapist" at={[centre[0] + 1.3, centre[1]]} facing={-Math.PI / 2} seat={0.46} animate={frame.active} />
-        </>
+        <Avatar human="therapist" at={[centre[0] + 1.3, centre[1]]} facing={-Math.PI / 2} seat={0.46} animate={frame.active} />
       )}
       {frame.active && (
         <RoomSpot frame={frame} at={centre} angle={0.7} intensity={8} distance={8} />
@@ -790,7 +782,11 @@ function FamilyRoom({ frame }: { frame: Frame }) {
       <Sofa at={[centre[0], zc - 3.0]} facing={0} fabric="#6b6553" seats={3} />
       <CoffeeTable at={[centre[0], centre[1] + 0.35]} width={1.7} depth={0.95} />
       <Armchair at={[centre[0] - 2.0, centre[1] + 1.5]} facing={Math.PI / 2.5} fabric="#716a58" />
-      <Armchair at={[centre[0] + 2.0, centre[1] + 1.5]} facing={-Math.PI / 2.5} fabric="#716a58" />
+      <VisitorChair
+        at={[VISITOR_SEATS['couples-family'].x, VISITOR_SEATS['couples-family'].z]}
+        facing={VISITOR_SEATS['couples-family'].facing}
+        fabric={VISITOR_SEATS['couples-family'].fabric}
+      />
       <Console at={[into(7.3), zc - 3.2]} facing={inward} width={1.9} />
       <ObjectGroup at={[into(7.3), zc - 3.2]} y={0.82} accent="#c2b49a" />
       <Artwork at={[into(7.86), zc - 3.2]} facing={inward} size={[1.25, 0.86]} accent="#c9b79c" y={2.16} />
@@ -800,11 +796,7 @@ function FamilyRoom({ frame }: { frame: Frame }) {
       <Glassware at={[centre[0], centre[1] + 0.35]} y={0.46} />
 
       {frame.occupied && (
-        <>
-          <Person at={[centre[0] - 0.75, zc - 2.95]} facing={0} pose="chair" figure={MOTHER} detail={detail} />
-          <Person at={[centre[0] + 0.75, zc - 2.95]} facing={0} pose="chair" figure={FATHER} detail={detail} />
-          <Avatar human="therapist" at={[centre[0] - 2.05, centre[1] + 1.5]} facing={Math.PI / 2.5} seat={0.46} animate={frame.active} />
-        </>
+        <Avatar human="therapist" at={[centre[0] - 2.05, centre[1] + 1.5]} facing={Math.PI / 2.5} seat={0.46} animate={frame.active} />
       )}
       {frame.active && (
         <RoomSpot frame={frame} at={centre} angle={0.8} intensity={9} distance={10} />
@@ -815,9 +807,8 @@ function FamilyRoom({ frame }: { frame: Frame }) {
 
 /** The reference room: a psychologist at a real desk, and the person opposite. */
 function IndividualRoom({ frame }: { frame: Frame }) {
-  const { into, zc, side, detail } = frame;
-  const facingOuter = (side * Math.PI) / 2;
-  const facingCorridor = (-side * Math.PI) / 2;
+  const { into, zc, detail } = frame;
+  const facingCorridor = (-frame.side * Math.PI) / 2;
   const desk: Pair = [into(6.3), zc - 0.2];
   return (
     <group>
@@ -840,8 +831,11 @@ function IndividualRoom({ frame }: { frame: Frame }) {
       <FloorRug at={[into(4.8), zc - 0.2]} size={[3.6, 3.2]} color="#3f3b32" />
       <Desk at={desk} facing={facingCorridor} width={2.3} depth={0.95} top={marbleSurface()} />
       <TaskChair at={[into(7.1), zc - 0.2]} facing={facingCorridor} fabric="#3f4a44" />
-      <Chair at={[into(4.6), zc - 0.85]} facing={facingOuter} fabric="#54655a" />
-      <Chair at={[into(4.6), zc + 0.55]} facing={facingOuter} fabric="#54655a" />
+      <VisitorChair
+        at={[VISITOR_SEATS['individual-therapy'].x, VISITOR_SEATS['individual-therapy'].z]}
+        facing={VISITOR_SEATS['individual-therapy'].facing}
+        fabric={VISITOR_SEATS['individual-therapy'].fabric}
+      />
       <DeskObjects at={[into(6.3), zc - 0.2]} y={0.78} facing={facingCorridor} />
       <TableLamp at={[into(7.3), zc - 2.0]} y={0.78} color={frame.light} />
 
@@ -852,12 +846,9 @@ function IndividualRoom({ frame }: { frame: Frame }) {
       <ObjectGroup at={[into(5.3), zc + 3.0]} y={0.5} accent="#c2b39a" />
       <Bowl at={[into(4.8), zc + 3.0]} y={0.52} color="#e6dcc6" />
 
-      {/* The psychologist behind the desk, and the person they are seeing. */}
+      {/* The psychologist behind the desk. */}
       {frame.occupied && (
-        <>
-          <Avatar human="therapist" at={[into(7.15), zc - 0.2]} facing={facingCorridor} seat={0.5} animate={frame.active} />
-          <Person at={[into(4.55), zc + 0.55]} facing={facingOuter} pose="chair" figure={CLIENT_WOMAN} detail={detail} animate={frame.active} />
-        </>
+        <Avatar human="therapist" at={[into(7.15), zc - 0.2]} facing={facingCorridor} seat={0.5} animate={frame.active} />
       )}
       {frame.active && (
         <RoomSpot frame={frame} at={desk} angle={0.62} intensity={11} distance={9} />
@@ -888,18 +879,20 @@ function CalmRoom({ frame }: { frame: Frame }) {
       <Cushion at={[centre[0] - 1.35, zc - 1.2]} facing={1.2} color="#8f9276" />
       <Cushion at={[centre[0] - 1.35, zc + 1.0]} facing={-1.2} color="#a39a80" />
       <StoneTable at={[centre[0], zc - 0.1]} radius={0.34} height={0.3} color="#cfc4ad" />
+      <VisitorChair
+        at={[VISITOR_SEATS['sex-therapy'].x, VISITOR_SEATS['sex-therapy'].z]}
+        facing={VISITOR_SEATS['sex-therapy'].facing}
+        fabric={VISITOR_SEATS['sex-therapy'].fabric}
+      />
       <Plant at={[into(7.2), zc + 3.2]} scale={1.0} leaf="#88a07f" detail={detail} />
       <Planter at={[into(2.5), zc + 3.4]} scale={1.0} leaf="#7f9782" />
       <FloorLamp at={[into(6.8), zc - 3.3]} color={frame.light} />
       <Artwork at={[into(7.86), zc - 3.05]} facing={facingCorridor} size={[1.15, 0.82]} accent={frame.accent} y={2.18} />
 
-      {/* A paper pendant low over the centre, and one person seated on the floor. */}
+      {/* A paper pendant low over the centre, and Noor seated on the floor. */}
       <PendantLamp at={[centre[0], zc - 0.1]} y={2.3} radius={0.34} color="#f4e7cd" />
       {frame.occupied && (
-        <>
-          <Avatar human="therapist" at={[centre[0] - 1.35, zc + 1.0]} facing={Math.PI / 2} seat={0.18} animate={frame.active} />
-          <Person at={[centre[0] + 1.5, zc + 0.1]} facing={-Math.PI / 2} pose="floor" figure={CLIENT_WOMAN} detail={detail} animate={frame.active} />
-        </>
+        <Avatar human="therapist" at={[centre[0] - 1.35, zc + 1.0]} facing={Math.PI / 2} seat={0.18} animate={frame.active} />
       )}
       {frame.active && (
         <RoomSpot frame={frame} at={centre} angle={0.66} intensity={6} distance={8} color="#f6ecd6" />
@@ -933,6 +926,16 @@ function GroupRoom({ frame }: { frame: Frame }) {
         const angle = (index / seats) * Math.PI * 2;
         const x = centre[0] + Math.cos(angle) * 2.0;
         const z = centre[1] + Math.sin(angle) * 2.0;
+        if (index === 4) {
+          return (
+            <VisitorChair
+              key="circle-visitor-chair"
+              at={[VISITOR_SEATS['anxiety-stress'].x, VISITOR_SEATS['anxiety-stress'].z]}
+              facing={VISITOR_SEATS['anxiety-stress'].facing}
+              fabric={VISITOR_SEATS['anxiety-stress'].fabric}
+            />
+          );
+        }
         return <Chair key={`circle-chair-${index}`} at={[x, z]} facing={Math.atan2(centre[0] - x, centre[1] - z)} fabric="#5b5f52" />;
       })}
       <Console at={[into(7.3), zc + 3.7]} facing={inward} width={1.8} />
@@ -940,37 +943,17 @@ function GroupRoom({ frame }: { frame: Frame }) {
       <Plant at={[into(2.4), zc + 3.9]} scale={0.9} leaf="#7f9782" detail={detail} />
       <Plant at={[into(2.4), zc - 3.9]} scale={0.9} leaf="#88a07f" detail={detail} />
 
-      {/* The circle is occupied: five people, and the therapist at its head. */}
-      {frame.occupied &&
-        [0, 1, 2, 4, 6, 8].map((index) => {
-        const angle = (index / seats) * Math.PI * 2;
-        const x = centre[0] + Math.cos(angle) * 2.0;
-        const z = centre[1] + Math.sin(angle) * 2.0;
-        const facing = Math.atan2(centre[0] - x, centre[1] - z);
-        if (index === 0) {
-          return (
-            <Avatar
-              key="circle-therapist"
-              human="therapist"
-              at={[x, z]}
-              facing={facing}
-              seat={0.46}
-              animate={frame.active}
-            />
-          );
-        }
-        return (
-          <Person
-            key={`circle-person-${index}`}
-            at={[x, z]}
-            facing={facing}
-            pose="group"
-            figure={index % 2 === 0 ? GROUP_MEMBER : GROUP_MEMBER_TWO}
-            detail={detail}
-            animate={frame.active && index % 2 === 0}
-          />
-        );
-      })}
+      {/* The therapist at the head of the circle; the visitor's chair is empty. */}
+      {frame.occupied && (
+        <Avatar
+          key="circle-therapist"
+          human="therapist"
+          at={[VISITOR_SEATS['anxiety-stress'].noorX, VISITOR_SEATS['anxiety-stress'].noorZ]}
+          facing={VISITOR_SEATS['anxiety-stress'].noorFacing}
+          seat={VISITOR_SEATS['anxiety-stress'].noorSeat}
+          animate={frame.active}
+        />
+      )}
       {frame.active && (
         <RoomSpot frame={frame} at={centre} angle={0.9} intensity={12} distance={11} />
       )}
@@ -979,9 +962,8 @@ function GroupRoom({ frame }: { frame: Frame }) {
 }
 
 function AssessmentRoom({ frame }: { frame: Frame }) {
-  const { into, zc, side, detail } = frame;
-  const facingOuter = (side * Math.PI) / 2;
-  const facingCorridor = (-side * Math.PI) / 2;
+  const { into, zc, detail } = frame;
+  const facingCorridor = (-frame.side * Math.PI) / 2;
   const inward = facingCorridor;
   const desk: Pair = [into(6.4), zc - 0.4];
   return (
@@ -1007,7 +989,11 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
       <FloorRug at={[into(4.9), zc - 0.4]} size={[4.2, 4.2]} color="#3c4142" />
       <Desk at={desk} facing={facingCorridor} width={2.4} depth={0.95} top={marbleSurface()} />
       <TaskChair at={[into(7.2), zc - 0.4]} facing={facingCorridor} fabric="#39424a" />
-      <Chair at={[into(4.7), zc - 1.1]} facing={facingOuter} fabric="#4a555c" />
+      <VisitorChair
+        at={[VISITOR_SEATS['clinical-psychology'].x, VISITOR_SEATS['clinical-psychology'].z]}
+        facing={VISITOR_SEATS['clinical-psychology'].facing}
+        fabric={VISITOR_SEATS['clinical-psychology'].fabric}
+      />
       <DeskObjects at={[desk[0], desk[1]]} y={0.78} facing={facingCorridor} />
 
       {/* A monitor on the desk, angled to the psychologist and set to the side so
@@ -1036,10 +1022,7 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
       <Stool at={[into(3.6), zc + 2.4]} fabric="#8a8878" height={0.44} />
 
       {frame.occupied && (
-        <>
-          <Avatar human="therapist" at={[into(7.25), zc - 0.4]} facing={facingCorridor} seat={0.5} animate={frame.active} />
-          <Person at={[into(4.65), zc - 1.1]} facing={facingOuter} pose="chair" figure={CLIENT_MAN} detail={detail} animate={frame.active} />
-        </>
+        <Avatar human="therapist" at={[into(7.25), zc - 0.4]} facing={facingCorridor} seat={0.5} animate={frame.active} />
       )}
       {frame.active && (
         <RoomSpot frame={frame} at={desk} angle={0.62} intensity={11} distance={9} />
@@ -1071,7 +1054,11 @@ function TraumaRoom({ frame }: { frame: Frame }) {
       {/* Two generous seats, a low table and a woven rug: nothing loud. */}
       <FloorRug at={centre} size={[3.6, 3.0]} color="#4f4a3f" />
       <Sofa at={[centre[0], zc - 3.0]} facing={0} fabric="#6b6a5c" seats={2} />
-      <Armchair at={[centre[0] - 1.7, centre[1] + 1.4]} facing={Math.PI / 2.2} fabric="#6f6c5e" />
+      <VisitorChair
+        at={[VISITOR_SEATS['trauma-grief'].x, VISITOR_SEATS['trauma-grief'].z]}
+        facing={VISITOR_SEATS['trauma-grief'].facing}
+        fabric={VISITOR_SEATS['trauma-grief'].fabric}
+      />
       <Armchair at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} fabric="#6f6c5e" />
       <CoffeeTable at={[centre[0], centre[1] + 0.3]} width={1.4} depth={0.8} />
       <Bowl at={[centre[0], centre[1] + 0.3]} y={0.47} color="#e8dfc9" />
@@ -1083,10 +1070,7 @@ function TraumaRoom({ frame }: { frame: Frame }) {
       <Artwork at={[into(7.86), zc + 3.6]} facing={inward} size={[1.2, 0.85]} accent={frame.accent} y={2.1} />
 
       {frame.occupied && (
-        <>
-          <Person at={[centre[0] - 1.7, centre[1] + 1.4]} facing={Math.PI / 2.2} pose="group" figure={RECOVERY_VISITOR} detail={detail} animate={frame.active} />
-          <Avatar human="therapist" at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} seat={0.46} animate={frame.active} />
-        </>
+        <Avatar human="therapist" at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} seat={0.46} animate={frame.active} />
       )}
       {frame.active && (
         <RoomSpot frame={frame} at={centre} angle={0.75} intensity={7} distance={9} />

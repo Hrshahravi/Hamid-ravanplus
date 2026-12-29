@@ -4,7 +4,8 @@ import path from 'node:path';
 
 /*
  * Records a continuous first-person walk through the real clinic:
- * lobby -> corridor -> approach the first door -> open it -> enter -> Noor.
+ * lobby -> corridor -> approach the first door -> open it -> enter -> Noor ->
+ * walk to the visitor chair -> sit down -> start the consultation.
  *
  * It drives the same keyboard and mouse input a visitor uses and never calls
  * the debug pose hook for movement. It runs in Chromium with software WebGL on
@@ -73,6 +74,38 @@ async function holdUntil(key, predicate, timeoutMs) {
   }
 }
 
+async function clickWithFallback(testId) {
+  const locator = page.getByTestId(testId);
+  await locator.scrollIntoViewIfNeeded().catch(() => undefined);
+  await locator
+    .click({ timeout: 6000 })
+    .catch(async () => {
+      await locator.evaluate((element) => {
+        element.click();
+      });
+    });
+}
+
+async function lookAt(targetX, targetZ) {
+  const current = await state();
+  const dx = targetX - current.x;
+  const dz = targetZ - current.z;
+  const desired = Math.atan2(-dx, -dz);
+  let delta = desired - current.yaw;
+  delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+  // Drag-to-look uses 0.0027 rad per CSS pixel; dragging right decreases yaw.
+  const pixels = -delta / 0.0027;
+  const sceneBoxNow = await page.locator('[data-testid="clinic-scene"]').boundingBox();
+  const cxp = sceneBoxNow.x + sceneBoxNow.width / 2;
+  const cyp = sceneBoxNow.y + sceneBoxNow.height / 2;
+  const half = Math.max(-420, Math.min(420, pixels / 2));
+  await page.mouse.move(cxp - half, cyp);
+  await page.mouse.down();
+  await page.mouse.move(cxp + half, cyp, { steps: 20 });
+  await page.mouse.up();
+  await page.waitForTimeout(350);
+}
+
 let videoPath = null;
 try {
   await page.goto(`${base}#/rooms`, { waitUntil: 'load', timeout: 90000 });
@@ -135,12 +168,54 @@ try {
 
   await holdUntil(
     'w',
-    (current) => current.roomId === 'child-adolescent' && Number(current.x) < -4.5,
+    (current) => current.roomId === 'child-adolescent' && Number(current.x) < -4.6,
     45000,
   );
-  await page.waitForTimeout(3200);
+  await page.waitForTimeout(2200);
   log(`inside ${JSON.stringify(await state())}`);
   await shot('05-room-noor');
+
+  // Walk up to the visitor chair and wait for its contextual prompt.
+  await lookAt(-6.85, 8.8);
+  await page.keyboard.down('w');
+  const seatStart = Date.now();
+  let seatPrompt = false;
+  while (Date.now() - seatStart < 30000) {
+    if (await page.getByTestId('visitor-seat-prompt').isVisible().catch(() => false)) {
+      seatPrompt = true;
+      break;
+    }
+    await page.waitForTimeout(220);
+  }
+  await page.keyboard.up('w');
+  if (!seatPrompt) throw new Error('visitor seat prompt did not appear');
+  await page.waitForTimeout(700);
+  log(`at visitor chair ${JSON.stringify(await state())}`);
+  await shot('06-visitor-seat-prompt');
+
+  // Sit down in the chair and let the camera settle.
+  await clickWithFallback('visitor-sit');
+  await page.waitForFunction(
+    () => {
+      const hook = window.__RAVANPLUS_CLINIC__;
+      return Boolean(hook && hook.state().seatPhase === 'seated');
+    },
+    undefined,
+    { timeout: 15000 },
+  );
+  await page.waitForTimeout(900);
+  log(`seated ${JSON.stringify(await state())}`);
+  await shot('07-seated-consultation');
+
+  // Start the consultation through the existing room chat.
+  await clickWithFallback('visitor-talk');
+  await page.waitForFunction(() => window.location.hash.includes('/chat/child-adolescent'), undefined, {
+    timeout: 15000,
+  });
+  await page.getByTestId('chat-room-title').waitFor({ state: 'visible', timeout: 15000 });
+  await page.waitForTimeout(900);
+  log(`consultation opened ${await page.evaluate(() => window.location.hash)}`);
+  await page.screenshot({ path: path.join(outDir, '08-consultation-started.jpg'), type: 'jpeg', quality: 82 });
 
   fs.writeFileSync(
     path.join(outDir, 'walk-notes.txt'),

@@ -10,6 +10,7 @@ import {
   roomSide,
   roomSlot,
 } from './roomsData';
+import { VISITOR_COLLIDER_RADIUS, VISITOR_SEATS } from './visitorSeats';
 
 /*
  * The geometry of the walkable clinic.
@@ -71,6 +72,13 @@ export interface DoorInfo {
 export interface ClinicWorld {
   staticColliders: Collider[];
   doors: DoorInfo[];
+  /** Static colliders bucketed by world cell so a step only tests what is near. */
+  grid: ColliderGrid;
+}
+
+export interface ColliderGrid {
+  size: number;
+  cells: Map<number, Collider[]>;
 }
 
 export interface DoorRuntime {
@@ -137,7 +145,7 @@ function buildRoomColliders(list: Collider[]): void {
     addBox(list, x(6.6), z(-2.45), 0.6, 0.35, `${id}-coffee-table`);
     addBox(list, x(6.2), z(0.05), 0.4, 0.95, `${id}-desk`);
     addBox(list, x(3.0), z(4.06), 1.0, 0.22, `${id}-shelf-b`);
-    addCircle(list, x(4.5), z(1.15), 0.8, `${id}-dollhouse`);
+    addCircle(list, x(4.5), z(1.15), 0.62, `${id}-dollhouse`);
     addCircle(list, x(2.9), z(0.05), 0.35, `${id}-blocks`);
     addCircle(list, x(3.4), z(0.95), 0.3, `${id}-child-chair`);
     addCircle(list, x(2.5), z(1.5), 0.38, `${id}-play-cushion`);
@@ -153,6 +161,8 @@ function buildRoomColliders(list: Collider[]): void {
     addCircle(list, x(7.2), z(0.05), 0.4, `${id}-task-chair`);
     addCircle(list, x(7.6), z(1.9), 0.4, `${id}-plant-desk`);
     addCircle(list, x(1.4), z(3.6), 0.34, `${id}-planter-entry`);
+    const seat = VISITOR_SEATS[id];
+    addCircle(list, seat.x, seat.z, VISITOR_COLLIDER_RADIUS, `${id}-visitor-chair`);
   }
 
   /* ------------------------------------------------------- assessment room */
@@ -164,7 +174,10 @@ function buildRoomColliders(list: Collider[]): void {
     addBox(list, x(7.3), z(3.2), 0.26, 0.9, `${id}-display-shelf`);
     addBox(list, x(4.4), z(4.06), 0.95, 0.22, `${id}-shelf`);
     addCircle(list, x(7.2), z(-0.4), 0.42, `${id}-task-chair`);
-    addCircle(list, x(4.7), z(-1.1), 0.36, `${id}-guest-chair`);
+    {
+      const seat = VISITOR_SEATS[id];
+      addCircle(list, seat.x, seat.z, VISITOR_COLLIDER_RADIUS, `${id}-visitor-chair`);
+    }
     addCircle(list, x(2.5), z(3.6), 0.35, `${id}-plant`);
     addCircle(list, x(3.6), z(2.4), 0.3, `${id}-stool`);
   }
@@ -178,8 +191,10 @@ function buildRoomColliders(list: Collider[]): void {
     addBox(list, x(6.8), z(-3.92), 0.95, 0.26, `${id}-console`);
     addBox(list, x(4.4), z(4.06), 1.1, 0.22, `${id}-shelf`);
     addCircle(list, x(7.1), z(-0.2), 0.42, `${id}-task-chair`);
-    addCircle(list, x(4.6), z(-0.85), 0.36, `${id}-chair-a`);
-    addCircle(list, x(4.6), z(0.55), 0.36, `${id}-chair-b`);
+    {
+      const seat = VISITOR_SEATS[id];
+      addCircle(list, seat.x, seat.z, VISITOR_COLLIDER_RADIUS, `${id}-visitor-chair`);
+    }
     addCircle(list, x(2.5), z(3.5), 0.4, `${id}-plant`);
     addCircle(list, x(5.3), z(3.0), 0.32, `${id}-side-table`);
   }
@@ -195,7 +210,7 @@ function buildRoomColliders(list: Collider[]): void {
     addBox(list, centre[0], centre[1] + 0.35, 0.85, 0.475, `${id}-coffee-table`);
     addBox(list, x(2.3), z(1.4), 0.32, 0.32, `${id}-side-table`);
     addCircle(list, centre[0] - 2.0, centre[1] + 1.5, 0.58, `${id}-armchair-a`);
-    addCircle(list, centre[0] + 2.0, centre[1] + 1.5, 0.58, `${id}-armchair-b`);
+    addCircle(list, centre[0] + 2.0, centre[1] + 1.5, VISITOR_COLLIDER_RADIUS, `${id}-visitor-chair`);
     addCircle(list, x(6.6), z(2.6), 0.28, `${id}-floor-lamp`);
     addCircle(list, x(2.4), z(3.6), 0.4, `${id}-plant`);
   }
@@ -209,7 +224,10 @@ function buildRoomColliders(list: Collider[]): void {
     addCircle(list, centre[0] - 1.35, z(-1.2), 0.42, `${id}-cushion-a`);
     addCircle(list, centre[0] - 1.35, z(1.0), 0.45, `${id}-cushion-b`);
     addCircle(list, centre[0], z(-0.1), 0.42, `${id}-stone-table`);
-    addCircle(list, centre[0] + 1.5, z(0.1), 0.45, `${id}-floor-client`);
+    {
+      const seat = VISITOR_SEATS[id];
+      addCircle(list, seat.x, seat.z, VISITOR_COLLIDER_RADIUS, `${id}-visitor-chair`);
+    }
     addCircle(list, x(7.2), z(3.2), 0.4, `${id}-plant`);
     addCircle(list, x(2.5), z(3.4), 0.34, `${id}-planter`);
     addCircle(list, x(6.8), z(-3.3), 0.28, `${id}-floor-lamp`);
@@ -223,12 +241,13 @@ function buildRoomColliders(list: Collider[]): void {
     const centre = [x(4.8), z(-0.3)] as const;
     for (let index = 0; index < 9; index += 1) {
       const angle = (index / 9) * Math.PI * 2;
+      const isVisitor = index === 4;
       addCircle(
         list,
         centre[0] + Math.cos(angle) * 2.0,
         centre[1] + Math.sin(angle) * 2.0,
-        0.36,
-        `${id}-chair-${index}`,
+        isVisitor ? VISITOR_COLLIDER_RADIUS : 0.36,
+        `${id}-${isVisitor ? 'visitor-chair' : `chair-${index}`}`,
       );
     }
     addBox(list, x(7.3), z(3.7), 0.26, 0.9, `${id}-console`);
@@ -245,7 +264,7 @@ function buildRoomColliders(list: Collider[]): void {
     addBox(list, centre[0], z(-3.0), 1.05, 0.5, `${id}-sofa`);
     addBox(list, x(7.3), z(3.6), 0.26, 0.8, `${id}-console`);
     addBox(list, centre[0], centre[1] + 0.3, 0.7, 0.4, `${id}-coffee-table`);
-    addCircle(list, centre[0] - 1.7, centre[1] + 1.4, 0.6, `${id}-armchair-a`);
+    addCircle(list, centre[0] - 1.7, centre[1] + 1.4, VISITOR_COLLIDER_RADIUS, `${id}-visitor-chair`);
     addCircle(list, centre[0] + 1.7, centre[1] + 1.4, 0.6, `${id}-armchair-b`);
     addCircle(list, centre[0] + 2.7, centre[1] + 2.4, 0.4, `${id}-cushion`);
     addCircle(list, x(6.6), z(3.0), 0.28, `${id}-floor-lamp`);
@@ -258,7 +277,7 @@ function buildRoomColliders(list: Collider[]): void {
     const x = (d: number) => into(id, d);
     const z = (o: number) => zOff(id, o);
     const centre = [x(4.7), z(-0.6)] as const;
-    addCircle(list, centre[0] - 1.25, centre[1], 0.58, `${id}-armchair-a`);
+    addCircle(list, centre[0] - 1.25, centre[1], VISITOR_COLLIDER_RADIUS, `${id}-visitor-chair`);
     addCircle(list, centre[0] + 1.25, centre[1], 0.58, `${id}-armchair-b`);
     addCircle(list, centre[0], centre[1], 0.38, `${id}-round-table`);
     addBox(list, x(7.3), z(3.5), 0.26, 0.85, `${id}-console`);
@@ -327,6 +346,72 @@ function buildDecorColliders(list: Collider[]): void {
 
 let cachedWorld: ClinicWorld | null = null;
 
+const GRID_SIZE = 2.5;
+const GRID_OFFSET = 64;
+const GRID_STRIDE = 256;
+
+function gridKey(cx: number, cz: number): number {
+  return (cx + GRID_OFFSET) * GRID_STRIDE + (cz + GRID_OFFSET);
+}
+
+function buildColliderGrid(colliders: Collider[]): ColliderGrid {
+  const cells = new Map<number, Collider[]>();
+  const insert = (cx: number, cz: number, collider: Collider) => {
+    const key = gridKey(cx, cz);
+    const bucket = cells.get(key);
+    if (bucket) {
+      if (bucket[bucket.length - 1] !== collider) bucket.push(collider);
+    } else {
+      cells.set(key, [collider]);
+    }
+  };
+  for (const collider of colliders) {
+    let minX: number;
+    let maxX: number;
+    let minZ: number;
+    let maxZ: number;
+    if (collider.kind === 'circle') {
+      minX = collider.x - collider.r;
+      maxX = collider.x + collider.r;
+      minZ = collider.z - collider.r;
+      maxZ = collider.z + collider.r;
+    } else {
+      minX = collider.minX;
+      maxX = collider.maxX;
+      minZ = collider.minZ;
+      maxZ = collider.maxZ;
+    }
+    const cx0 = Math.floor(minX / GRID_SIZE);
+    const cx1 = Math.floor(maxX / GRID_SIZE);
+    const cz0 = Math.floor(minZ / GRID_SIZE);
+    const cz1 = Math.floor(maxZ / GRID_SIZE);
+    for (let cx = cx0; cx <= cx1; cx += 1) {
+      for (let cz = cz0; cz <= cz1; cz += 1) insert(cx, cz, collider);
+    }
+  }
+  return { size: GRID_SIZE, cells };
+}
+
+const nearbyScratch: Collider[] = [];
+
+function nearbyColliders(grid: ColliderGrid, x: number, z: number, radius: number): Collider[] {
+  const result = nearbyScratch;
+  result.length = 0;
+  const size = grid.size;
+  const cx0 = Math.floor((x - radius) / size);
+  const cx1 = Math.floor((x + radius) / size);
+  const cz0 = Math.floor((z - radius) / size);
+  const cz1 = Math.floor((z + radius) / size);
+  for (let cx = cx0; cx <= cx1; cx += 1) {
+    for (let cz = cz0; cz <= cz1; cz += 1) {
+      const bucket = grid.cells.get(gridKey(cx, cz));
+      if (!bucket) continue;
+      for (const collider of bucket) result.push(collider);
+    }
+  }
+  return result;
+}
+
 export function createClinicWorld(): ClinicWorld {
   if (cachedWorld) return cachedWorld;
   const doors: DoorInfo[] = ROOMS.map((room) => {
@@ -349,7 +434,7 @@ export function createClinicWorld(): ClinicWorld {
   buildCorridorWalls(staticColliders, doors);
   buildRoomColliders(staticColliders);
   buildDecorColliders(staticColliders);
-  cachedWorld = { staticColliders, doors };
+  cachedWorld = { staticColliders, doors, grid: buildColliderGrid(staticColliders) };
   return cachedWorld;
 }
 
@@ -469,7 +554,9 @@ export function resolvePlayerPosition(
   const blocked = false;
   for (let pass = 0; pass < 4; pass += 1) {
     let moved = false;
-    for (const collider of world.staticColliders) {
+    const candidates = nearbyColliders(world.grid, px, pz, radius);
+    for (let index = 0; index < candidates.length; index += 1) {
+      const collider = candidates[index];
       const [nx, nz] = pushOutOfCollider(px, pz, radius, collider);
       if (nx !== px || nz !== pz) {
         px = nx;
@@ -478,6 +565,8 @@ export function resolvePlayerPosition(
       }
     }
     for (const door of world.doors) {
+      // A door can only touch the walker when its doorway or swung leaf is near.
+      if (Math.abs(px - door.wallX) > 2.7 || Math.abs(pz - door.doorZ) > 2.7) continue;
       const state = doors[door.roomId];
       const collider = doorCollider(door, state ? state.progress : 0);
       if (!collider) continue;
@@ -500,11 +589,13 @@ export function nearestDoor(
   z: number,
 ): { door: DoorInfo; distance: number; open: boolean; target: 0 | 1 } | null {
   let best: { door: DoorInfo; distance: number; open: boolean; target: 0 | 1 } | null = null;
+  const limitSq = INTERACT_RADIUS * INTERACT_RADIUS;
   for (const door of world.doors) {
     const dx = x - door.wallX;
     const dz = z - door.doorZ;
-    const distance = Math.hypot(dx, dz);
-    if (distance > INTERACT_RADIUS) continue;
+    const distanceSq = dx * dx + dz * dz;
+    if (distanceSq > limitSq) continue;
+    const distance = Math.sqrt(distanceSq);
     if (!best || distance < best.distance) {
       const state = doors[door.roomId];
       best = {

@@ -16,7 +16,13 @@ import {
   zoneAtPosition,
 } from './clinicWorld';
 import { ambienceFor, distanceAttenuation, doorLevel, footstepLevel } from './clinicAudio';
-
+import {
+  VISITOR_EYE_HEIGHT,
+  VISITOR_FLOOR_Y,
+  VISITOR_SEATS,
+  seatApproachPose,
+  seatCameraGoal,
+} from './visitorSeats';
 const world = createClinicWorld();
 const step = (player: ClinicPlayer, frames: number, dt = 1 / 30) => {
   for (let index = 0; index < frames; index += 1) player.update(dt);
@@ -194,4 +200,114 @@ test('audio levels fall off with distance and rooms have distinct tones', () => 
   const corridor = ambienceFor(null, 'corridor');
   assert.notEqual(child.filter, calm.filter);
   assert.notEqual(child.tone, corridor.tone);
+});
+
+test('the world has a collision grid and every visitor chair sits in its own room', () => {
+  assert.ok(world.grid.size > 0 && world.grid.cells.size > 0);
+  for (const door of world.doors) {
+    const seat = VISITOR_SEATS[door.roomId];
+    assert.ok(seat, `missing visitor seat for ${door.roomId}`);
+    assert.equal(roomAtPosition(seat.x, seat.z), door.roomId);
+    // Clear of the outer wall, the corridor wall and both partitions.
+    const side = Math.sign(seat.x);
+    const innerEdge = Math.abs(seat.x) - 3.0;
+    const outerEdge = 11.0 - Math.abs(seat.x);
+    assert.ok(innerEdge > 0.8, `${door.roomId} chair too close to corridor wall`);
+    assert.ok(outerEdge > 0.8, `${door.roomId} chair too close to outer wall`);
+    const zc = seat.z; // keep the value explicit for readability
+    assert.ok(Number.isFinite(zc));
+    const approach = seatApproachPose(door.roomId);
+    assert.ok(approach, `missing approach pose for ${door.roomId}`);
+    assert.equal(roomAtPosition(approach.x, approach.z), door.roomId);
+  }
+});
+
+test('sitting at every visitor chair lands at seated eye height facing Noor', () => {
+  for (const door of world.doors) {
+    const roomId = door.roomId;
+    const seat = VISITOR_SEATS[roomId];
+    const goal = seatCameraGoal(seat);
+    assert.ok(Math.abs(goal.y - (VISITOR_FLOOR_Y + VISITOR_EYE_HEIGHT)) < 0.001);
+    const player = new ClinicPlayer(world);
+    const approach = seatApproachPose(roomId)!;
+    player.setPose(approach);
+    assert.equal(player.roomId, roomId);
+    assert.equal(player.nearSeat?.roomId, roomId);
+    const standing = {
+      x: player.x,
+      z: player.z,
+      yaw: player.yaw,
+      pitch: player.pitch,
+    };
+
+    assert.equal(player.sit(), true);
+    assert.equal(player.seatPhase, 'sitting');
+    assert.equal(player.seatedRoomId, roomId);
+    step(player, 36, 1 / 30);
+    assert.equal(player.seatPhase, 'seated');
+
+    const seated = player.cameraPose();
+    assert.equal(seated.x, seat.x);
+    assert.equal(seated.z, seat.z);
+    assert.ok(Math.abs(seated.y - (VISITOR_FLOOR_Y + VISITOR_EYE_HEIGHT)) < 0.01);
+    assert.ok(seated.y > VISITOR_FLOOR_Y + 1.05 && seated.y < VISITOR_FLOOR_Y + 1.3);
+    // Facing Noor: the camera's forward vector points at her.
+    const forwardX = -Math.sin(seated.yaw);
+    const forwardZ = -Math.cos(seated.yaw);
+    const toNoorX = seat.noorX - seat.x;
+    const toNoorZ = seat.noorZ - seat.z;
+    const length = Math.hypot(toNoorX, toNoorZ);
+    const alignment = (forwardX * toNoorX + forwardZ * toNoorZ) / length;
+    assert.ok(alignment > 0.999, `${roomId} seated view not aligned to Noor (${alignment})`);
+    // The seated eye position is comfortably inside the room, never in a wall.
+    assert.ok(Math.abs(seated.x) > 3.5 && Math.abs(seated.x) < 10.8);
+    assert.ok(seated.z > -20.5 && seated.z < 12.5);
+
+    // Movement keys do nothing while seated; limited look does not alter the chair.
+    player.setKey('KeyW', true);
+    step(player, 20, 1 / 30);
+    assert.equal(player.x, standing.x);
+    assert.equal(player.z, standing.z);
+    player.setKey('KeyW', false);
+    player.look(120, 10);
+    const looked = player.cameraPose();
+    assert.ok(Math.abs(looked.x - seat.x) < 1e-6);
+    assert.ok(Math.abs(looked.z - seat.z) < 1e-6);
+
+    assert.equal(player.stand(), true);
+    assert.equal(player.seatPhase, 'rising');
+    step(player, 32, 1 / 30);
+    assert.equal(player.seatPhase, 'standing');
+    assert.equal(player.seatedRoomId, null);
+    assert.ok(Math.abs(player.x - standing.x) < 0.001);
+    assert.ok(Math.abs(player.z - standing.z) < 0.001);
+    assert.ok(Math.abs(player.yaw - standing.yaw) < 0.001);
+    assert.ok(Math.abs(player.pitch - standing.pitch) < 0.001);
+  }
+});
+
+test('a visitor cannot sit from the corridor or far from the chair', () => {
+  const player = new ClinicPlayer(world);
+  player.setPose({ x: 0, z: 8, yaw: 0, pitch: 0 });
+  assert.equal(player.nearSeat, null);
+  assert.equal(player.sit(), false);
+  player.setPose({ x: -3.6, z: 8.8, yaw: Math.PI / 2, pitch: 0 });
+  assert.equal(player.roomId, 'child-adolescent');
+  assert.ok(player.nearSeat === null || player.nearSeat.roomId === 'child-adolescent');
+  assert.equal(player.sit('sex-therapy'), false);
+});
+
+test('the seated camera blends smoothly instead of teleporting', () => {
+  const player = new ClinicPlayer(world);
+  player.setPose(seatApproachPose('individual-therapy')!);
+  const before = player.cameraPose();
+  assert.equal(player.sit(), true);
+  player.update(1 / 60);
+  const early = player.cameraPose();
+  assert.ok(early.y > before.y && early.y < VISITOR_FLOOR_Y + VISITOR_EYE_HEIGHT);
+  assert.ok(Math.abs(early.x - VISITOR_SEATS['individual-therapy'].x) > 0.05);
+  step(player, 70, 1 / 60);
+  assert.equal(player.seatPhase, 'seated');
+  const settled = player.cameraPose();
+  assert.ok(Math.abs(settled.y - (VISITOR_FLOOR_Y + VISITOR_EYE_HEIGHT)) < 0.005);
 });

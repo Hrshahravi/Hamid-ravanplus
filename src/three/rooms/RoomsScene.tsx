@@ -1,15 +1,30 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { LocaleCode } from '../../types/mindsync';
 import { QUALITY_SETTINGS, QualityProfile } from '../quality';
 import { QualityWatcher, RenderScaleSync } from '../QualitySync';
+import {
+  loadPsychologistAsset,
+  releasePsychologistAsset,
+  retainPsychologistAsset,
+  subscribePsychologistUpgrade,
+  type PsychologistAsset,
+} from '../avatar/psychologist';
 import { ClinicAudio } from './clinicAudio';
 import { ClinicHud } from './ClinicHud';
 import { ClinicPlayer } from './clinicPlayer';
+import {
+  consumeClinicCompile,
+  consumeClinicShadowRefresh,
+  requestClinicCompile,
+  requestClinicShadowRefresh,
+} from './clinicPerf';
 import { createClinicWorld, roomsToMount, viewPoseForRoom, type ClinicPose } from './clinicWorld';
 import { PlayerRig, type PlayerStatus } from './PlayerRig';
 import { RoomDoor } from './RoomDoor';
+import { seatApproachPose, VISITOR_SEATS } from './visitorSeats';
 import { useClinicInput, type StickVisual } from './useClinicInput';
 
 const keepProfile = () => {};
@@ -22,6 +37,7 @@ import {
   oakFloor,
   plasterSurface,
   runnerFloor,
+  setFinishQuality,
   skyView,
   softShadow,
   studioEnvironment,
@@ -286,6 +302,19 @@ function Daylight({ size, position, rotation }: { size: Pair; position: Vec3; ro
       <planeGeometry args={size} />
     </mesh>
   );
+}
+
+/** Bundles several small static parts of one material into a single draw call. */
+function mergePositioned(parts: Array<{ geometry: THREE.BufferGeometry; position: Vec3 }>): THREE.BufferGeometry | null {
+  const transformed = parts.map(({ geometry, position }) => {
+    const next = geometry.toNonIndexed();
+    geometry.dispose();
+    next.translate(position[0], position[1], position[2]);
+    return next;
+  });
+  const merged = mergeGeometries(transformed, false);
+  for (const geometry of transformed) geometry.dispose();
+  return merged;
 }
 
 /* ------------------------------------------------------------------ furniture */
@@ -1230,19 +1259,46 @@ function HangingSign({
   const lines = TITLE_LINES[room.id] ?? [room.nameFa];
   const front = titlePanel(`title-${room.id}`, lines);
   const back = titlePanel(`title-${room.id}`, lines, true);
-  const gold = { color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.28 };
+  const gold = shaded({ color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.28 });
   const dark = { color: DARK_WOOD_HEX, roughness: 0.5 };
+
+  const hangerGeometry = useMemo(
+    () =>
+      mergePositioned(
+        [-0.6, 0.6].flatMap((x) => [
+          { geometry: new THREE.CylinderGeometry(0.011, 0.011, 0.32, 10), position: [x, 0.5, 0] as Vec3 },
+          { geometry: new THREE.CylinderGeometry(0.048, 0.048, 0.018, 18), position: [x, 0.67, 0] as Vec3 },
+          { geometry: new THREE.CylinderGeometry(0.026, 0.026, 0.03, 12), position: [x, 0.325, 0] as Vec3 },
+        ]),
+      ),
+    [],
+  );
+  const frameGeometry = useMemo(
+    () =>
+      mergePositioned([
+        ...[0.312, -0.312].map((y) => ({
+          geometry: new THREE.BoxGeometry(1.76, 0.024, 0.072),
+          position: [0, y, 0] as Vec3,
+        })),
+        ...[-0.868, 0.868].map((x) => ({
+          geometry: new THREE.BoxGeometry(0.024, 0.648, 0.072),
+          position: [x, 0, 0] as Vec3,
+        })),
+      ]),
+    [],
+  );
+  useEffect(
+    () => () => {
+      hangerGeometry?.dispose();
+      frameGeometry?.dispose();
+    },
+    [hangerGeometry, frameGeometry],
+  );
 
   return (
     <group position={[side * (CORRIDOR_HALF - 1.34), 2.72, doorZ + 0.42]}>
       {/* The rods that carry it, and the plates they are fixed to in the ceiling. */}
-      {[-0.6, 0.6].map((x) => (
-        <group key={`hanger-${x}`}>
-          <Cylinder radius={0.011} height={0.32} segments={10} position={[x, 0.5, 0]} look={gold} />
-          <Cylinder radius={0.048} height={0.018} segments={18} position={[x, 0.67, 0]} look={gold} />
-          <Cylinder radius={0.026} height={0.03} segments={12} position={[x, 0.325, 0]} look={gold} />
-        </group>
-      ))}
+      {hangerGeometry && <mesh geometry={hangerGeometry} material={gold} castShadow />}
 
       {/* The panel: a walnut core, a lit face on each side and a bronze frame. */}
       <group rotation={[0.16, 0, 0]}>
@@ -1257,12 +1313,7 @@ function HangingSign({
             <planeGeometry args={[1.58, 0.586]} />
           </mesh>
         )}
-        {[0.312, -0.312].map((y) => (
-          <Box key={`sign-rail-${y}`} size={[1.76, 0.024, 0.072]} position={[0, y, 0]} look={gold} />
-        ))}
-        {[-0.868, 0.868].map((x) => (
-          <Box key={`sign-stile-${x}`} size={[0.024, 0.648, 0.072]} position={[x, 0, 0]} look={gold} />
-        ))}
+        {frameGeometry && <mesh geometry={frameGeometry} material={gold} castShadow />}
         {/* The line of light under the panel, which also lights the threshold. */}
         <Box
           size={[1.46, 0.014, 0.04]}
@@ -1352,7 +1403,7 @@ function DoorEmblem({ room, side, doorZ }: { room: RoomDefinition; side: -1 | 1;
 }
 
 /** The corridor side of one room: wainscot, slats, niche, art and its sign. */
-function RoomWalls({
+function RoomWallsInner({
   room,
   side,
   zc,
@@ -1437,6 +1488,8 @@ function RoomWalls({
     </group>
   );
 }
+
+const RoomWalls = memo(RoomWallsInner);
 
 /**
  * One room, memoised on primitive props: stepping into a room then rebuilds
@@ -1573,71 +1626,79 @@ const Room = memo(function Room({
       <RoomDoor roomId={room.id} player={player} />
 
       {/* Window to the outside: clear glazing in a timber frame, a stone sill,
-          a bronze curtain rail and two pleated sheer drapes. */}
-      <mesh
-        position={[outerX - side * 0.02, 1.85, zc]}
-        rotation={[0, (side * Math.PI) / 2, 0]}
-        material={windowGlass()}
-      >
-        <planeGeometry args={[3.8, 1.5]} />
-      </mesh>
-      <Daylight size={[3.9, 1.6]} position={[side * 11.24, 1.85, zc]} rotation={[0, (-side * Math.PI) / 2, 0]} />
-      {[-0.95, 0, 0.95].map((offset) => (
-        <BoxMat
-          key={`window-mullion-${offset}`}
-          size={[0.16, 1.52, 0.06]}
-          position={[outerX - side * 0.02, 1.85, zc + offset]}
-          material={darkWood()}
-        />
-      ))}
-      {[1.08, 2.62].map((y) => (
-        <BoxMat
-          key={`window-transom-${y}`}
-          size={[0.16, 0.07, 3.9]}
-          position={[outerX - side * 0.02, y, zc]}
-          material={darkWood()}
-        />
-      ))}
-      <BoxMat
-        size={[0.04, 1.54, 0.035]}
-        position={[outerX - side * 0.13, 1.85, zc]}
-        material={bronzeSurface()}
-        castShadow={false}
-      />
-      <BoxMat size={[0.035, 0.035, 4.38]} position={[into(7.52), 2.735, zc]} material={bronzeSurface()} />
-      {[-2.17, 2.17].map((offset) => (
-        <mesh
-          key={`curtain-finial-${offset}`}
-          material={bronzeSurface()}
-          position={[into(7.52), 2.735, zc + offset]}
-          castShadow
-        >
-          <sphereGeometry args={[0.035, 12, 10]} />
-        </mesh>
-      ))}
-      {[-1.67, 1.67].map((offset) => (
-        <PleatedCurtain
-          key={`curtain-${offset}`}
-          at={[into(7.54), zc + offset]}
-          facing={(-side * Math.PI) / 2}
-          width={1.05}
-          height={2.5}
-          y={1.44}
-        />
-      ))}
+          a bronze curtain rail and two pleated sheer drapes. Only built while
+          this room is mounted, so the other seven pay nothing for it. */}
+      {occupied || active ? (
+        <>
+          <mesh
+            position={[outerX - side * 0.02, 1.85, zc]}
+            rotation={[0, (side * Math.PI) / 2, 0]}
+            material={windowGlass()}
+          >
+            <planeGeometry args={[3.8, 1.5]} />
+          </mesh>
+          <Daylight size={[3.9, 1.6]} position={[side * 11.24, 1.85, zc]} rotation={[0, (-side * Math.PI) / 2, 0]} />
+          {[-0.95, 0, 0.95].map((offset) => (
+            <BoxMat
+              key={`window-mullion-${offset}`}
+              size={[0.16, 1.52, 0.06]}
+              position={[outerX - side * 0.02, 1.85, zc + offset]}
+              material={darkWood()}
+            />
+          ))}
+          {[1.08, 2.62].map((y) => (
+            <BoxMat
+              key={`window-transom-${y}`}
+              size={[0.16, 0.07, 3.9]}
+              position={[outerX - side * 0.02, y, zc]}
+              material={darkWood()}
+            />
+          ))}
+          <BoxMat
+            size={[0.04, 1.54, 0.035]}
+            position={[outerX - side * 0.13, 1.85, zc]}
+            material={bronzeSurface()}
+            castShadow={false}
+          />
+          <BoxMat size={[0.035, 0.035, 4.38]} position={[into(7.52), 2.735, zc]} material={bronzeSurface()} />
+          {[-2.17, 2.17].map((offset) => (
+            <mesh
+              key={`curtain-finial-${offset}`}
+              material={bronzeSurface()}
+              position={[into(7.52), 2.735, zc + offset]}
+              castShadow
+            >
+              <sphereGeometry args={[0.035, 12, 10]} />
+            </mesh>
+          ))}
+          {[-1.67, 1.67].map((offset) => (
+            <PleatedCurtain
+              key={`curtain-${offset}`}
+              at={[into(7.54), zc + offset]}
+              facing={(-side * Math.PI) / 2}
+              width={1.05}
+              height={2.5}
+              y={1.44}
+            />
+          ))}
+        </>
+      ) : null}
 
       {occupied || active ? (
         <>
           <RoomInterior room={room} frame={frame} />
 
-          {/* The room's own light: every room builds its own ceiling composition. */}
-          <pointLight
-            position={[into(4.4), 2.88, zc]}
-            intensity={active ? 8.5 : 4.2}
-            distance={13}
-            decay={1.8}
-            color={room.lightHex}
-          />
+          {/* The room's own light: only while the visitor is inside, or while
+              a high-profile device can afford lit windows from the corridor. */}
+          {(active || (occupied && shadowMapSize >= 2048)) && (
+            <pointLight
+              position={[into(4.4), 2.88, zc]}
+              intensity={active ? 8.5 : 4.2}
+              distance={13}
+              decay={1.8}
+              color={room.lightHex}
+            />
+          )}
         </>
       ) : null}
       <RoomWalls room={room} side={side} zc={zc} onEnter={onEnter} />
@@ -1665,7 +1726,7 @@ const SLAT_PITCH = 0.26;
 const SLAT_FIRST = -2.56 + 0.095;
 
 /** A walnut slat ceiling over the corridor, with a line of light between slats. */
-function SlatCeiling() {
+const SlatCeiling = memo(function SlatCeiling() {
   const ceiling = useMemo(() => {
     const length = CLINIC_NEAR - CLINIC_FAR - 1.6;
     const geometry = new THREE.BoxGeometry(0.19, 0.07, length);
@@ -1690,7 +1751,7 @@ function SlatCeiling() {
   useEffect(() => () => ceiling.geometry.dispose(), [ceiling]);
 
   return <primitive object={ceiling} />;
-}
+});
 
 /** A small probe the performance workflow and automated tests use. */
 function ClinicMetrics({
@@ -1713,33 +1774,48 @@ function ClinicMetrics({
         setSpeed: (speed: number) => void;
         setLayout: (layout: 'two' | 'one') => void;
         setHand: (hand: 'left' | 'right') => void;
+        sit: () => boolean;
+        stand: () => boolean;
+        toggleSeat: () => boolean;
+        sitRoom: (roomId: string) => boolean;
       };
     };
     target.__RAVANPLUS_CLINIC__ = {
-      snapshot: () => ({
-        profile,
-        calls: gl.info.render.calls,
-        triangles: gl.info.render.triangles,
-        geometries: gl.info.memory.geometries,
-        textures: gl.info.memory.textures,
-        programs: gl.info.programs?.length ?? 0,
-        pixelRatio: gl.getPixelRatio(),
-        shadows: gl.shadowMap.enabled,
-        player: player.snapshot(),
-      }),
-      state: () => player.snapshot(),
-      setPose: (pose) => player.setPose(pose),
-      visitRoom: (roomId) => {
-        if (!ROOMS.some((room) => room.id === roomId)) return false;
-        player.setPose(viewPoseForRoom(roomId));
-        return true;
-      },
-      interact: () => player.interact(),
-      toggleDoor: (roomId, force = true) => player.toggleDoor(roomId, force),
-      setSpeed: (speed) => player.setSpeed(speed),
-      setLayout: (layout) => player.setLayout(layout),
-      setHand: (hand) => player.setHand(hand),
-    };
+      {
+        snapshot: () => ({
+          profile,
+          calls: gl.info.render.calls,
+          triangles: gl.info.render.triangles,
+          geometries: gl.info.memory.geometries,
+          textures: gl.info.memory.textures,
+          programs: gl.info.programs?.length ?? 0,
+          pixelRatio: gl.getPixelRatio(),
+          shadows: gl.shadowMap.enabled,
+          shadowAutoUpdate: gl.shadowMap.autoUpdate,
+          player: player.snapshot(),
+        }),
+        state: () => player.snapshot(),
+        setPose: (pose) => player.setPose(pose),
+        visitRoom: (roomId) => {
+          if (!ROOMS.some((room) => room.id === roomId)) return false;
+          player.setPose(viewPoseForRoom(roomId));
+          return true;
+        },
+        interact: () => player.interact(),
+        toggleDoor: (roomId, force = true) => player.toggleDoor(roomId, force),
+        setSpeed: (speed) => player.setSpeed(speed),
+        setLayout: (layout) => player.setLayout(layout),
+        setHand: (hand) => player.setHand(hand),
+        sit: () => player.sit(),
+        stand: () => player.stand(),
+        toggleSeat: () => player.toggleSeat(),
+        sitRoom: (roomId) => {
+          const approach = seatApproachPose(roomId);
+          if (!approach || !VISITOR_SEATS[roomId]) return false;
+          player.setPose(approach);
+          return player.sit(roomId);
+        },
+      };
     return () => {
       delete target.__RAVANPLUS_CLINIC__;
     };
@@ -1904,7 +1980,7 @@ function LobbyCeiling() {
  */
 const DOWNLIGHT_Z = [11.5, 7.5, 3.5, -0.5, -4.5, -8.5, -12.5, -16.5, -20.5];
 
-function RecessedDownlights() {
+const RecessedDownlights = memo(function RecessedDownlights() {
   const trim = { color: '#8b8274', roughness: 0.45, metalness: 0.25 };
   const lens = { color: '#fff2d6', emissive: '#ffdfae', emissiveIntensity: 1.5 };
 
@@ -1923,9 +1999,9 @@ function RecessedDownlights() {
       )}
     </group>
   );
-}
+});
 
-function ClinicShell({ lang }: { lang: LocaleCode }) {
+function ClinicShellInner({ lang }: { lang: LocaleCode }) {
   const length = CLINIC_NEAR - CLINIC_FAR;
   const midZ = (CLINIC_NEAR + CLINIC_FAR) / 2;
   const width = OUTER_X * 2;
@@ -2114,104 +2190,107 @@ function ClinicShell({ lang }: { lang: LocaleCode }) {
       ))}
 
       <pointLight position={[0, WALL_H - 0.35, lobbyZ]} intensity={22} distance={24} color="#ffeccc" />
-      {[10, -2, -14].map((z) => (
-        <pointLight key={`corridor-light-${z}`} position={[0, WALL_H - 0.35, z]} intensity={14} distance={20} color="#ffe6c2" />
+      {[6, -12].map((z) => (
+        <pointLight key={`corridor-light-${z}`} position={[0, WALL_H - 0.35, z]} intensity={15} distance={23} color="#ffe6c2" />
       ))}
     </group>
   );
 }
 
+const ClinicShell = memo(ClinicShellInner);
+
 /* ------------------------------------------------------------------- camera */
 
-type View = { kind: 'corridor'; slot: number } | { kind: 'room'; id: string };
+/* -------------------------------------------------------------------- scene */
 
-/** Where the camera should end up, and the lens to do it with. */
-interface CameraGoal {
-  position: THREE.Vector3;
-  target: THREE.Vector3;
-  /** A lens for this view alone, overriding the aspect-based one. */
-  fov?: number;
+function ClinicAssets({ profile }: { profile: 'high' | 'balanced' | 'low' }) {
+  const gl = useThree((state) => state.gl);
+  const held = useRef<PsychologistAsset[]>([]);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  const retain = useCallback((asset: PsychologistAsset | null) => {
+    if (!asset || held.current.includes(asset)) return;
+    retainPsychologistAsset(asset);
+    held.current = [...held.current, asset];
+    requestClinicShadowRefresh();
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    loadPsychologistAsset(gl, profileRef.current).then((asset) => {
+      if (alive) retain(asset);
+    });
+    const unsubscribe = subscribePsychologistUpgrade((upgraded) => {
+      if (alive) retain(upgraded);
+    });
+    return () => {
+      alive = false;
+      unsubscribe();
+      for (const asset of held.current) releasePsychologistAsset(asset);
+      held.current = [];
+    };
+  }, [gl, retain]);
+  return null;
 }
 
-function ClinicCamera({ view }: { view: View }) {
-  const { camera } = useThree();
-  const look = useRef(new THREE.Vector3(0, 1.5, 6));
-  const slot = view.kind === 'corridor' ? view.slot : -1;
-  const id = view.kind === 'room' ? view.id : '';
+function ClinicFrameScheduler({
+  profile,
+  mountedKey,
+  activeRoomId,
+  player,
+}: {
+  profile: 'high' | 'balanced' | 'low';
+  mountedKey: string;
+  activeRoomId: string | null;
+  player: ClinicPlayer;
+}) {
+  const gl = useThree((state) => state.gl);
+  const scene = useThree((state) => state.scene);
+  const camera = useThree((state) => state.camera);
+  const lastSig = useRef('');
+  const settle = useRef(3);
 
-  const goal = useMemo<CameraGoal>(() => {
-    /*
-     * The child room is four working areas in one space, so it is framed from
-     * the corner by its door, looking diagonally across the play rug, the
-     * assessment desk, the adolescent lounge and the psychologist's desk, with
-     * a wider lens than the other rooms: from the doorway of a room that size
-     * the four areas do not fit in a narrower one.
-     */
-    if (id === 'child-adolescent') {
-      const side = roomSide(id);
-      const z = roomCenterZ(roomSlot(id));
-      return {
-        position: new THREE.Vector3(side * 3.45, 1.66, z + 3.35),
-        target: new THREE.Vector3(side * 8.9, 1.08, z - 1.9),
-        fov: 60,
-      };
-    }
-    const roomView =
-      id === ''
-        ? null
-        : (() => {
-            const side = roomSide(id);
-            const z = roomCenterZ(roomSlot(id));
-            // Stand just inside the doorway with a slightly tighter lens so the
-            // furniture, the feature wall and Noor fill the frame instead of a
-            // wide slice of empty floor and ceiling.
-            return {
-              position: new THREE.Vector3(side * 3.95, 1.56, z + 2.45),
-              target: new THREE.Vector3(side * 8.85, 1.16, z - 0.6),
-            };
-          })();
-    if (roomView) return roomView;
-    // Stop 1 stands in the entrance and looks along the lobby to the corridor
-    // mouth, with reception and the welcome wall on the right.
-    if (slot === 0) {
-      return {
-        position: new THREE.Vector3(2.0, 1.72, 21.2),
-        target: new THREE.Vector3(2.2, 1.46, 12.4),
-      };
-    }
-    // The four stops after it walk down the corridor itself.
-    const z = roomCenterZ(slot - 1);
-    return {
-      position: new THREE.Vector3(0, 1.68, z + 3.8),
-      target: new THREE.Vector3(0, 1.46, z - 8),
-    };
-  }, [slot, id]);
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    settle.current = 3;
+  }, [gl, profile, mountedKey, activeRoomId]);
 
-  useFrame((state, delta) => {
-    const { camera, size } = state;
-    // A portrait phone sees a narrow slice of the room, so the lens opens a
-    // little there and stays narrower where the screen is wide. A very wide
-    // portrait lens was pulling the near floor up into half the picture.
-    const aspect = size.width / Math.max(1, size.height);
-    // A room may ask for its own lens: the child room holds four working areas
-    // and needs the wider one to show them.
-    const fov = goal.fov ?? (aspect < 0.8 ? 51 : aspect < 1.2 ? 47 : 43);
-    const perspective = camera as THREE.PerspectiveCamera;
-    if (Math.abs(perspective.fov - fov) > 0.05) {
-      perspective.fov = fov;
-      perspective.updateProjectionMatrix();
+  // Warm the next room's shaders after a mount change instead of on the frame
+  // the visitor walks through its door.
+  useEffect(() => {
+    const timer = window.setTimeout(() => requestClinicCompile(), 260);
+    return () => window.clearTimeout(timer);
+  }, [mountedKey, activeRoomId, profile]);
+
+  useFrame(() => {
+    const signature = `${profile}|${mountedKey}|${activeRoomId}|${player.seatPhase}|${player.roomId ?? ''}`;
+    if (signature !== lastSig.current) {
+      lastSig.current = signature;
+      settle.current = Math.max(settle.current, 2);
     }
-    camera.position.x = THREE.MathUtils.damp(camera.position.x, goal.position.x, 3, delta);
-    camera.position.y = THREE.MathUtils.damp(camera.position.y, goal.position.y, 3, delta);
-    camera.position.z = THREE.MathUtils.damp(camera.position.z, goal.position.z, 3, delta);
-    look.current.lerp(goal.target, 1 - Math.exp(-3 * delta));
-    camera.lookAt(look.current);
+    let doorsMoving = false;
+    for (const door of player.world.doors) {
+      const state = player.doors[door.roomId];
+      if (state && Math.abs(state.progress - state.target) > 0.002) {
+        doorsMoving = true;
+        break;
+      }
+    }
+    const shadowRefresh = consumeClinicShadowRefresh();
+    if (consumeClinicCompile() && profile !== 'low') {
+      const renderer = gl as THREE.WebGLRenderer & {
+        compileAsync?: (target: THREE.Scene, view: THREE.Camera) => Promise<unknown>;
+      };
+      if (renderer.compileAsync) renderer.compileAsync(scene, camera).catch(() => undefined);
+    }
+    if (doorsMoving || shadowRefresh || settle.current > 0) {
+      if (settle.current > 0) settle.current -= 1;
+      gl.shadowMap.needsUpdate = true;
+    }
   });
 
   return null;
 }
-
-/* -------------------------------------------------------------------- scene */
 
 export default function RoomsScene({
   lang,
@@ -2219,13 +2298,17 @@ export default function RoomsScene({
   onRoomChange,
   onFailure,
   onQualityChange,
+  onOpenChat,
 }: {
   lang: LocaleCode;
   profile: Exclude<QualityProfile, 'accessible'>;
   onRoomChange?: (roomId: string | null) => void;
   onFailure?: () => void;
   onQualityChange?: (profile: Exclude<QualityProfile, 'accessible'>) => void;
+  onOpenChat?: (roomId: string) => void;
 }) {
+  // Set the procedural-map resolution before any material of this clinic is built.
+  setFinishQuality(profile);
   const quality = QUALITY_SETTINGS[profile];
   const [lost, setLost] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
@@ -2235,11 +2318,14 @@ export default function RoomsScene({
   const player = useMemo(() => new ClinicPlayer(world), [world]);
   const [audio] = useState(() => new ClinicAudio());
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const stickVisual = useRef<StickVisual>({ base: null, knob: null });
+  const stickVisual = useRef<StickVisual>({ base: null, knob: null, zone: null });
   const [status, setStatus] = useState<PlayerStatus>(() => ({
     roomId: null,
     zone: 'lobby',
     nearDoor: null,
+    nearSeatRoomId: null,
+    seatPhase: 'standing',
+    seatedRoomId: null,
     mounted: roomsToMount(player.x, player.z, profile, player.roomId).sort(),
   }));
 
@@ -2293,7 +2379,12 @@ export default function RoomsScene({
         ref={containerRef}
         data-testid="clinic-scene"
         className="clinic-surface relative h-[64vh] min-h-[420px] w-full select-none overflow-hidden rounded-[28px] border border-white/10 bg-[#07100f]"
-        style={{ touchAction: 'none', overscrollBehavior: 'contain' }}
+        style={{
+          touchAction: 'none',
+          overscrollBehavior: 'contain',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
+        }}
         onPointerDownCapture={() => {
           void audio.start();
         }}
@@ -2340,6 +2431,13 @@ export default function RoomsScene({
             <RenderScaleSync profile={profile} />
             <QualityWatcher profile={profile} onChange={onQualityChange ?? keepProfile} />
             <ClinicMetrics profile={profile} player={player} />
+            <ClinicAssets profile={profile} />
+            <ClinicFrameScheduler
+              profile={profile}
+              mountedKey={status.mounted.join(',')}
+              activeRoomId={status.roomId}
+              player={player}
+            />
             <StudioLight
               intensity={profile === 'high' ? 0.58 : profile === 'balanced' ? 0.44 : 0.3}
             />
@@ -2414,6 +2512,7 @@ export default function RoomsScene({
             pointerLocked={pointerLocked}
             controlsOpen={controlsOpen}
             onControlsOpen={setControlsOpen}
+            onStartConversation={onOpenChat}
             stickVisual={stickVisual}
           />
         )}

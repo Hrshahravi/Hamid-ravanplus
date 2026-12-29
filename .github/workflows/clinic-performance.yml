@@ -15,14 +15,16 @@ on:
       - '.github/workflows/clinic-performance.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   measure:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -50,5 +52,17 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: clinic-performance-report
-          path: docs/clinic-performance-report.json
+          path: |
+            docs/clinic-performance-report.json
+            docs/clinic-performance-*.png
           retention-days: 30
+      - name: Publish the report branch
+        if: always()
+        run: |
+          if [ ! -f docs/clinic-performance-report.json ]; then echo "no report"; exit 0; fi
+          git config user.name "clinic performance"
+          git config user.email "actions@users.noreply.github.com"
+          git checkout -B clinic-performance-report
+          git add -f docs/clinic-performance-report.json
+          git commit -m "The clinic performance measurement, as recorded" || echo "nothing to publish"
+          git push --force origin clinic-performance-report

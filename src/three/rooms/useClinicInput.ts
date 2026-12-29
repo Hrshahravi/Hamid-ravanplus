@@ -5,16 +5,24 @@ import type { ClinicAudio } from './clinicAudio';
 /*
  * Pointer, touch and keyboard input for the walkable clinic.
  *
- * Pointer Events give one code path for mouse, pen and touch. A touch in the
- * movement zone spawns a floating joystick; a touch anywhere else (or the
- * mouse) drags to look. The scene surface uses touch-action: none, and the
- * non-passive touchmove guard stops mobile browsers scrolling or zooming the
- * page while the visitor is walking.
+ * Touch uses one anchored joystick on the side the visitor chose (left or
+ * right) and a completely separate camera-look area: touching inside the
+ * joystick circle moves, touching anywhere else on the scene looks around.
+ * Switching sides in the HUD moves the joystick to the other bottom corner and
+ * never takes the look area away, so both left- and right-handed visitors can
+ * walk and look with two thumbs.
+ *
+ * Pointer Events give one code path for mouse, pen and touch. The scene surface
+ * uses touch-action: none, and a non-passive touchmove guard plus gesturestart
+ * prevention stop mobile browsers scrolling, zooming or showing callouts while
+ * the visitor is walking.
  */
 
 export interface StickVisual {
+  /** The anchored joystick circle (its bounding box is the movement hit area). */
   base: HTMLDivElement | null;
   knob: HTMLDivElement | null;
+  zone: HTMLDivElement | null;
 }
 
 export interface ClinicInputOptions {
@@ -38,6 +46,8 @@ const MOVE_KEYS = new Set([
   'ArrowRight',
 ]);
 
+const STICK_DEADZONE = 0.14;
+
 function isTypingTarget(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
@@ -47,6 +57,19 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && Boolean(target.closest('button, a, input, select, textarea, [data-clinic-ui]'));
+}
+
+function fallbackStickGeometry(
+  rect: DOMRect,
+  hand: 'left' | 'right',
+): { centreX: number; centreY: number; radius: number } {
+  const size = Math.max(112, Math.min(164, Math.min(rect.width, rect.height) * 0.32));
+  const margin = 12;
+  return {
+    centreX: hand === 'left' ? rect.left + margin + size / 2 : rect.right - margin - size / 2,
+    centreY: rect.bottom - margin - size / 2,
+    radius: size * 0.34,
+  };
 }
 
 export function useClinicInput({
@@ -73,23 +96,16 @@ export function useClinicInput({
     } | null = null;
     let movePointer: {
       id: number;
-      originX: number;
-      originY: number;
-      originLeft: number;
-      originTop: number;
+      centreX: number;
+      centreY: number;
       radius: number;
     } | null = null;
 
     const canvas = () => root.querySelector('canvas') as HTMLCanvasElement | null;
 
-    const showStick = (left: number, top: number) => {
-      const base = stickVisual.current.base;
-      const knob = stickVisual.current.knob;
-      if (!base || !knob) return;
-      base.style.display = 'block';
-      base.style.left = `${left}px`;
-      base.style.top = `${top}px`;
-      knob.style.transform = 'translate(-50%, -50%)';
+    const showStick = () => {
+      const { base } = stickVisual.current;
+      if (base) base.classList.add('clinic-stick-active');
       root.classList.add('clinic-walking');
     };
 
@@ -100,9 +116,8 @@ export function useClinicInput({
     };
 
     const hideStick = () => {
-      const base = stickVisual.current.base;
-      const knob = stickVisual.current.knob;
-      if (base) base.style.display = 'none';
+      const { base, knob } = stickVisual.current;
+      if (base) base.classList.remove('clinic-stick-active');
       if (knob) knob.style.transform = 'translate(-50%, -50%)';
       root.classList.remove('clinic-walking');
     };
@@ -122,6 +137,45 @@ export function useClinicInput({
       }
     };
 
+    /** Resolves the anchored joystick geometry if this touch belongs to it. */
+    const stickTarget = (event: PointerEvent): { centreX: number; centreY: number; radius: number } | null => {
+      const zone = stickVisual.current.zone ?? stickVisual.current.base;
+      if (zone) {
+        const rect = zone.getBoundingClientRect();
+        if (rect.width < 8 || rect.height < 8) return null;
+        const pad = 14;
+        const inside =
+          event.clientX >= rect.left - pad &&
+          event.clientX <= rect.right + pad &&
+          event.clientY >= rect.top - pad &&
+          event.clientY <= rect.bottom + pad;
+        if (!inside) return null;
+        return {
+          centreX: rect.left + rect.width / 2,
+          centreY: rect.top + rect.height / 2,
+          radius: Math.max(32, rect.width * 0.33),
+        };
+      }
+      const rect = root.getBoundingClientRect();
+      const fallback = fallbackStickGeometry(rect, player.hand);
+      const distance = Math.hypot(event.clientX - fallback.centreX, event.clientY - fallback.centreY);
+      if (distance > fallback.radius + 28) return null;
+      return fallback;
+    };
+
+    const applyStick = (pointer: NonNullable<typeof movePointer>, clientX: number, clientY: number) => {
+      const dx = clientX - pointer.centreX;
+      const dy = clientY - pointer.centreY;
+      const length = Math.hypot(dx, dy);
+      const scale = length > pointer.radius ? pointer.radius / length : 1;
+      const cx = dx * scale;
+      const cy = dy * scale;
+      moveStickKnob(cx, cy);
+      const norm = Math.hypot(cx, cy) / pointer.radius;
+      if (norm < STICK_DEADZONE) player.setStick(0, 0);
+      else player.setStick(cx / pointer.radius, -cy / pointer.radius);
+    };
+
     const onPointerDown = (event: PointerEvent) => {
       if (!enabled) return;
       if (isInteractiveTarget(event.target)) return;
@@ -130,35 +184,17 @@ export function useClinicInput({
 
       void audio.start();
 
-      const rect = root.getBoundingClientRect();
-      const nx = (event.clientX - rect.left) / Math.max(1, rect.width);
-      const ny = (event.clientY - rect.top) / Math.max(1, rect.height);
       const touch = event.pointerType !== 'mouse';
-
-      let zone: 'move' | 'look' = 'look';
-      if (touch) {
-        if (player.layout === 'one') {
-          zone = ny > 0.6 ? 'move' : 'look';
-        } else {
-          const onHandSide = player.hand === 'left' ? nx <= 0.5 : nx >= 0.5;
-          zone = onHandSide && ny > 0.16 ? 'move' : 'look';
+      if (touch && player.seatPhase === 'standing') {
+        const target = stickTarget(event);
+        if (target) {
+          if (movePointer) return;
+          movePointer = { id: event.pointerId, ...target };
+          showStick();
+          applyStick(movePointer, event.clientX, event.clientY);
+          event.preventDefault();
+          return;
         }
-      }
-
-      if (zone === 'move') {
-        if (movePointer) return;
-        const radius = Math.min(68, Math.max(46, Math.min(rect.width, rect.height) * 0.15));
-        movePointer = {
-          id: event.pointerId,
-          originX: event.clientX,
-          originY: event.clientY,
-          originLeft: event.clientX - rect.left,
-          originTop: event.clientY - rect.top,
-          radius,
-        };
-        showStick(movePointer.originLeft, movePointer.originTop);
-        player.setStick(0, 0);
-        return;
       }
 
       if (lookPointer) return;
@@ -180,16 +216,7 @@ export function useClinicInput({
         return;
       }
       if (movePointer && event.pointerId === movePointer.id) {
-        const dx = event.clientX - movePointer.originX;
-        const dy = event.clientY - movePointer.originY;
-        const length = Math.hypot(dx, dy);
-        const scale = length > movePointer.radius ? movePointer.radius / length : 1;
-        const cx = dx * scale;
-        const cy = dy * scale;
-        moveStickKnob(cx, cy);
-        const norm = Math.hypot(cx, cy) / movePointer.radius;
-        if (norm < 0.12) player.setStick(0, 0);
-        else player.setStick(cx / movePointer.radius, -cy / movePointer.radius);
+        applyStick(movePointer, event.clientX, event.clientY);
         event.preventDefault();
         return;
       }
@@ -222,6 +249,12 @@ export function useClinicInput({
     const onTouchMove = (event: TouchEvent) => {
       if (!enabled) return;
       if (isInteractiveTarget(event.target)) return;
+      if (event.cancelable) event.preventDefault();
+    };
+
+    const onGesture = (event: Event) => {
+      if (!enabled) return;
+      if (isInteractiveTarget(event.target)) return;
       event.preventDefault();
     };
 
@@ -236,7 +269,8 @@ export function useClinicInput({
       if (event.code === 'KeyE' || ((event.code === 'Enter' || event.code === 'Space') && (locked || !isInteractiveTarget(document.activeElement)))) {
         if (event.repeat) return;
         void audio.start();
-        player.interact();
+        if (player.nearDoor) player.interact();
+        else player.toggleSeat();
         event.preventDefault();
         return;
       }
@@ -283,6 +317,8 @@ export function useClinicInput({
     window.addEventListener('pointerup', endPointer);
     window.addEventListener('pointercancel', endPointer);
     root.addEventListener('touchmove', onTouchMove, { passive: false });
+    root.addEventListener('gesturestart', onGesture, { passive: false });
+    root.addEventListener('gesturechange', onGesture, { passive: false });
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
@@ -295,6 +331,8 @@ export function useClinicInput({
       window.removeEventListener('pointerup', endPointer);
       window.removeEventListener('pointercancel', endPointer);
       root.removeEventListener('touchmove', onTouchMove);
+      root.removeEventListener('gesturestart', onGesture);
+      root.removeEventListener('gesturechange', onGesture);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);

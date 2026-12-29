@@ -223,6 +223,81 @@ export function Armchair({
   );
 }
 
+/**
+ * The visitor's consultation chair: a deep, comfortable armchair with a high
+ * curved back, a lumbar cushion and rounded rolled arms, placed in every room
+ * facing the psychologist. Its seat is at 0.46 m, the same seat height the
+ * sitting camera pose is calibrated to.
+ */
+export function VisitorChair({
+  at,
+  facing = 0,
+  fabric = '#61705f',
+}: {
+  at: Pair;
+  facing?: number;
+  fabric?: string;
+}) {
+  const upholstery = fabricFor(fabric);
+  const timber = darkWood();
+  const brass = darkBronze();
+  const pipe = fabricFor('#8d8b7f');
+  return (
+    <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
+      <Contact at={[0, 0]} size={[1.9, 1.9]} />
+      {/* A dark walnut rail on four turned legs with brass ferrules. */}
+      <Solid width={0.96} height={0.075} depth={0.94} material={timber} position={[0, 0.3, 0]} />
+      {[
+        [-0.38, -0.37],
+        [0.38, -0.37],
+        [-0.38, 0.37],
+        [0.38, 0.37],
+      ].map(([x, z]) => (
+        <group key={`visitor-leg-${x}-${z}`}>
+          <Turned radius={0.025} height={0.28} material={timber} position={[x, 0.14, z]} />
+          <Disc radius={0.028} height={0.014} material={brass} position={[x, 0.008, z]} />
+        </group>
+      ))}
+      {/* Deep seat cushion and the upholstered seat deck beneath it. */}
+      <Solid width={0.88} height={0.1} depth={0.86} material={upholstery} position={[0, 0.34, 0.01]} />
+      <CushionPiece width={0.84} height={0.16} depth={0.84} material={upholstery} position={[0, 0.4, 0.02]} />
+      {/* A tall, gently reclined back and a soft lumbar cushion. */}
+      <CushionPiece
+        width={0.84}
+        height={0.64}
+        depth={0.2}
+        material={upholstery}
+        position={[0, 0.79, -0.34]}
+        rotation={[-0.15, 0, 0]}
+      />
+      <CushionPiece
+        width={0.56}
+        height={0.3}
+        depth={0.14}
+        material={pipe}
+        position={[0, 0.66, -0.21]}
+        rotation={[-0.22, 0, 0.04]}
+      />
+      {/* Rolled arms with a sewn seam, slightly wider apart for comfort. */}
+      {[-0.45, 0.45].map((x) => (
+        <group key={`visitor-arm-${x}`}>
+          <Solid width={0.14} height={0.25} depth={0.9} material={upholstery} position={[x, 0.56, 0]} />
+          <mesh
+            material={upholstery}
+            position={[x, 0.71, 0]}
+            rotation={[Math.PI / 2, 0, 0]}
+            castShadow
+            receiveShadow
+          >
+            <capsuleGeometry args={[0.072, 0.74, 4, 12]} />
+          </mesh>
+          <Solid width={0.15} height={0.035} depth={0.92} material={timber} position={[x, 0.425, 0]} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
 export function Sofa({
   at,
   facing = 0,

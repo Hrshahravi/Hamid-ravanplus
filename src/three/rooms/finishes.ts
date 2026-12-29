@@ -15,12 +15,52 @@ import * as THREE from 'three';
 const SERIF = 'Georgia, "Times New Roman", serif';
 const SANS = '"Vazirmatn", "IRANSans", Tahoma, system-ui, sans-serif';
 
+export interface FinishQuality {
+  /** Scale of generated colour maps and text panels. */
+  color: number;
+  /** Scale of generated normal maps; 0 skips relief on the lowest profile. */
+  normal: number;
+  anisotropy: number;
+}
+
+let finishQuality: FinishQuality = { color: 1, normal: 1, anisotropy: 4 };
+let finishQualityLocked = false;
+
+/**
+ * Chooses how large the procedurally painted maps are for this device. Called
+ * once before the clinic builds its materials: a phone keeps the same textures
+ * at a lower resolution instead of uploading eight rooms of full-size 768px
+ * maps, and the weakest profile drops the normal maps it cannot afford.
+ */
+export function setFinishQuality(profile: 'high' | 'balanced' | 'low'): void {
+  if (finishQualityLocked) return;
+  finishQualityLocked = true;
+  finishQuality =
+    profile === 'high'
+      ? { color: 1, normal: 1, anisotropy: 4 }
+      : profile === 'balanced'
+        ? { color: 0.72, normal: 0.5, anisotropy: 2 }
+        : { color: 0.52, normal: 0, anisotropy: 1 };
+}
+
 function context2d(width: number, height: number): CanvasRenderingContext2D | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   return canvas.getContext('2d');
+}
+
+function scaledCanvas(source: HTMLCanvasElement, scale: number): HTMLCanvasElement {
+  if (scale >= 0.999) return source;
+  const width = Math.max(2, Math.round(source.width * scale));
+  const height = Math.max(2, Math.round(source.height * scale));
+  const context = context2d(width, height);
+  if (!context) return source;
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(source, 0, 0, width, height);
+  return context.canvas;
 }
 
 /** Deterministic noise, so the grain is identical on every visit. */
@@ -33,9 +73,9 @@ function ledger(seed: number): () => number {
 }
 
 function finish(canvas: HTMLCanvasElement, tile: boolean): THREE.CanvasTexture {
-  const texture = new THREE.CanvasTexture(canvas);
+  const texture = new THREE.CanvasTexture(scaledCanvas(canvas, finishQuality.color));
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.anisotropy = finishQuality.anisotropy;
   if (tile) {
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
@@ -50,16 +90,18 @@ function finish(canvas: HTMLCanvasElement, tile: boolean): THREE.CanvasTexture {
  * its colour map and no relief, and nothing breaks.
  */
 function relief(canvas: HTMLCanvasElement, strength: number): THREE.DataTexture | null {
-  const context = canvas.getContext('2d');
+  if (finishQuality.normal <= 0) return null;
+  const source = scaledCanvas(canvas, finishQuality.normal);
+  const context = source.getContext('2d');
   if (!context) return null;
   let pixels: Uint8ClampedArray;
   try {
-    pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    pixels = context.getImageData(0, 0, source.width, source.height).data;
   } catch {
     return null;
   }
-  const width = canvas.width;
-  const height = canvas.height;
+  const width = source.width;
+  const height = source.height;
   const out = new Uint8Array(width * height * 4);
   const heightAt = (x: number, y: number): number => {
     const cx = (x + width) % width;
