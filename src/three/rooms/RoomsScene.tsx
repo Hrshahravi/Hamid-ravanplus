@@ -1709,7 +1709,7 @@ const Room = memo(function Room({
           {(active || (occupied && shadowMapSize >= 2048)) && (
             <pointLight
               position={[into(4.4), 2.88, zc]}
-              intensity={active ? 8.5 : 4.2}
+              intensity={active ? 6.5 : 3.0}
               distance={13}
               decay={1.8}
               color={room.lightHex}
@@ -2509,11 +2509,11 @@ export default function RoomsScene({
               shadows only exist where the profile pays for them, and use the
               profile's own map size.
             */}
-            <ambientLight intensity={0.23} color="#fff2e1" />
+            <ambientLight intensity={0.22} color="#fff2e1" />
             <hemisphereLight args={['#fff0dc', '#23251f', 0.4]} />
             <directionalLight
               position={[10, 16, 12]}
-              intensity={1.6}
+              intensity={1.5}
               color="#ffeed5"
               castShadow={profile === 'high'}
               shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]}

@@ -1480,3 +1480,121 @@ export function CloudMobile({ at, y = 3.02 }: { at: Pair; y?: number }) {
     </group>
   );
 }
+
+/** A ceramic vase with a small arrangement of branches and leaves. */
+export function BotanicalVase({
+  at,
+  y = 0.82,
+  tone = '#d8ccb6',
+  accent = '#c9a98a',
+  scale = 1,
+}: {
+  at: Pair;
+  y?: number;
+  tone?: string;
+  accent?: string;
+  scale?: number;
+}) {
+  const stems = [
+    { turnX: 0.16, turnZ: 0.2, height: 0.42, leafY: 0.34, leafX: 0.07 },
+    { turnX: -0.2, turnZ: -0.12, height: 0.36, leafY: 0.3, leafX: -0.08 },
+    { turnX: 0.1, turnZ: -0.24, height: 0.32, leafY: 0.26, leafX: -0.07 },
+  ];
+  return (
+    <group position={[at[0], y, at[1]]} scale={scale}>
+      <mesh material={ceramicFor(tone)} position={[0, 0.11, 0]} castShadow>
+        <latheGeometry
+          args={[
+            [
+              new THREE.Vector2(0, 0),
+              new THREE.Vector2(0.09, 0.005),
+              new THREE.Vector2(0.115, 0.09),
+              new THREE.Vector2(0.07, 0.2),
+              new THREE.Vector2(0.05, 0.24),
+              new THREE.Vector2(0.042, 0.25),
+            ],
+            24,
+          ]}
+        />
+      </mesh>
+      {stems.map((stem, index) => (
+        <group key={`stem-${index}`} position={[0, 0.22, 0]} rotation={[stem.turnX, index * 0.7, stem.turnZ]}>
+          <mesh material={darkWood()} position={[0, stem.height / 2, 0]} castShadow>
+            <cylinderGeometry args={[0.004, 0.006, stem.height, 6]} />
+          </mesh>
+          <mesh material={ceramicFor(index === 0 ? accent : '#8fa98c')} position={[stem.leafX, stem.leafY, 0.015]} castShadow>
+            <sphereGeometry args={[0.036, 10, 8]} />
+          </mesh>
+          <mesh material={ceramicFor(index === 1 ? accent : '#7f9782')} position={[-stem.leafX * 0.7, stem.leafY + 0.06, -0.02]} rotation={[0.4, 0, 0.5]} castShadow>
+            <sphereGeometry args={[0.028, 10, 8]} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** A tall paper floor lantern with a warm glow: a soft practical light. */
+export function FloorLantern({
+  at,
+  color = '#f6e7c8',
+  height = 1.28,
+}: {
+  at: Pair;
+  color?: string;
+  height?: number;
+}) {
+  return (
+    <group position={[at[0], 0, at[1]]}>
+      <Contact at={[0, 0]} size={[0.8, 0.8]} strength={0.75} />
+      <Disc radius={0.16} height={0.04} material={darkBronze()} position={[0, 0.02, 0]} />
+      <mesh material={darkBronze()} position={[0, height * 0.45, 0]} castShadow>
+        <cylinderGeometry args={[0.012, 0.016, height * 0.9, 10]} />
+      </mesh>
+      <mesh material={litSurface(color, 0.78)} position={[0, height, 0]} scale={[1, 0.92, 1]} castShadow>
+        <sphereGeometry args={[0.18, 20, 14]} />
+      </mesh>
+      <Disc radius={0.07} height={0.02} material={darkBronze()} position={[0, height + 0.165, 0]} />
+      <Disc radius={0.07} height={0.02} material={darkBronze()} position={[0, height - 0.165, 0]} />
+    </group>
+  );
+}
+
+const buntingMaterials = new Map<string, THREE.Material>();
+
+function buntingMaterial(color: string): THREE.Material {
+  const cached = buntingMaterials.get(color);
+  if (cached) return cached;
+  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+  buntingMaterials.set(color, material);
+  return material;
+}
+
+/** A festive line of paper bunting across the child room ceiling. */
+export function Bunting({ at, y = 3.0, span = 2.8, facing = 0 }: { at: Pair; y?: number; span?: number; facing?: number }) {
+  const flags = ['#e8b4c8', '#a9c3d8', '#c9d39a', '#d9b96a', '#c9a3a0', '#a9bfa4'];
+  const count = 11;
+  return (
+    <group position={[at[0], y, at[1]]} rotation={[0, facing, 0]}>
+      <mesh material={darkBronze()} position={[0, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.005, 0.005, span, 6]} />
+      </mesh>
+      {Array.from({ length: count }, (_, index) => {
+        const t = index / (count - 1) - 0.5;
+        const sag = 0.13 * (1 - 4 * t * t);
+        const x = t * span;
+        return (
+          <mesh
+            key={`bunting-${index}`}
+            material={buntingMaterial(flags[index % flags.length])}
+            position={[x, -sag - 0.08, 0]}
+            rotation={[0, 0, t * 0.9]}
+            castShadow
+          >
+            <coneGeometry args={[0.055, 0.15, 4, 1, true]} />
+          </mesh>
+        );
+      })}
+    </group>
+  );
+}

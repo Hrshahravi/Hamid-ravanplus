@@ -179,6 +179,7 @@ function buildRoomColliders(list: Collider[]): void {
       addCircle(list, seat.x, seat.z, VISITOR_COLLIDER_RADIUS, `${id}-visitor-chair`);
     }
     addCircle(list, x(7.2), z(-2.8), 0.22, `${id}-sculpture`);
+    addCircle(list, x(7.35), z(-3.55), 0.34, `${id}-plant-window`);
     addCircle(list, x(2.5), z(3.6), 0.35, `${id}-plant`);
     addCircle(list, x(3.6), z(2.4), 0.3, `${id}-stool`);
   }
@@ -198,6 +199,7 @@ function buildRoomColliders(list: Collider[]): void {
     }
     addCircle(list, x(2.5), z(3.5), 0.4, `${id}-plant`);
     addCircle(list, x(5.3), z(3.0), 0.32, `${id}-side-table`);
+    addCircle(list, x(7.35), z(-3.08), 0.22, `${id}-floor-lantern`);
   }
 
   /* ------------------------------------------------------- couples & family */
@@ -213,6 +215,7 @@ function buildRoomColliders(list: Collider[]): void {
     addCircle(list, centre[0] - 2.0, centre[1] + 1.5, 0.58, `${id}-armchair-a`);
     addCircle(list, centre[0] + 2.0, centre[1] + 1.5, VISITOR_COLLIDER_RADIUS, `${id}-visitor-chair`);
     addBox(list, x(7.76), centre[1] + 3.85, 0.16, 0.5, `${id}-mirror`);
+    addCircle(list, x(7.35), z(-2.4), 0.32, `${id}-plant-window`);
     addCircle(list, x(6.6), z(2.6), 0.28, `${id}-floor-lamp`);
     addCircle(list, x(2.4), z(3.6), 0.4, `${id}-plant`);
   }
@@ -232,6 +235,7 @@ function buildRoomColliders(list: Collider[]): void {
     }
     addCircle(list, x(7.0), z(1.45), 0.48, `${id}-sand-garden`);
     addCircle(list, centre[0] + 0.75, z(-1.75), 0.4, `${id}-cushion-c`);
+    addCircle(list, x(7.4), z(-2.95), 0.22, `${id}-floor-lantern`);
     addCircle(list, x(7.2), z(3.2), 0.4, `${id}-plant`);
     addCircle(list, x(2.5), z(3.4), 0.34, `${id}-planter`);
     addCircle(list, x(6.8), z(-3.3), 0.28, `${id}-floor-lamp`);
@@ -256,6 +260,7 @@ function buildRoomColliders(list: Collider[]): void {
     }
     addBox(list, x(7.3), z(3.7), 0.26, 0.9, `${id}-console`);
     addBox(list, x(3.2), z(4.04), 0.5, 0.14, `${id}-mirror`);
+    addCircle(list, x(7.3), z(-3.55), 0.34, `${id}-plant-window`);
     addCircle(list, x(2.4), z(3.9), 0.34, `${id}-plant-a`);
     addCircle(list, x(2.4), z(-3.9), 0.34, `${id}-plant-b`);
   }
@@ -274,6 +279,9 @@ function buildRoomColliders(list: Collider[]): void {
     addCircle(list, centre[0] + 2.7, centre[1] + 2.4, 0.4, `${id}-cushion`);
     addCircle(list, centre[0] - 1.2, centre[1] + 2.2, 0.42, `${id}-cushion-b`);
     addBox(list, x(2.6), z(4.02), 0.8, 0.2, `${id}-shelf`);
+    addCircle(list, x(6.2), z(2.3), 0.28, `${id}-side-table`);
+    addCircle(list, x(7.3), z(-3.55), 0.34, `${id}-plant-window`);
+    addCircle(list, x(7.15), z(2.85), 0.22, `${id}-floor-lantern`);
     addCircle(list, x(6.6), z(3.0), 0.28, `${id}-floor-lamp`);
     addCircle(list, x(2.4), z(-3.4), 0.38, `${id}-plant`);
   }
@@ -288,6 +296,8 @@ function buildRoomColliders(list: Collider[]): void {
     addCircle(list, centre[0] + 1.25, centre[1], 0.58, `${id}-armchair-b`);
     addBox(list, x(2.7), z(4.02), 0.8, 0.2, `${id}-shelf`);
     addBox(list, x(7.08), z(4.02), 0.12, 0.46, `${id}-mirror`);
+    addCircle(list, x(7.15), z(-3.48), 0.22, `${id}-floor-lantern`);
+    addCircle(list, x(7.4), z(3.15), 0.34, `${id}-plant-window`);
     addCircle(list, centre[0], centre[1], 0.38, `${id}-round-table`);
     addBox(list, x(7.3), z(3.5), 0.26, 0.85, `${id}-console`);
     addCircle(list, x(4.2), z(-2.6), 0.28, `${id}-floor-lamp`);

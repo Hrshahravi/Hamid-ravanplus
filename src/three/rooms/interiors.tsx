@@ -29,6 +29,7 @@ import {
   Armchair,
   Artwork,
   BookRow,
+  BotanicalVase,
   Bowl,
   Chair,
   CoffeeTable,
@@ -38,6 +39,7 @@ import {
   DeskObjects,
   DisplayShelf,
   FloorLamp,
+  FloorLantern,
   FloorMirror,
   FloorRug,
   FloorSurface,
@@ -602,7 +604,7 @@ export function WindowDaylight({ frame }: { frame: Frame }) {
         target={target}
         angle={1.08}
         penumbra={0.98}
-        intensity={high ? 20 : 15}
+        intensity={high ? 18 : 14}
         distance={17}
         decay={1.45}
         color="#fff3dc"
@@ -804,6 +806,10 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
         <ShelfUnit at={[into(2.7), zc + 4.06]} facing={Math.PI} width={1.6} height={1.95} detail={detail} />
         <FloorMirror at={[into(7.05), zc + 4.02]} facing={Math.PI} width={0.86} height={1.95} />
         <BookRow at={[into(7.3), zc + 3.02]} y={0.82} facing={inward} count={5} width={0.42} />
+        <PendantLamp at={[centre[0], centre[1]]} y={2.45} radius={0.28} color="#ffe8c2" />
+        <Artwork at={[into(7.84), zc - 3.3]} facing={inward} size={[0.95, 0.68]} accent={frame.accent} y={2.12} />
+        <FloorLantern at={[into(7.15), zc - 3.48]} height={1.3} color="#f7e8c8" />
+        <Plant at={[into(7.4), zc + 3.15]} scale={1.0} leaf="#7f9782" detail={detail} />
       </StaticBatch>
 
       <DetailLod maxDistance={9}>
@@ -869,6 +875,8 @@ function FamilyRoom({ frame }: { frame: Frame }) {
         <FloorMirror at={[into(7.84), zc + 3.45]} facing={inward} width={0.9} height={2.0} />
         <PendantLamp at={[centre[0], centre[1] + 0.35]} y={2.4} radius={0.3} color="#ffe7c2" />
         <BookRow at={[into(7.3), zc - 3.72]} y={0.82} facing={inward} count={5} width={0.42} />
+        <BotanicalVase at={[centre[0], centre[1] + 0.35]} y={0.46} accent="#d9b39a" scale={1.1} />
+        <Plant at={[into(7.35), zc - 2.4]} scale={1.0} leaf="#7f9782" detail={detail} />
       </StaticBatch>
 
       <DetailLod maxDistance={9}>
@@ -928,6 +936,9 @@ function IndividualRoom({ frame }: { frame: Frame }) {
         <SideTable at={[into(5.3), zc + 3.0]} />
         <FloorMirror at={[into(7.55), zc + 4.05]} facing={Math.PI} width={0.86} height={1.95} />
         <BookRow at={[into(5.98), zc - 3.9]} y={0.82} facing={0} count={5} width={0.42} />
+        <Artwork at={[into(7.84), zc - 3.3]} facing={facingCorridor} size={[0.95, 0.7]} accent={frame.accent} y={2.15} />
+        <FloorLantern at={[into(7.35), zc - 3.08]} height={1.32} color="#f7e8c8" />
+        <BotanicalVase at={[into(6.35), zc - 3.9]} y={0.82} accent="#b9c9b5" scale={0.95} />
       </StaticBatch>
 
       <DetailLod maxDistance={9}>
@@ -982,7 +993,9 @@ function CalmRoom({ frame }: { frame: Frame }) {
           fabric={VISITOR_SEATS['sex-therapy'].fabric}
         />
         <SandGarden at={[into(7.0), zc + 1.45]} radius={0.46} />
-        <LanternCluster at={[into(5.7), zc + 2.55]} color="#f4e4c2" />
+        <LanternCluster at={[into(5.8), zc - 2.1]} color="#f4e4c2" />
+        <FloorLantern at={[into(7.4), zc - 2.95]} height={1.3} color="#f6e7c8" />
+        <Artwork at={[into(7.84), zc - 3.45]} facing={facingCorridor} size={[0.78, 1.05]} accent={frame.accent} y={2.12} />
         <Plant at={[into(7.2), zc + 3.2]} scale={1.0} leaf="#88a07f" detail={detail} />
         <Planter at={[into(2.5), zc + 3.4]} scale={1.0} leaf="#7f9782" />
         <FloorLamp at={[into(6.8), zc - 3.3]} color={frame.light} />
@@ -1053,6 +1066,8 @@ function GroupRoom({ frame }: { frame: Frame }) {
         <Plant at={[into(2.4), zc - 3.9]} scale={0.9} leaf="#88a07f" detail={detail} />
         <FloorMirror at={[into(3.2), zc + 4.06]} facing={Math.PI} width={0.9} height={1.95} />
         <BookRow at={[into(7.3), zc + 2.98]} y={0.82} facing={inward} count={5} width={0.4} />
+        <Artwork at={[into(7.84), zc - 3.3]} facing={inward} size={[1.0, 0.75]} accent={frame.accent} y={2.12} />
+        <Plant at={[into(7.3), zc - 3.55]} scale={1.05} leaf="#7f9782" detail={detail} />
       </StaticBatch>
 
       <DetailLod maxDistance={9}>
@@ -1139,9 +1154,12 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
         <ShelfUnit at={[into(4.4), zc + 4.06]} facing={Math.PI} width={1.9} height={2.1} detail={detail} />
         <Plant at={[into(2.5), zc + 3.6]} scale={0.85} leaf="#7f9782" detail={detail} />
         <Stool at={[into(3.6), zc + 2.4]} fabric="#8a8878" height={0.44} />
-        <WallClock at={[into(7.45), zc + 4.09]} y={2.42} facing={Math.PI} />
+        <WallClock at={[into(4.35), zc - 4.12]} y={2.42} facing={0} />
         <Artwork at={[into(6.2), zc + 4.1]} facing={Math.PI} size={[0.7, 0.54]} accent="#9ab7c4" y={2.05} />
         <Sculpture at={[into(7.2), zc - 2.8]} y={0.02} tone="ceramic" scale={1.05} />
+        <Artwork at={[into(7.84), zc - 3.3]} facing={inward} size={[0.95, 0.7]} accent={frame.accent} y={2.12} />
+        <Plant at={[into(7.35), zc - 3.55]} scale={1.0} leaf="#7f9782" detail={detail} />
+        <BotanicalVase at={[desk[0], desk[1] + 0.72]} y={0.78} accent="#c9b79c" scale={0.85} />
       </StaticBatch>
 
       <DetailLod maxDistance={9}>
@@ -1201,6 +1219,10 @@ function TraumaRoom({ frame }: { frame: Frame }) {
         <ShelfUnit at={[into(2.6), zc + 4.06]} facing={Math.PI} width={1.6} height={1.9} detail={detail} />
         <SideTable at={[into(6.2), zc + 2.3]} />
         <BookRow at={[into(7.3), zc + 3.95]} y={0.82} facing={inward} count={4} width={0.38} />
+        <Artwork at={[into(7.84), zc - 3.3]} facing={inward} size={[1.0, 0.72]} accent={frame.accent} y={2.12} />
+        <Plant at={[into(7.3), zc - 3.55]} scale={1.05} leaf="#88a07f" detail={detail} />
+        <FloorLantern at={[into(7.15), zc + 2.85]} height={1.25} color="#f4e6c9" />
+        <BotanicalVase at={[centre[0], centre[1] + 0.3]} y={0.45} accent="#c9b79c" scale={0.95} />
       </StaticBatch>
 
       <DetailLod maxDistance={9}>

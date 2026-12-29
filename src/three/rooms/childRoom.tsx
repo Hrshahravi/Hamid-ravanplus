@@ -6,6 +6,7 @@ import {
   Artwork,
   BookRow,
   Bowl,
+  Bunting,
   Chair,
   CloudMobile,
   CoffeeTable,
@@ -429,6 +430,8 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
           />
         ))}
         <Artwork at={[into(3.4), zc + 4.08]} facing={Math.PI} size={[1.4, 0.9]} accent={frame.accent} y={2.34} />
+        <Artwork at={[into(7.84), zc - 3.25]} facing={facingCorridor} size={[0.85, 0.65]} accent="#a9c3d8" y={2.0} />
+        <Artwork at={[into(7.84), zc + 3.25]} facing={facingCorridor} size={[0.85, 0.65]} accent="#e8b4c8" y={2.0} />
 
         {/* ---- A. Play therapy ---------------------------------------------- */}
         <PlayRug at={play} size={[2.8, 2.4]} />
@@ -439,6 +442,7 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
         <RoundTable at={[into(4.3), zc - 0.15]} radius={0.36} height={0.4} />
         <ToyShelf at={[into(3.6), zc - 4.0]} facing={0} width={1.6} detail={detail} />
         <CloudMobile at={[play[0], play[1]]} y={3.0} />
+        <Bunting at={[into(5.7), zc - 0.2]} y={2.96} span={3.3} facing={Math.PI / 2} />
         <PendantLamp at={[play[0], play[1]]} y={2.5} radius={0.3} color={frame.light} />
 
         {/* ---- B. Child assessment ------------------------------------------ */}

@@ -75,14 +75,13 @@ async function holdUntil(key, predicate, timeoutMs) {
 }
 
 async function clickWithFallback(testId) {
-  const locator = page.getByTestId(testId);
-  await locator
-    .click({ timeout: 6000 })
-    .catch(async () => {
-      await locator.evaluate((element) => {
-        element.click();
-      });
-    });
+  const clicked = await page.evaluate((id) => {
+    const element = document.querySelector(`[data-testid="${id}"]`);
+    if (!(element instanceof HTMLElement)) return false;
+    element.click();
+    return true;
+  }, testId);
+  if (!clicked) throw new Error(`button ${testId} was not on screen`);
 }
 
 async function lookAt(targetX, targetZ) {
