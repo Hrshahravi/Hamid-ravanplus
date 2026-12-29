@@ -49,10 +49,10 @@ async function touchDrag(
   pointerId: number,
   from: { x: number; y: number },
   to: { x: number; y: number },
-  release = true,
+  holdMs = 320,
 ): Promise<void> {
   await page.evaluate(
-    ({ pointerId, from, to, release }) => {
+    ({ pointerId, from, to }) => {
       const canvas = document.querySelector('[data-testid="clinic-scene"] canvas');
       const fire = (target: EventTarget | null, type: string, point: { x: number; y: number }) =>
         target?.dispatchEvent(
@@ -71,9 +71,26 @@ async function touchDrag(
       fire(canvas, 'pointerdown', from);
       fire(window, 'pointermove', { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
       fire(window, 'pointermove', to);
-      if (release) fire(window, 'pointerup', to);
     },
-    { pointerId, from, to, release },
+    { pointerId, from, to },
+  );
+  await page.waitForTimeout(holdMs);
+  await page.evaluate(
+    ({ pointerId, to }) => {
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          cancelable: true,
+          pointerId,
+          pointerType: 'touch',
+          isPrimary: true,
+          clientX: to.x,
+          clientY: to.y,
+          buttons: 0,
+        }),
+      );
+    },
+    { pointerId, to },
   );
 }
 
@@ -269,7 +286,6 @@ test.describe('touch controls portrait', () => {
       42,
       { x: box.x + box.width * 0.72, y: box.y + box.height * 0.35 },
       { x: box.x + box.width * 0.72 + 48, y: box.y + box.height * 0.35 },
-      true,
     );
     await page.waitForFunction(
       (startYaw) => {
@@ -319,7 +335,6 @@ test.describe('touch controls portrait', () => {
       44,
       { x: box.x + box.width * 0.28, y: box.y + box.height * 0.35 },
       { x: box.x + box.width * 0.28 - 48, y: box.y + box.height * 0.35 },
-      true,
     );
     await page.waitForFunction(
       (startYaw) => {
@@ -384,7 +399,6 @@ test.describe('touch controls landscape', () => {
       52,
       { x: box.x + box.width * 0.25, y: box.y + box.height * 0.35 },
       { x: box.x + box.width * 0.25 - 44, y: box.y + box.height * 0.35 },
-      true,
     );
     await page.waitForFunction(
       (startYaw) => {

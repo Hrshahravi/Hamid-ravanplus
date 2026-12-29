@@ -102,6 +102,9 @@ async function lookAt(targetX, targetZ) {
   await page.mouse.down();
   await page.mouse.move(cxp + half, cyp, { steps: 20 });
   await page.mouse.up();
+  await page.evaluate(() => {
+    if (document.pointerLockElement) document.exitPointerLock?.();
+  });
   await page.waitForTimeout(350);
 }
 
