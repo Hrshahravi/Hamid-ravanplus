@@ -63,9 +63,19 @@ const VIEWPORTS = [
   { name: 'desktop-1280x800', viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, mobile: false },
 ];
 
-async function measure(page, label, viewportName, durationMs) {
+async function measure(page, label, viewportName, durationMs, drive = null) {
   return page.evaluate(
-    async ({ label, viewportName, durationMs }) => {
+    async ({ label, viewportName, durationMs, drive }) => {
+      const hook = window.__RAVANPLUS_CLINIC__;
+      if (drive === 'walkLook') {
+        hook.setPose({ x: 0, z: 11, yaw: 0, pitch: 0 });
+        hook.setStick(0, 1);
+      } else if (drive === 'lobbyLook') {
+        hook.setPose({ x: 0, z: 18.6, yaw: 0, pitch: 0 });
+        hook.setStick(0, 0);
+      } else if (hook) {
+        hook.setStick(0, 0);
+      }
       const start = performance.now();
       let frames = 0;
       let last = start;
@@ -75,21 +85,33 @@ async function measure(page, label, viewportName, durationMs) {
           if (frames > 0) deltas.push(now - last);
           last = now;
           frames += 1;
+          if (hook && drive === 'walkLook') {
+            hook.look(Math.sin((now - start) / 520) * 1.15, Math.sin((now - start) / 900) * 0.2);
+          } else if (hook && drive === 'lobbyLook') {
+            hook.look(Math.sin((now - start) / 400) * 2.6, Math.sin((now - start) / 1100) * 0.35);
+          }
           if (now - start >= durationMs) resolve();
           else requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       });
+      if (hook) hook.setStick(0, 0);
       deltas.sort((a, b) => a - b);
       const seconds = (performance.now() - start) / 1000;
       const avg = deltas.reduce((sum, delta) => sum + delta, 0) / Math.max(1, deltas.length);
+      const p50 = deltas[Math.floor(deltas.length * 0.5)] ?? avg;
       const p95 = deltas[Math.floor(deltas.length * 0.95)] ?? avg;
       const p99 = deltas[Math.floor(deltas.length * 0.99)] ?? avg;
       const max = deltas[deltas.length - 1] ?? avg;
+      let variance = 0;
+      for (const delta of deltas) variance += (delta - avg) * (delta - avg);
+      const stdDev = deltas.length > 0 ? Math.sqrt(variance / deltas.length) : 0;
+      const within16 = deltas.length > 0 ? (deltas.filter((d) => d <= 16.7).length / deltas.length) * 100 : 0;
+      const within33 = deltas.length > 0 ? (deltas.filter((d) => d <= 33.3).length / deltas.length) * 100 : 0;
+      const onePercentLowFps = p99 > 0 ? 1000 / p99 : 0;
       const canvas = document.querySelector('[data-testid="clinic-scene"] canvas');
       const gl = canvas ? canvas.getContext('webgl2') || canvas.getContext('webgl') : null;
       const debug = gl ? gl.getExtension('WEBGL_debug_renderer_info') : null;
-      const hook = window.__RAVANPLUS_CLINIC__;
       const snapshot = hook && typeof hook.snapshot === 'function' ? hook.snapshot() : null;
       const state = hook && typeof hook.state === 'function' ? hook.state() : null;
       const memory = performance.memory
@@ -102,10 +124,15 @@ async function measure(page, label, viewportName, durationMs) {
         viewport: viewportName,
         view: label,
         fps: Math.round((frames / seconds) * 10) / 10,
+        onePercentLowFps: Math.round(onePercentLowFps * 10) / 10,
         avgFrameMs: Math.round(avg * 10) / 10,
+        p50FrameMs: Math.round(p50 * 10) / 10,
         p95FrameMs: Math.round(p95 * 10) / 10,
         p99FrameMs: Math.round(p99 * 10) / 10,
         maxFrameMs: Math.round(max * 10) / 10,
+        stdDevFrameMs: Math.round(stdDev * 10) / 10,
+        within16msPct: Math.round(within16 * 10) / 10,
+        within33msPct: Math.round(within33 * 10) / 10,
         frames,
         renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : 'unknown',
         canvas: canvas ? { width: canvas.width, height: canvas.height } : null,
@@ -124,7 +151,7 @@ async function measure(page, label, viewportName, durationMs) {
         memory,
       };
     },
-    { label, viewportName, durationMs },
+    { label, viewportName, durationMs, drive },
   );
 }
 
@@ -168,8 +195,13 @@ try {
       loadingMs,
       errors: [...errors],
     });
+    report.views.push({
+      ...(await measure(page, 'lobby:rotate-look', name, 2200, 'lobbyLook')),
+      loadingMs: null,
+      errors: [...errors],
+    });
 
-    // Full corridor: sample three points along its length and the steady middle.
+    // Full corridor: sample three points, steady middle and continuous motion.
     await callHook(page, 'setPose', { x: 0, z: 11, yaw: 0, pitch: 0 });
     await page.waitForTimeout(1800);
     report.views.push({ ...(await measure(page, 'corridor:north', name, 1600)), loadingMs: null, errors: [...errors] });
@@ -179,6 +211,11 @@ try {
     await callHook(page, 'setPose', { x: 0, z: -14, yaw: 0, pitch: 0 });
     await page.waitForTimeout(1800);
     report.views.push({ ...(await measure(page, 'corridor:south', name, 1600)), loadingMs: null, errors: [...errors] });
+    report.views.push({
+      ...(await measure(page, 'corridor:move-look', name, 2400, 'walkLook')),
+      loadingMs: null,
+      errors: [...errors],
+    });
 
     // Door opening and closing animation.
     await callHook(page, 'setPose', { x: -2.45, z: 10.95, yaw: Math.PI / 2, pitch: 0 });
@@ -259,13 +296,13 @@ const summaryLines = [
   `Environment: ${report.environment}`,
   `Physical device: ${report.physicalDevice ? 'yes' : 'no'} (SwiftShader/headless is not physical mobile GPU certification)`,
   '',
-  '| Viewport | Scenario | FPS | Avg ms | p95 ms | p99 ms | Max ms | Frames | Calls | Triangles | Textures | Profile | Seat phase | Errors |',
-  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  '| Viewport | Scenario | FPS | 1% low FPS | Avg ms | p50 ms | p95 ms | p99 ms | Max ms | Std dev ms | <=16.7ms % | <=33.3ms % | Frames | Calls | Triangles | Textures | Profile | Seat phase | Errors |',
+  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
 ];
 for (const view of report.views) {
   const scene = view.scene || {};
   summaryLines.push(
-    `| ${view.viewport} | ${view.view} | ${view.fps} | ${view.avgFrameMs} | ${view.p95FrameMs} | ${view.p99FrameMs} | ${view.maxFrameMs} | ${view.frames} | ${scene.calls ?? '?'} | ${scene.triangles ?? '?'} | ${scene.textures ?? '?'} | ${scene.profile ?? '?'} | ${view.seat?.seatPhase ?? '?'} | ${view.errors.length} |`,
+    `| ${view.viewport} | ${view.view} | ${view.fps} | ${view.onePercentLowFps ?? '?'} | ${view.avgFrameMs} | ${view.p50FrameMs ?? '?'} | ${view.p95FrameMs} | ${view.p99FrameMs} | ${view.maxFrameMs} | ${view.stdDevFrameMs ?? '?'} | ${view.within16msPct ?? '?'} | ${view.within33msPct ?? '?'} | ${view.frames} | ${scene.calls ?? '?'} | ${scene.triangles ?? '?'} | ${scene.textures ?? '?'} | ${scene.profile ?? '?'} | ${view.seat?.seatPhase ?? '?'} | ${view.errors.length} |`,
   );
 }
 summaryLines.push('', '## Initial loading');

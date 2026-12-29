@@ -1778,6 +1778,8 @@ function ClinicMetrics({
         stand: () => boolean;
         toggleSeat: () => boolean;
         sitRoom: (roomId: string) => boolean;
+        setStick: (x: number, y: number) => void;
+        look: (dx: number, dy: number) => void;
       };
     };
     target.__RAVANPLUS_CLINIC__ = {
@@ -1814,6 +1816,8 @@ function ClinicMetrics({
           player.setPose(approach);
           return player.sit(roomId);
         },
+        setStick: (x, y) => player.setStick(x, y),
+        look: (dx, dy) => player.look(dx, dy),
       };
     return () => {
       delete target.__RAVANPLUS_CLINIC__;
