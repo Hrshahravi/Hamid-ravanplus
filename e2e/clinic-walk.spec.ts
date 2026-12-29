@@ -309,7 +309,9 @@ test.describe('touch controls portrait', () => {
     );
     const right = await joystick.boundingBox();
     if (!right) throw new Error('right joystick missing');
-    expect(right.x).toBeGreaterThan(box.x + box.width / 2);
+    const boxAfterSwitch = await scene.boundingBox();
+    if (!boxAfterSwitch) throw new Error('scene box missing after switch');
+    expect(right.x).toBeGreaterThan(boxAfterSwitch.x + boxAfterSwitch.width / 2);
     expect(Math.abs(right.width - left.width)).toBeLessThan(2);
 
     const beforeRightMove = await clinicState(page);
@@ -333,8 +335,8 @@ test.describe('touch controls portrait', () => {
     await touchDrag(
       page,
       44,
-      { x: box.x + box.width * 0.28, y: box.y + box.height * 0.35 },
-      { x: box.x + box.width * 0.28 - 48, y: box.y + box.height * 0.35 },
+      { x: boxAfterSwitch.x + boxAfterSwitch.width * 0.28, y: boxAfterSwitch.y + boxAfterSwitch.height * 0.35 },
+      { x: boxAfterSwitch.x + boxAfterSwitch.width * 0.28 - 48, y: boxAfterSwitch.y + boxAfterSwitch.height * 0.35 },
     );
     await page.waitForFunction(
       (startYaw) => {
@@ -372,11 +374,13 @@ test.describe('touch controls landscape', () => {
     // Right side in landscape.
     await clickRobust(page.getByTestId('clinic-hand-right'));
     await expect(joystick).toHaveAttribute('data-side', 'right');
+    const boxAfter = await page.getByTestId('clinic-scene').boundingBox();
+    if (!boxAfter) throw new Error('scene box missing after switch');
     const right = await joystick.boundingBox();
     if (!right) throw new Error('right joystick missing');
-    expect(right.x + right.width).toBeLessThanOrEqual(box.x + box.width + 1);
-    expect(right.y + right.height).toBeLessThanOrEqual(box.y + box.height + 1);
-    expect(right.x).toBeGreaterThan(box.x + box.width / 2);
+    expect(right.x + right.width).toBeLessThanOrEqual(boxAfter.x + boxAfter.width + 1);
+    expect(right.y + right.height).toBeLessThanOrEqual(boxAfter.y + boxAfter.height + 1);
+    expect(right.x).toBeGreaterThan(boxAfter.x + boxAfter.width / 2);
 
     const before = await clinicState(page);
     await touchDrag(
@@ -397,8 +401,8 @@ test.describe('touch controls landscape', () => {
     await touchDrag(
       page,
       52,
-      { x: box.x + box.width * 0.25, y: box.y + box.height * 0.35 },
-      { x: box.x + box.width * 0.25 - 44, y: box.y + box.height * 0.35 },
+      { x: boxAfter.x + boxAfter.width * 0.25, y: boxAfter.y + boxAfter.height * 0.3 },
+      { x: boxAfter.x + boxAfter.width * 0.25 - 44, y: boxAfter.y + boxAfter.height * 0.3 },
     );
     await page.waitForFunction(
       (startYaw) => {

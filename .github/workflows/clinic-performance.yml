@@ -54,6 +54,7 @@ jobs:
           name: clinic-performance-report
           path: |
             docs/clinic-performance-report.json
+            docs/clinic-performance-summary.md
             docs/clinic-performance-*.png
           retention-days: 30
       - name: Publish the report branch
@@ -63,6 +64,6 @@ jobs:
           git config user.name "clinic performance"
           git config user.email "actions@users.noreply.github.com"
           git checkout -B clinic-performance-report
-          git add -f docs/clinic-performance-report.json
+          git add -f docs/clinic-performance-report.json docs/clinic-performance-summary.md
           git commit -m "The clinic performance measurement, as recorded" || echo "nothing to publish"
           git push --force origin clinic-performance-report

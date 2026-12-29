@@ -2399,6 +2399,7 @@ export default function RoomsScene({
           </div>
         ) : (
           <Canvas
+            style={{ touchAction: 'none' }}
             shadows={quality.shadows}
             dpr={quality.dpr[1]}
             camera={{ position: [0, 1.62, 18.6], fov: 62, near: 0.05, far: 90 }}

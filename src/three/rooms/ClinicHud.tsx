@@ -208,11 +208,11 @@ export function ClinicHud({
           data-clinic-ui
           style={{
             position: 'absolute',
-            top: '4.5rem',
+            top: isTouch ? '7.1rem' : '4.5rem',
             insetInlineEnd: '0.75rem',
             zIndex: 60,
             width: 'min(20rem, calc(100% - 1.5rem))',
-            maxHeight: 'calc(100% - 5rem)',
+            maxHeight: isTouch ? 'calc(100% - 7.6rem)' : 'calc(100% - 5rem)',
             overflowY: 'auto',
             touchAction: 'pan-y',
           }}
@@ -236,7 +236,7 @@ export function ClinicHud({
           <label className="block space-y-1 text-xs text-slate-200" htmlFor="clinic-walk-speed">
             <span className="flex justify-between">
               <span>{fa ? 'سرعت راه‌رفتن' : 'Walking speed'}</span>
-              <span className="tabular-nums text-slate-100">{speed.toFixed(1)} m/s</span>
+              <span dir="ltr" className="tabular-nums text-slate-100">{speed.toFixed(1)} m/s</span>
             </span>
             <input
               id="clinic-walk-speed"

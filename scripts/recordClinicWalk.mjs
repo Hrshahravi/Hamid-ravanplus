@@ -177,8 +177,14 @@ try {
   log(`inside ${JSON.stringify(await state())}`);
   await shot('05-room-noor');
 
-  // Walk up to the visitor chair and wait for its contextual prompt.
-  await lookAt(-6.85, 8.8);
+  // Walk up to the visitor chair along the clear north aisle, then turn in.
+  await holdUntil(
+    'w',
+    (current) => current.roomId === 'child-adolescent' && Number(current.x) < -8.35,
+    30000,
+  );
+  await page.waitForTimeout(400);
+  await lookAt(-8.6, 8.8);
   await page.keyboard.down('w');
   const seatStart = Date.now();
   let seatPrompt = false;

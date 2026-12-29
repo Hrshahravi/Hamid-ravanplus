@@ -214,11 +214,26 @@ try {
 
       // Sitting down in the visitor chair, then the settled seated consultation.
       await callHook(page, 'sitRoom', id);
-      await page.waitForTimeout(1200);
+      await page.waitForFunction(
+        () => {
+          const hook = window.__RAVANPLUS_CLINIC__;
+          return Boolean(hook && hook.state().seatPhase === 'seated');
+        },
+        undefined,
+        { timeout: 20000 },
+      );
       const seated = await measure(page, `seated:${id}`, name, 2000);
       report.views.push({ ...seated, loadingMs: null, errors: [...errors] });
       await callHook(page, 'stand');
-      await page.waitForTimeout(900);
+      await page.waitForFunction(
+        () => {
+          const hook = window.__RAVANPLUS_CLINIC__;
+          return Boolean(hook && hook.state().seatPhase === 'standing');
+        },
+        undefined,
+        { timeout: 20000 },
+      );
+      await page.waitForTimeout(500);
 
       // Leaving the room back to the corridor: captures the unmount side.
       await callHook(page, 'setPose', { x: 0, z: SLOT_Z[id], yaw: 0, pitch: 0 });
@@ -236,6 +251,27 @@ try {
 
 fs.mkdirSync('docs', { recursive: true });
 fs.writeFileSync('docs/clinic-performance-report.json', `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+
+const summaryLines = [
+  '# Clinic performance measurement summary',
+  '',
+  `Measured: ${report.measuredAt}`,
+  `Environment: ${report.environment}`,
+  `Physical device: ${report.physicalDevice ? 'yes' : 'no'} (SwiftShader/headless is not physical mobile GPU certification)`,
+  '',
+  '| Viewport | Scenario | FPS | Avg ms | p95 ms | p99 ms | Max ms | Frames | Calls | Triangles | Textures | Profile | Seat phase | Errors |',
+  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+];
+for (const view of report.views) {
+  const scene = view.scene || {};
+  summaryLines.push(
+    `| ${view.viewport} | ${view.view} | ${view.fps} | ${view.avgFrameMs} | ${view.p95FrameMs} | ${view.p99FrameMs} | ${view.maxFrameMs} | ${view.frames} | ${scene.calls ?? '?'} | ${scene.triangles ?? '?'} | ${scene.textures ?? '?'} | ${scene.profile ?? '?'} | ${view.seat?.seatPhase ?? '?'} | ${view.errors.length} |`,
+  );
+}
+summaryLines.push('', '## Initial loading');
+for (const load of report.loading) summaryLines.push(`- ${load.viewport}: ${load.loadingMs} ms`);
+fs.writeFileSync('docs/clinic-performance-summary.md', `${summaryLines.join('\n')}\n`, 'utf8');
+
 for (const view of report.views) {
   const scene = view.scene || {};
   console.log(
