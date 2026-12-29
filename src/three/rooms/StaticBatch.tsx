@@ -74,7 +74,6 @@ export function StaticBatch({
 }
 
 const lodScratch = new THREE.Vector3();
-const lodCentre = new THREE.Vector3();
 
 /**
  * Distance LOD for fine decoration: the group only renders when the camera is
@@ -93,14 +92,17 @@ export function DetailLod({
   const ref = useRef<THREE.Group>(null);
   const shown = useRef(true);
   const centreSet = useRef(false);
+  const centre = useRef(new THREE.Vector3());
 
   useLayoutEffect(() => {
     if (!ref.current) return;
     if (position) {
-      lodCentre.set(position[0], position[1], position[2]);
+      centre.current.set(position[0], position[1], position[2]);
     } else {
       ref.current.updateMatrixWorld(true);
-      ref.current.getWorldPosition(lodCentre);
+      const bounds = new THREE.Box3().setFromObject(ref.current);
+      if (!bounds.isEmpty()) bounds.getCenter(centre.current);
+      else ref.current.getWorldPosition(centre.current);
     }
     centreSet.current = true;
   }, [position]);
@@ -109,7 +111,7 @@ export function DetailLod({
     const group = ref.current;
     if (!group || !centreSet.current) return;
     lodScratch.copy(camera.position);
-    const distance = lodScratch.distanceTo(lodCentre);
+    const distance = lodScratch.distanceTo(centre.current);
     const limit = shown.current ? maxDistance * 1.12 : maxDistance;
     const next = distance <= limit;
     if (next !== shown.current) {

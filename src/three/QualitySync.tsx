@@ -26,6 +26,7 @@ export function RenderScaleSync({ profile }: { profile: QualityProfile }) {
   const elapsed = useRef(0);
   const frameSum = useRef(0);
   const frameCount = useRef(0);
+  const cooldown = useRef(0);
 
   useEffect(() => {
     const devicePixelRatio =
@@ -34,15 +35,22 @@ export function RenderScaleSync({ profile }: { profile: QualityProfile }) {
     elapsed.current = 0;
     frameSum.current = 0;
     frameCount.current = 0;
+    cooldown.current = 0;
     setDpr(renderPixelRatio(profile, devicePixelRatio));
   }, [profile, setDpr]);
 
   useFrame((_, delta) => {
     if (profile === 'accessible' || !Number.isFinite(delta) || delta <= 0) return;
+    if (cooldown.current > 0) {
+      cooldown.current = Math.max(0, cooldown.current - delta);
+      return;
+    }
     elapsed.current += delta;
     frameSum.current += Math.min(delta * 1000, 400);
     frameCount.current += 1;
-    if (elapsed.current < 0.5) return;
+    // Wait for enough frames as well as time, so a slow 2–5 fps moment cannot
+    // trigger a resize on every frame and thrash the renderer.
+    if (elapsed.current < 0.8 || frameCount.current < 12) return;
     const avgMs = frameSum.current / Math.max(1, frameCount.current);
     elapsed.current = 0;
     frameSum.current = 0;
@@ -50,6 +58,7 @@ export function RenderScaleSync({ profile }: { profile: QualityProfile }) {
     const next = nextAdaptiveScale(scale.current, avgMs, ADAPTIVE_TARGET_MS[profile]);
     if (Math.abs(next - scale.current) < 0.015) return;
     scale.current = next;
+    cooldown.current = 0.75;
     const devicePixelRatio =
       typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
     setDpr(adaptivePixelRatio(profile, devicePixelRatio, next));
