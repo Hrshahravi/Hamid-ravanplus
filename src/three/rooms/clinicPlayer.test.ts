@@ -305,7 +305,7 @@ test('the seated camera blends smoothly instead of teleporting', () => {
   assert.equal(player.sit(), true);
   player.update(1 / 60);
   const early = player.cameraPose();
-  assert.ok(early.y > before.y && early.y < VISITOR_FLOOR_Y + VISITOR_EYE_HEIGHT);
+  assert.ok(early.y < before.y && early.y > VISITOR_FLOOR_Y + VISITOR_EYE_HEIGHT);
   assert.ok(Math.abs(early.x - VISITOR_SEATS['individual-therapy'].x) > 0.05);
   step(player, 70, 1 / 60);
   assert.equal(player.seatPhase, 'seated');
