@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import * as THREE from 'three';
 import { Avatar } from './characters';
 import {
@@ -37,7 +36,6 @@ import {
   Floor,
   OuterFlanks,
   Partition,
-  RoomSpot,
   SlatWall,
   TimberCeiling,
   WallGlow,
@@ -334,41 +332,6 @@ function Workstation({ at, facing = 0 }: { at: Pair; facing?: number }) {
 
 /* ------------------------------------------------------------------- the room */
 
-/**
- * The daylight that comes through the outer window: one soft shadow-casting spot
- * aimed back into the room from just inside the glass, so the boards in front of
- * the window are actually lit by the window and the furniture casts a real soft
- * shadow away from it. It is a spot rather than a directional because a spot
- * inside the glass is not blocked by the wall, and its target is placed in the
- * scene so it aims at the room and not at the world origin.
- */
-function WindowSun({ frame }: { frame: Frame }) {
-  const target = useMemo(() => new THREE.Object3D(), []);
-  const { into, zc } = frame;
-  return (
-    <group>
-      <primitive object={target} position={[into(2.2), 0.85, zc]} />
-      <spotLight
-        position={[into(7.75), 2.35, zc]}
-        target={target}
-        angle={1.02}
-        penumbra={0.96}
-        intensity={frame.active ? 18 : 10}
-        distance={17}
-        decay={1.4}
-        color="#fff3da"
-        castShadow={frame.active && frame.shadows && frame.shadowMapSize >= 2048}
-        shadow-mapSize={[
-          frame.shadowMapSize >= 2048 ? 1024 : 512,
-          frame.shadowMapSize >= 2048 ? 1024 : 512,
-        ]}
-        shadow-bias={-0.0006}
-        shadow-normalBias={0.02}
-      />
-    </group>
-  );
-}
-
 export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
   const { into, zc, side, detail } = frame;
   const facingOuter = (side * Math.PI) / 2;
@@ -379,7 +342,6 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
   // B. Child assessment: the low desk, the two chairs and the easel.
   const assess: Pair = [into(4.9), zc - 1.15];
   // C. Adolescent lounge: the sofa, two armchairs and the low table.
-  const lounge: Pair = [into(6.6), zc - 3.75];
   // D. The psychologist's own desk, with the workstation on it.
   const desk: Pair = [into(6.2), zc + 0.05];
 
@@ -510,16 +472,6 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
 
       {frame.occupied && (
         <Avatar human="therapist" at={[into(7.2), zc + 0.05]} facing={facingCorridor} seat={0.46} animate={frame.active} />
-      )}
-
-      {/* The room's own light, strongest where someone is working. */}
-      {frame.active && <WindowSun frame={frame} />}
-      {frame.active && (
-        <>
-          <RoomSpot frame={frame} at={desk} angle={0.66} intensity={10} distance={9} color="#fff0d8" shadow={false} />
-          <RoomSpot frame={frame} at={play} angle={0.8} intensity={8} distance={8} shadow={false} />
-          <RoomSpot frame={frame} at={lounge} angle={0.8} intensity={7} distance={9} shadow={false} />
-        </>
       )}
     </group>
   );

@@ -540,84 +540,6 @@ function Niche({ frame, at, facing }: { frame: Frame; at: Pair; facing: number }
 }
 
 /**
- * One warm key light for the active room, aimed at the room's own centre.
- * The old spot lights relied on a default target at the world origin, so they
- * usually lit the corridor instead of the room; this target sits on the floor
- * under the fitting and can cast a soft real shadow when the profile allows.
- */
-export function RoomSpot({
-  frame,
-  at,
-  intensity = 10,
-  angle = 0.74,
-  distance = 10,
-  color = frame.light,
-  shadow = true,
-}: {
-  frame: Frame;
-  at: Pair;
-  intensity?: number;
-  angle?: number;
-  distance?: number;
-  color?: string;
-  shadow?: boolean;
-}) {
-  const target = useMemo(() => new THREE.Object3D(), []);
-  const size = frame.shadowMapSize >= 2048 ? 1024 : 512;
-  return (
-    <group>
-      <primitive object={target} position={[at[0], 0.72, at[1]]} />
-      <spotLight
-        position={[at[0], 2.96, at[1]]}
-        target={target}
-        angle={angle}
-        penumbra={0.92}
-        intensity={intensity}
-        distance={distance}
-        decay={1.6}
-        color={color}
-        castShadow={frame.shadows && shadow}
-        shadow-mapSize={[size, size]}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.02}
-      />
-    </group>
-  );
-}
-
-/**
- * Natural daylight entering through the outer window of the active room: a
- * soft, slightly cool key aimed back into the room from just inside the glass.
- * It is mounted only while the room is active and casts a traceable soft
- * shadow on the high profile; balanced and low keep the light without the extra
- * shadow pass. The child room has its own tailored WindowSun.
- */
-export function WindowDaylight({ frame }: { frame: Frame }) {
-  const target = useMemo(() => new THREE.Object3D(), []);
-  const { into, zc } = frame;
-  const high = frame.shadowMapSize >= 2048;
-  return (
-    <group>
-      <primitive object={target} position={[into(1.6), 0.9, zc]} />
-      <spotLight
-        position={[into(7.72), 2.42, zc]}
-        target={target}
-        angle={1.08}
-        penumbra={0.98}
-        intensity={high ? 18 : 14}
-        distance={17}
-        decay={1.45}
-        color="#fff3dc"
-        castShadow={frame.shadows && high}
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.02}
-      />
-    </group>
-  );
-}
-
-/**
  * Architectural dressing shared by every room: crown moulding with a light
  * cove, outer-wall baseboards, corner pilasters and painted ambient occlusion
  * bands where walls meet floor and ceiling. It uses the shared finishes and
@@ -824,9 +746,6 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
       {frame.occupied && (
         <Avatar human="therapist" at={[centre[0] + 1.3, centre[1]]} facing={-Math.PI / 2} seat={0.46} animate={frame.active} />
       )}
-      {frame.active && (
-        <RoomSpot frame={frame} at={centre} angle={0.7} intensity={8} distance={8} />
-      )}
     </group>
   );
 }
@@ -889,9 +808,6 @@ function FamilyRoom({ frame }: { frame: Frame }) {
 
       {frame.occupied && (
         <Avatar human="therapist" at={[centre[0] - 2.05, centre[1] + 1.5]} facing={Math.PI / 2.5} seat={0.46} animate={frame.active} />
-      )}
-      {frame.active && (
-        <RoomSpot frame={frame} at={centre} angle={0.8} intensity={9} distance={10} />
       )}
     </group>
   );
@@ -956,9 +872,6 @@ function IndividualRoom({ frame }: { frame: Frame }) {
       {frame.occupied && (
         <Avatar human="therapist" at={[into(7.15), zc - 0.2]} facing={facingCorridor} seat={0.5} animate={frame.active} />
       )}
-      {frame.active && (
-        <RoomSpot frame={frame} at={desk} angle={0.62} intensity={11} distance={9} />
-      )}
     </group>
   );
 }
@@ -1013,9 +926,6 @@ function CalmRoom({ frame }: { frame: Frame }) {
 
       {frame.occupied && (
         <Avatar human="therapist" at={[centre[0] - 1.35, zc + 1.0]} facing={Math.PI / 2} seat={0.18} animate={frame.active} />
-      )}
-      {frame.active && (
-        <RoomSpot frame={frame} at={centre} angle={0.66} intensity={6} distance={8} color="#f6ecd6" />
       )}
     </group>
   );
@@ -1087,9 +997,6 @@ function GroupRoom({ frame }: { frame: Frame }) {
           seat={VISITOR_SEATS['anxiety-stress'].noorSeat}
           animate={frame.active}
         />
-      )}
-      {frame.active && (
-        <RoomSpot frame={frame} at={centre} angle={0.9} intensity={12} distance={11} />
       )}
     </group>
   );
@@ -1172,9 +1079,6 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
       {frame.occupied && (
         <Avatar human="therapist" at={[into(7.25), zc - 0.4]} facing={facingCorridor} seat={0.5} animate={frame.active} />
       )}
-      {frame.active && (
-        <RoomSpot frame={frame} at={desk} angle={0.62} intensity={11} distance={9} />
-      )}
     </group>
   );
 }
@@ -1237,9 +1141,6 @@ function TraumaRoom({ frame }: { frame: Frame }) {
       {frame.occupied && (
         <Avatar human="therapist" at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} seat={0.46} animate={frame.active} />
       )}
-      {frame.active && (
-        <RoomSpot frame={frame} at={centre} angle={0.75} intensity={7} distance={9} />
-      )}
     </group>
   );
 }
@@ -1267,7 +1168,6 @@ export function RoomInterior({ room, frame }: { room: RoomDefinition; frame: Fra
         <RoomArchitecture room={room} frame={frame} />
       </StaticBatch>
       <RoomBody room={room} frame={frame} />
-      {frame.active && room.id !== 'child-adolescent' && <WindowDaylight frame={frame} />}
     </>
   );
 }

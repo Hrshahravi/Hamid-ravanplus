@@ -24,6 +24,7 @@ import {
 import { createClinicWorld, roomsToMount, viewPoseForRoom, type ClinicPose } from './clinicWorld';
 import { PlayerRig, type PlayerStatus } from './PlayerRig';
 import { RoomDoor } from './RoomDoor';
+import { ActiveRoomLights } from './ActiveRoomLights';
 import { DetailLod, RoomPortal, StaticBatch } from './StaticBatch';
 import { seatApproachPose, VISITOR_SEATS } from './visitorSeats';
 import { useClinicInput, type StickVisual } from './useClinicInput';
@@ -1703,18 +1704,6 @@ const Room = memo(function Room({
       {occupied || active ? (
         <RoomPortal active={active} side={side} slotZ={zc}>
           <RoomInterior room={room} frame={frame} />
-
-          {/* The room's own light: only while the visitor is inside, or while
-              a high-profile device can afford lit windows from the corridor. */}
-          {(active || (occupied && shadowMapSize >= 2048)) && (
-            <pointLight
-              position={[into(4.4), 2.88, zc]}
-              intensity={active ? 6.5 : 3.0}
-              distance={13}
-              decay={1.8}
-              color={room.lightHex}
-            />
-          )}
         </RoomPortal>
       ) : null}
       <RoomWalls room={room} side={side} zc={zc} onEnter={onEnter} />
@@ -2502,6 +2491,7 @@ export default function RoomsScene({
             <StudioLight
               intensity={profile === 'high' ? 0.74 : profile === 'balanced' ? 0.6 : 0.44}
             />
+            <ActiveRoomLights roomId={status.roomId} profile={profile} />
             {/*
               A cinematic two-source balance: a warm key from the window side, a
               cooler fill from the opposite side, low ambient and hemisphere
