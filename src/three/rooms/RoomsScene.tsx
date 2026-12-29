@@ -24,6 +24,7 @@ import {
 import { createClinicWorld, roomsToMount, viewPoseForRoom, type ClinicPose } from './clinicWorld';
 import { PlayerRig, type PlayerStatus } from './PlayerRig';
 import { RoomDoor } from './RoomDoor';
+import { DetailLod, RoomPortal, StaticBatch } from './StaticBatch';
 import { seatApproachPose, VISITOR_SEATS } from './visitorSeats';
 import { useClinicInput, type StickVisual } from './useClinicInput';
 
@@ -32,18 +33,20 @@ import {
   artFor,
   bronzeSurface,
   darkWood,
+  finishWarmupSteps,
   lightPool,
   metricPlane,
   oakFloor,
   plasterSurface,
   runnerFloor,
   setFinishQuality,
+  signFaceGeometry,
+  signFaceMaterial,
   skyView,
   softShadow,
   studioEnvironment,
   timberCeiling,
   tiledPlane,
-  titlePanel,
   travertineSurface,
   walnutSurface,
   welcomePanel,
@@ -1257,8 +1260,16 @@ function HangingSign({
   onEnter: (id: string) => void;
 }) {
   const lines = TITLE_LINES[room.id] ?? [room.nameFa];
-  const front = titlePanel(`title-${room.id}`, lines);
-  const back = titlePanel(`title-${room.id}`, lines, true);
+  void lines;
+  const signMaterial = signFaceMaterial();
+  const frontGeometry = useMemo(
+    () => signFaceGeometry(room.id, false, 1.58, 0.586),
+    [room.id],
+  );
+  const backGeometry = useMemo(
+    () => signFaceGeometry(room.id, true, 1.58, 0.586),
+    [room.id],
+  );
   const gold = shaded({ color: CHAMPAGNE_HEX, metalness: 0.65, roughness: 0.28 });
   const dark = { color: DARK_WOOD_HEX, roughness: 0.5 };
 
@@ -1291,8 +1302,10 @@ function HangingSign({
     () => () => {
       hangerGeometry?.dispose();
       frameGeometry?.dispose();
+      frontGeometry.dispose();
+      backGeometry.dispose();
     },
-    [hangerGeometry, frameGeometry],
+    [hangerGeometry, frameGeometry, frontGeometry, backGeometry],
   );
 
   return (
@@ -1303,15 +1316,11 @@ function HangingSign({
       {/* The panel: a walnut core, a lit face on each side and a bronze frame. */}
       <group rotation={[0.16, 0, 0]}>
         <Box size={[1.66, 0.6, 0.055]} look={dark} />
-        {front && (
-          <mesh position={[0, 0, 0.032]} material={front}>
-            <planeGeometry args={[1.58, 0.586]} />
-          </mesh>
-        )}
-        {back && (
-          <mesh position={[0, 0, -0.032]} rotation={[0, Math.PI, 0]} material={back}>
-            <planeGeometry args={[1.58, 0.586]} />
-          </mesh>
+        {signMaterial && (
+          <>
+            <mesh geometry={frontGeometry} material={signMaterial} position={[0, 0, 0.032]} />
+            <mesh geometry={backGeometry} material={signMaterial} position={[0, 0, -0.032]} rotation={[0, Math.PI, 0]} />
+          </>
         )}
         {frameGeometry && <mesh geometry={frameGeometry} material={gold} castShadow />}
         {/* The line of light under the panel, which also lights the threshold. */}
@@ -1428,63 +1437,70 @@ function RoomWallsInner({
 
   return (
     <group>
-      {/* Honed travertine on the lower wall, split either side of the doorway. */}
-      <Surfaced
-        size={[firstTo - firstFrom, 0.94]}
-        position={[face, 0.47, (firstFrom + firstTo) / 2]}
-        rotation={rotation}
-        tile={1.2}
-        material={travertineSurface()}
-      />
-      <Surfaced
-        size={[secondTo - secondFrom, 0.94]}
-        position={[face, 0.47, (secondFrom + secondTo) / 2]}
-        rotation={rotation}
-        tile={1.2}
-        material={travertineSurface()}
-      />
-
-      {/* A champagne shadow-gap line above the stone. */}
-      <Box size={[0.045, 0.026, firstTo - firstFrom]} position={[trim, 0.955, (firstFrom + firstTo) / 2]} look={gold} />
-      <Box size={[0.045, 0.026, secondTo - secondFrom]} position={[trim, 0.955, (secondFrom + secondTo) / 2]} look={gold} />
-
-      {/* A quiet line of light at the floor, guiding the way. */}
-      <Box
-        size={[0.03, 0.012, firstTo - firstFrom]}
-        position={[guide, 0.035, (firstFrom + firstTo) / 2]}
-        look={{ color: '#ffe6bf', emissive: '#ffdcaa', emissiveIntensity: 0.55 }}
-      />
-      <Box
-        size={[0.03, 0.012, secondTo - secondFrom]}
-        position={[guide, 0.035, (secondFrom + secondTo) / 2]}
-        look={{ color: '#ffe6bf', emissive: '#ffdcaa', emissiveIntensity: 0.55 }}
-      />
-
-      {/* Vertical walnut slats on the pier beside the door, ending at its edge. */}
-      {[0, 1, 2, 3, 4, 5].map((index) => (
-        <Box
-          key={`slat-${index}`}
-          size={[0.09, 2.22, 0.2]}
-          position={[side * (CORRIDOR_HALF - 0.16), 2.12, zc - 0.6 + index * 0.3]}
-          look={{ color: DARK_WOOD_HEX, roughness: 0.52 }}
+      <StaticBatch key={`${room.id}-corridor`} chunkSize={4}>
+        {/* Honed travertine on the lower wall, split either side of the doorway. */}
+        <Surfaced
+          size={[firstTo - firstFrom, 0.94]}
+          position={[face, 0.47, (firstFrom + firstTo) / 2]}
+          rotation={rotation}
+          tile={1.2}
+          material={travertineSurface()}
         />
-      ))}
+        <Surfaced
+          size={[secondTo - secondFrom, 0.94]}
+          position={[face, 0.47, (secondFrom + secondTo) / 2]}
+          rotation={rotation}
+          tile={1.2}
+          material={travertineSurface()}
+        />
 
-      {/* A shadow gap at the foot of the wall: the skirting reads as real. */}
-      <Box
-        size={[0.028, 0.026, firstTo - firstFrom]}
-        position={[side * (CORRIDOR_HALF - 0.088), 0.013, (firstFrom + firstTo) / 2]}
-        look={{ color: '#191d19', roughness: 1 }}
-      />
-      <Box
-        size={[0.028, 0.026, secondTo - secondFrom]}
-        position={[side * (CORRIDOR_HALF - 0.088), 0.013, (secondFrom + secondTo) / 2]}
-        look={{ color: '#191d19', roughness: 1 }}
-      />
+        {/* A champagne shadow-gap line above the stone. */}
+        <Box size={[0.045, 0.026, firstTo - firstFrom]} position={[trim, 0.955, (firstFrom + firstTo) / 2]} look={gold} />
+        <Box size={[0.045, 0.026, secondTo - secondFrom]} position={[trim, 0.955, (secondFrom + secondTo) / 2]} look={gold} />
 
-      <Niche side={side} zc={zc} />
-      <DoorEmblem room={room} side={side} doorZ={doorZ} />
-      <HangingSign room={room} side={side} doorZ={doorZ} onEnter={onEnter} />
+        {/* A quiet line of light at the floor, guiding the way. */}
+        <Box
+          size={[0.03, 0.012, firstTo - firstFrom]}
+          position={[guide, 0.035, (firstFrom + firstTo) / 2]}
+          look={{ color: '#ffe6bf', emissive: '#ffdcaa', emissiveIntensity: 0.55 }}
+        />
+        <Box
+          size={[0.03, 0.012, secondTo - secondFrom]}
+          position={[guide, 0.035, (secondFrom + secondTo) / 2]}
+          look={{ color: '#ffe6bf', emissive: '#ffdcaa', emissiveIntensity: 0.55 }}
+        />
+
+        {/* Vertical walnut slats on the pier beside the door, ending at its edge. */}
+        {[0, 1, 2, 3, 4, 5].map((index) => (
+          <Box
+            key={`slat-${index}`}
+            size={[0.09, 2.22, 0.2]}
+            position={[side * (CORRIDOR_HALF - 0.16), 2.12, zc - 0.6 + index * 0.3]}
+            look={{ color: DARK_WOOD_HEX, roughness: 0.52 }}
+          />
+        ))}
+
+        {/* A shadow gap at the foot of the wall: the skirting reads as real. */}
+        <Box
+          size={[0.028, 0.026, firstTo - firstFrom]}
+          position={[side * (CORRIDOR_HALF - 0.088), 0.013, (firstFrom + firstTo) / 2]}
+          look={{ color: '#191d19', roughness: 1 }}
+        />
+        <Box
+          size={[0.028, 0.026, secondTo - secondFrom]}
+          position={[side * (CORRIDOR_HALF - 0.088), 0.013, (secondFrom + secondTo) / 2]}
+          look={{ color: '#191d19', roughness: 1 }}
+        />
+
+        <HangingSign room={room} side={side} doorZ={doorZ} onEnter={onEnter} />
+      </StaticBatch>
+
+      <DetailLod maxDistance={17}>
+        <StaticBatch key={`${room.id}-ornament`} chunkSize={4}>
+          <Niche side={side} zc={zc} />
+          <DoorEmblem room={room} side={side} doorZ={doorZ} />
+        </StaticBatch>
+      </DetailLod>
     </group>
   );
 }
@@ -1685,7 +1701,7 @@ const Room = memo(function Room({
       ) : null}
 
       {occupied || active ? (
-        <>
+        <RoomPortal active={active} side={side} slotZ={zc}>
           <RoomInterior room={room} frame={frame} />
 
           {/* The room's own light: only while the visitor is inside, or while
@@ -1699,7 +1715,7 @@ const Room = memo(function Room({
               color={room.lightHex}
             />
           )}
-        </>
+        </RoomPortal>
       ) : null}
       <RoomWalls room={room} side={side} zc={zc} onEnter={onEnter} />
 
@@ -2342,6 +2358,47 @@ export default function RoomsScene({
     [audio],
   );
 
+  // Warm the procedural finish maps one at a time in idle slices while the
+  // visitor is in reception, so a new room does not paint its textures on the
+  // first frame of entry.
+  useEffect(() => {
+    const steps = finishWarmupSteps();
+    let cancelled = false;
+    let idleId: number | null = null;
+    let timer: number | null = null;
+    const view = window as unknown as {
+      requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const run = () => {
+      if (cancelled) return;
+      const step = steps.shift();
+      if (!step) return;
+      step();
+      schedule();
+    };
+    const schedule = () => {
+      if (cancelled || steps.length === 0) return;
+      if (typeof view.requestIdleCallback === 'function') {
+        idleId = view.requestIdleCallback(() => {
+          idleId = null;
+          run();
+        }, { timeout: 800 });
+      } else {
+        timer = window.setTimeout(() => {
+          timer = null;
+          run();
+        }, 60);
+      }
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      if (idleId !== null && typeof view.cancelIdleCallback === 'function') view.cancelIdleCallback(idleId);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, []);
+
   useEffect(() => {
     const query = window.matchMedia('(pointer: coarse)');
     const sync = () => setIsTouch(query.matches);
@@ -2443,7 +2500,7 @@ export default function RoomsScene({
               player={player}
             />
             <StudioLight
-              intensity={profile === 'high' ? 0.58 : profile === 'balanced' ? 0.44 : 0.3}
+              intensity={profile === 'high' ? 0.74 : profile === 'balanced' ? 0.6 : 0.44}
             />
             {/*
               A cinematic two-source balance: a warm key from the window side, a
@@ -2452,11 +2509,11 @@ export default function RoomsScene({
               shadows only exist where the profile pays for them, and use the
               profile's own map size.
             */}
-            <ambientLight intensity={0.21} color="#fff2e1" />
-            <hemisphereLight args={['#fff0dc', '#23251f', 0.38]} />
+            <ambientLight intensity={0.23} color="#fff2e1" />
+            <hemisphereLight args={['#fff0dc', '#23251f', 0.4]} />
             <directionalLight
               position={[10, 16, 12]}
-              intensity={1.55}
+              intensity={1.6}
               color="#ffeed5"
               castShadow={profile === 'high'}
               shadow-mapSize={[quality.shadowMapSize, quality.shadowMapSize]}
@@ -2467,9 +2524,11 @@ export default function RoomsScene({
               shadow-camera-top={26}
               shadow-camera-bottom={-26}
             />
-            <directionalLight position={[-12, 9, -10]} intensity={0.34} color="#dbe8f2" />
+            <directionalLight position={[-12, 9, -10]} intensity={0.36} color="#dbe8f2" />
             <SlatCeiling />
-            <ClinicShell lang={lang} />
+            <StaticBatch key={`shell-${lang}`} chunkSize={4}>
+              <ClinicShell lang={lang} />
+            </StaticBatch>
             {ROOMS.map((room) => (
               <Room
                 key={room.id}

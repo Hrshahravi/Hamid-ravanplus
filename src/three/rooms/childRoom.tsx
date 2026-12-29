@@ -4,8 +4,10 @@ import { Avatar } from './characters';
 import {
   Armchair,
   Artwork,
+  BookRow,
   Bowl,
   Chair,
+  CloudMobile,
   CoffeeTable,
   Contact,
   Cushion,
@@ -27,6 +29,7 @@ import {
   ToyShelf,
   VisitorChair,
 } from './furniture';
+import { DetailLod, StaticBatch } from './StaticBatch';
 import { VISITOR_SEATS } from './visitorSeats';
 import {
   Downlights,
@@ -384,110 +387,123 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
 
   return (
     <group>
-      <Floor frame={frame} material={oakWood()} tile={2.4} />
+      <StaticBatch key={detail} chunkSize={4}>
+        <Floor frame={frame} material={oakWood()} tile={2.4} />
 
-      {/* Layered walls: warm plaster, oak panelling, one walnut slat face. */}
-      <OuterFlanks frame={frame} material={plasterSurface('#e0d6c2')} reveal={frame.light} />
-      <Partition frame={frame} material={plasterSurface('#d3c9b5')} reveal={frame.light} />
-      <Partition frame={frame} material={plasterSurface('#ded4c0')} near />
-      <SlatWall frame={frame} at={[into(2.4), zc - 4.12]} facing={0} width={2.4} height={2.7} color="#c9a86a" />
-      <WallPanels frame={frame} at={[into(6.2), zc - 4.1]} facing={0} width={3.2} height={2.5} y={1.45} />
-      <WallGlow frame={frame} at={[into(4.4), zc - 4.14]} facing={0} width={1.6} y={2.2} />
+        {/* Layered walls: warm plaster, oak panelling, one walnut slat face. */}
+        <OuterFlanks frame={frame} material={plasterSurface('#e0d6c2')} reveal={frame.light} />
+        <Partition frame={frame} material={plasterSurface('#d3c9b5')} reveal={frame.light} />
+        <Partition frame={frame} material={plasterSurface('#ded4c0')} near />
+        <SlatWall frame={frame} at={[into(2.4), zc - 4.12]} facing={0} width={2.4} height={2.7} color="#c9a86a" />
+        <WallPanels frame={frame} at={[into(6.2), zc - 4.1]} facing={0} width={3.2} height={2.5} y={1.45} />
+        <WallGlow frame={frame} at={[into(4.4), zc - 4.14]} facing={0} width={1.6} y={2.2} />
 
-      {/* The ceiling is one timber soffit, with a lit channel recessed over the
-          desk half. A second full plaster ceiling would sit below the battens
-          and hide them, so the channel is built here rather than by stacking
-          two room-wide ceilings. */}
-      <TimberCeiling frame={frame} />
-      <group position={[desk[0], 3.29, desk[1]]}>
-        <mesh material={ceilingPlaster('#d9d2c2')} rotation={[Math.PI / 2, 0, 0]} position={[0, 0.006, 0]}>
-          <planeGeometry args={[0.28, 2.8]} />
-        </mesh>
-        <mesh material={litSurface(frame.light, 0.55)} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.004, 0]}>
-          <planeGeometry args={[0.17, 2.7]} />
-        </mesh>
-        <mesh material={wallWash(frame.light, 0.1)} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.014, 0]}>
-          <planeGeometry args={[0.24, 3.4]} />
-        </mesh>
-      </group>
-      <Downlights frame={frame} y={3.3} strength={0.28} xs={[2.2, 4.4, 6.8]} zs={[-2.6, 0.3, 2.4]} spread={1.2} />
+        {/* The ceiling is one timber soffit, with a lit channel recessed over the
+            desk half. A second full plaster ceiling would sit below the battens
+            and hide them, so the channel is built here rather than by stacking
+            two room-wide ceilings. */}
+        <TimberCeiling frame={frame} />
+        <group position={[desk[0], 3.29, desk[1]]}>
+          <mesh material={ceilingPlaster('#d9d2c2')} rotation={[Math.PI / 2, 0, 0]} position={[0, 0.006, 0]}>
+            <planeGeometry args={[0.28, 2.8]} />
+          </mesh>
+          <mesh material={litSurface(frame.light, 0.55)} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.004, 0]}>
+            <planeGeometry args={[0.17, 2.7]} />
+          </mesh>
+          <mesh material={wallWash(frame.light, 0.1)} rotation={[Math.PI / 2, 0, 0]} position={[0, -0.014, 0]}>
+            <planeGeometry args={[0.24, 3.4]} />
+          </mesh>
+        </group>
+        <Downlights frame={frame} y={3.3} strength={0.28} xs={[2.2, 4.4, 6.8]} zs={[-2.6, 0.3, 2.4]} spread={1.2} />
 
-      {/* The child's own gallery on the near partition: three drawings and a
-          large work above them. */}
-      {[-0.9, 0, 0.9].map((offset, index) => (
-        <Artwork
-          key={`gallery-${index}`}
-          at={[into(3.4) + offset, zc + 4.08]}
-          facing={Math.PI}
-          size={[0.62, 0.46]}
-          accent={['#e8b4c8', '#a9c3d8', '#c9d39a'][index]}
-          y={1.72}
+        {/* The child's own gallery on the near partition: three drawings and a
+            large work above them. */}
+        {[-0.9, 0, 0.9].map((offset, index) => (
+          <Artwork
+            key={`gallery-${index}`}
+            at={[into(3.4) + offset, zc + 4.08]}
+            facing={Math.PI}
+            size={[0.62, 0.46]}
+            accent={['#e8b4c8', '#a9c3d8', '#c9d39a'][index]}
+            y={1.72}
+          />
+        ))}
+        <Artwork at={[into(3.4), zc + 4.08]} facing={Math.PI} size={[1.4, 0.9]} accent={frame.accent} y={2.34} />
+
+        {/* ---- A. Play therapy ---------------------------------------------- */}
+        <PlayRug at={play} size={[2.8, 2.4]} />
+        <Dollhouse at={[into(4.5), zc + 1.15]} facing={facingCorridor} />
+        <BlockStack at={[into(2.9), zc + 0.05]} />
+        <Chair at={[into(3.4), zc + 0.95]} facing={facingOuter} fabric="#8fa4a0" scale={0.7} />
+        <Cushion at={[into(2.5), zc + 1.5]} facing={-0.4} color="#c2a468" />
+        <RoundTable at={[into(4.3), zc - 0.15]} radius={0.36} height={0.4} />
+        <ToyShelf at={[into(3.6), zc - 4.0]} facing={0} width={1.6} detail={detail} />
+        <CloudMobile at={[play[0], play[1]]} y={3.0} />
+        <PendantLamp at={[play[0], play[1]]} y={2.5} radius={0.3} color={frame.light} />
+
+        {/* ---- B. Child assessment ------------------------------------------ */}
+        <Desk at={assess} facing={facingCorridor} width={1.6} depth={0.7} height={0.58} top={stone} />
+        <Chair at={[into(3.9), zc - 1.15]} facing={facingOuter} fabric="#a9bfa4" scale={0.76} />
+        <Chair at={[into(5.9), zc - 1.15]} facing={facingCorridor} fabric="#c9a3a0" scale={0.9} />
+        <Easel at={[into(1.4), zc - 0.55]} facing={facingCorridor} />
+        <ShelfUnit at={[into(1.4), zc - 4.0]} facing={0} width={1.5} height={1.9} detail={detail} />
+
+        {/* ---- C. Adolescent lounge ----------------------------------------- */}
+        <FloorRug at={[into(6.6), zc - 2.55]} size={[3.4, 2.9]} color="#4b4f48" />
+        <Sofa at={[into(6.6), zc - 3.75]} facing={0} fabric="#5f6b62" seats={3} />
+        <CoffeeTable at={[into(6.6), zc - 2.45]} width={1.2} depth={0.7} />
+        <Armchair at={[into(5.5), zc - 1.55]} facing={facingOuter} fabric="#6d7a6e" />
+        <Armchair at={[into(7.5), zc - 1.55]} facing={facingCorridor} fabric="#6d7a6e" />
+        <SideTable at={[into(7.6), zc - 3.9]} />
+        <Plant at={[into(4.9), zc - 3.9]} scale={1.0} leaf="#7f9782" detail={detail} />
+        <Planter at={[into(4.9), zc - 2.6]} scale={0.9} leaf="#88a07f" />
+
+        {/* ---- D. Psychologist's workspace ---------------------------------- */}
+        <Desk at={desk} facing={facingCorridor} width={1.9} depth={0.8} height={0.75} top={veneer} />
+        <TaskChair at={[into(7.2), zc + 0.05]} facing={facingCorridor} fabric="#3f4a44" />
+        <Workstation at={desk} facing={facingCorridor} />
+        <ShelfUnit at={[into(3.0), zc + 4.06]} facing={Math.PI} width={2.0} height={2.2} detail={detail} />
+        <Plant at={[into(7.6), zc + 1.9]} scale={1.05} leaf="#7f9782" detail={detail} />
+        <Planter at={[into(1.4), zc + 3.6]} scale={0.85} leaf="#7f9782" />
+
+        {/* The psychologist at her desk, and the visitor's chair opposite her. */}
+        <VisitorChair
+          at={[VISITOR_SEATS['child-adolescent'].x, VISITOR_SEATS['child-adolescent'].z]}
+          facing={VISITOR_SEATS['child-adolescent'].facing}
+          fabric={VISITOR_SEATS['child-adolescent'].fabric}
         />
-      ))}
-      <Artwork at={[into(3.4), zc + 4.08]} facing={Math.PI} size={[1.4, 0.9]} accent={frame.accent} y={2.34} />
-
-      {/* ---- A. Play therapy ---------------------------------------------- */}
-      <PlayRug at={play} size={[2.8, 2.4]} />
-      <Dollhouse at={[into(4.5), zc + 1.15]} facing={facingCorridor} />
-      <BlockStack at={[into(2.9), zc + 0.05]} />
-      <Chair at={[into(3.4), zc + 0.95]} facing={facingOuter} fabric="#8fa4a0" scale={0.7} />
-      <Cushion at={[into(2.5), zc + 1.5]} facing={-0.4} color="#c2a468" />
-      <RoundTable at={[into(4.3), zc - 0.15]} radius={0.36} height={0.4} />
-      <ToyShelf at={[into(3.6), zc - 4.0]} facing={0} width={1.6} detail={detail} />
-      <PendantLamp at={[play[0], play[1]]} y={2.5} radius={0.3} color={frame.light} />
-
-      {/* ---- B. Child assessment ------------------------------------------ */}
-      <Desk at={assess} facing={facingCorridor} width={1.6} depth={0.7} height={0.58} top={stone} />
-      <Chair at={[into(3.9), zc - 1.15]} facing={facingOuter} fabric="#a9bfa4" scale={0.76} />
-      <Chair at={[into(5.9), zc - 1.15]} facing={facingCorridor} fabric="#c9a3a0" scale={0.9} />
-      <Easel at={[into(1.4), zc - 0.55]} facing={facingCorridor} />
-      {/* Drawing paper, a pencil pot and a cognitive puzzle left on the desk. */}
-      <Sheet width={0.4} height={0.3} material={PAPER} position={[assess[0] - 0.3, 0.585, assess[1] + 0.05]} rotation={[-Math.PI / 2, 0, 0.12]} />
-      <Sheet width={0.32} height={0.26} material={PAPER} position={[assess[0] + 0.15, 0.585, assess[1] - 0.05]} rotation={[-Math.PI / 2, 0, -0.2]} />
-      {['#c98a9a', '#7f9ab8', '#c9b96a'].map((colour, index) => (
-        <mesh
-          key={`pot-pencil-${index}`}
-          material={ceramicFor(colour)}
-          position={[assess[0] + 0.52 + index * 0.02, 0.66, assess[1] + 0.1]}
-          rotation={[0.1, 0, 0.16 - index * 0.1]}
-          castShadow
-        >
-          <cylinderGeometry args={[0.007, 0.007, 0.15, 8]} />
+        <mesh material={wallWash(frame.light, 0.16)} position={[into(7.86), 1.9, zc]} rotation={[0, facingCorridor, 0]}>
+          <planeGeometry args={[3.6, 2.6]} />
         </mesh>
-      ))}
-      <mesh material={ceramicFor('#e6dcc6')} position={[assess[0] + 0.52, 0.61, assess[1] + 0.1]} castShadow>
-        <cylinderGeometry args={[0.05, 0.045, 0.09, 16]} />
-      </mesh>
-      <ShelfUnit at={[into(1.4), zc - 4.0]} facing={0} width={1.5} height={1.9} detail={detail} />
+      </StaticBatch>
 
-      {/* ---- C. Adolescent lounge ----------------------------------------- */}
-      <FloorRug at={[into(6.6), zc - 2.55]} size={[3.4, 2.9]} color="#4b4f48" />
-      <Sofa at={[into(6.6), zc - 3.75]} facing={0} fabric="#5f6b62" seats={3} />
-      <CoffeeTable at={[into(6.6), zc - 2.45]} width={1.2} depth={0.7} />
-      <Armchair at={[into(5.5), zc - 1.55]} facing={facingOuter} fabric="#6d7a6e" />
-      <Armchair at={[into(7.5), zc - 1.55]} facing={facingCorridor} fabric="#6d7a6e" />
-      <ObjectGroup at={[into(6.6), zc - 2.45]} y={0.46} accent="#c2b39a" />
-      <Bowl at={[into(6.6) - 0.2, zc - 2.45]} y={0.48} color="#e6dcc6" />
-      <SideTable at={[into(7.6), zc - 3.9]} />
-      <TableLamp at={[into(7.6), zc - 3.9]} y={0.5} color={frame.light} />
-      <Plant at={[into(4.9), zc - 3.9]} scale={1.0} leaf="#7f9782" detail={detail} />
-      <Planter at={[into(4.9), zc - 2.6]} scale={0.9} leaf="#88a07f" />
+      <DetailLod maxDistance={10}>
+        <StaticBatch key={`fine-${detail}`}>
+          {/* Drawing paper, a pencil pot and a cognitive puzzle left on the desk. */}
+          <Sheet width={0.4} height={0.3} material={PAPER} position={[assess[0] - 0.3, 0.585, assess[1] + 0.05]} rotation={[-Math.PI / 2, 0, 0.12]} />
+          <Sheet width={0.32} height={0.26} material={PAPER} position={[assess[0] + 0.15, 0.585, assess[1] - 0.05]} rotation={[-Math.PI / 2, 0, -0.2]} />
+          {['#c98a9a', '#7f9ab8', '#c9b96a'].map((colour, index) => (
+            <mesh
+              key={`pot-pencil-${index}`}
+              material={ceramicFor(colour)}
+              position={[assess[0] + 0.52 + index * 0.02, 0.66, assess[1] + 0.1]}
+              rotation={[0.1, 0, 0.16 - index * 0.1]}
+              castShadow
+            >
+              <cylinderGeometry args={[0.007, 0.007, 0.15, 8]} />
+            </mesh>
+          ))}
+          <mesh material={ceramicFor('#e6dcc6')} position={[assess[0] + 0.52, 0.61, assess[1] + 0.1]} castShadow>
+            <cylinderGeometry args={[0.05, 0.045, 0.09, 16]} />
+          </mesh>
+          <ObjectGroup at={[into(6.6), zc - 2.45]} y={0.46} accent="#c2b39a" />
+          <Bowl at={[into(6.6) - 0.2, zc - 2.45]} y={0.48} color="#e6dcc6" />
+          <TableLamp at={[into(7.6), zc - 3.9]} y={0.5} color={frame.light} />
+          <TableLamp at={[desk[0] + 0.1, desk[1] - 0.78]} y={0.78} color={frame.light} />
+          <BookRow at={[into(3.6), zc - 4.0]} y={0.85} facing={0} count={5} width={0.9} />
+        </StaticBatch>
+      </DetailLod>
 
-      {/* ---- D. Psychologist's workspace ---------------------------------- */}
-      <Desk at={desk} facing={facingCorridor} width={1.9} depth={0.8} height={0.75} top={veneer} />
-      <TaskChair at={[into(7.2), zc + 0.05]} facing={facingCorridor} fabric="#3f4a44" />
-      <Workstation at={desk} facing={facingCorridor} />
-      <TableLamp at={[desk[0] + 0.1, desk[1] - 0.78]} y={0.78} color={frame.light} />
-      <ShelfUnit at={[into(3.0), zc + 4.06]} facing={Math.PI} width={2.0} height={2.2} detail={detail} />
-      <Plant at={[into(7.6), zc + 1.9]} scale={1.05} leaf="#7f9782" detail={detail} />
-      <Planter at={[into(1.4), zc + 3.6]} scale={0.85} leaf="#7f9782" />
-
-      {/* The psychologist at her desk, and the visitor's chair opposite her. */}
-      <VisitorChair
-        at={[VISITOR_SEATS['child-adolescent'].x, VISITOR_SEATS['child-adolescent'].z]}
-        facing={VISITOR_SEATS['child-adolescent'].facing}
-        fabric={VISITOR_SEATS['child-adolescent'].fabric}
-      />
       {frame.occupied && (
         <Avatar human="therapist" at={[into(7.2), zc + 0.05]} facing={facingCorridor} seat={0.46} animate={frame.active} />
       )}
@@ -501,9 +517,6 @@ export function ChildAdolescentRoom({ frame }: { frame: Frame }) {
           <RoomSpot frame={frame} at={lounge} angle={0.8} intensity={7} distance={9} shadow={false} />
         </>
       )}
-      <mesh material={wallWash(frame.light, 0.16)} position={[into(7.86), 1.9, zc]} rotation={[0, facingCorridor, 0]}>
-        <planeGeometry args={[3.6, 2.6]} />
-      </mesh>
     </group>
   );
 }

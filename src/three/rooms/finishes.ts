@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SIGN_ATLAS_ROOM_ORDER, SIGN_TITLE_LINES } from './signLines';
 
 /*
  * The finishes of the clinic, painted once into a canvas and shared by every
@@ -683,6 +684,52 @@ export function abstractArt(): THREE.CanvasTexture | null {
 
 const shared = new Map<string, THREE.Material>();
 
+/**
+ * A PBR roughness map derived from a finish's own painted colour map: darker
+ * pores and weave valleys become a little more matte, raised grain and stone
+ * flecks catch a sharper reflection. It is cached per source texture and kept
+ * small (128 px), so every material shares one subtle variation map instead of
+ * each owning another full-size image.
+ */
+const roughnessMaps = new WeakMap<THREE.Texture, THREE.DataTexture>();
+
+function roughnessFor(map: THREE.Texture | null, base = 0.88, contrast = 0.12): THREE.DataTexture | null {
+  if (!map) return null;
+  const cached = roughnessMaps.get(map);
+  if (cached) return cached;
+  const image = map.image as HTMLCanvasElement | undefined;
+  if (!image || typeof image.getContext !== 'function') return null;
+  const size = 128;
+  const context = context2d(size, size);
+  if (!context) return null;
+  let pixels: Uint8ClampedArray;
+  try {
+    context.drawImage(image, 0, 0, size, size);
+    pixels = context.getImageData(0, 0, size, size).data;
+  } catch {
+    return null;
+  }
+  const out = new Uint8Array(size * size * 4);
+  for (let source = 0, target = 0; source < pixels.length; source += 4, target += 4) {
+    const luminance = (pixels[source] * 0.299 + pixels[source + 1] * 0.587 + pixels[source + 2] * 0.114) / 255;
+    const value = Math.max(0.45, Math.min(1, base + (luminance - 0.5) * contrast * 2));
+    const byte = Math.round(value * 255);
+    out[target] = byte;
+    out[target + 1] = byte;
+    out[target + 2] = byte;
+    out[target + 3] = 255;
+  }
+  const texture = new THREE.DataTexture(out, size, size, THREE.RGBAFormat);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  roughnessMaps.set(map, texture);
+  return texture;
+}
+
 function sharedMaterial(key: string, create: () => THREE.Material): THREE.Material {
   const cached = shared.get(key);
   if (cached) return cached;
@@ -693,199 +740,221 @@ function sharedMaterial(key: string, create: () => THREE.Material): THREE.Materi
 
 /** Wide oak planks with a whisper of sheen, under foot along the corridor. */
 export function oakFloor(): THREE.Material {
+  const map = oakPlanks();
   return sharedMaterial(
     'oak-floor',
     () =>
       new THREE.MeshPhysicalMaterial({
         color: '#e2d2b8',
-        map: oakPlanks(),
+        map,
         normalMap: oakNormal,
-        normalScale: new THREE.Vector2(0.5, 0.5),
-        roughness: 0.56,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.52,
+        roughnessMap: roughnessFor(map, 0.9, 0.12),
         metalness: 0.02,
-        clearcoat: 0.16,
-        clearcoatRoughness: 0.5,
-        envMapIntensity: 0.55,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.42,
+        envMapIntensity: 0.85,
       }),
   );
 }
 
 /** The softer, warmer oak of the walk: a darker plank, not a rug. */
 export function runnerFloor(): THREE.Material {
+  const map = oakPlanks();
   return sharedMaterial(
     'runner-floor',
     () =>
       new THREE.MeshPhysicalMaterial({
         color: '#b59974',
-        map: oakPlanks(),
+        map,
         normalMap: oakNormal,
-        normalScale: new THREE.Vector2(0.5, 0.5),
-        roughness: 0.5,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.46,
+        roughnessMap: roughnessFor(map, 0.9, 0.12),
         metalness: 0.02,
-        clearcoat: 0.22,
-        clearcoatRoughness: 0.4,
-        envMapIntensity: 0.6,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.35,
+        envMapIntensity: 0.9,
       }),
   );
 }
 
 /** Engineered herringbone oak: the warmer floor of the family rooms. */
 export function parquetFloor(): THREE.Material {
+  const map = parquet();
   return sharedMaterial(
     'parquet-floor',
     () =>
       new THREE.MeshPhysicalMaterial({
         color: '#d8c4a6',
-        map: parquet(),
+        map,
         normalMap: parquetNormal,
-        normalScale: new THREE.Vector2(0.6, 0.6),
-        roughness: 0.44,
+        normalScale: new THREE.Vector2(0.65, 0.65),
+        roughness: 0.4,
+        roughnessMap: roughnessFor(map, 0.9, 0.12),
         metalness: 0.02,
-        clearcoat: 0.32,
-        clearcoatRoughness: 0.34,
-        envMapIntensity: 0.7,
+        clearcoat: 0.36,
+        clearcoatRoughness: 0.3,
+        envMapIntensity: 0.95,
       }),
   );
 }
 
 /** Large-format honed travertine: the floor of the calm and recovery rooms. */
 export function stoneFloor(): THREE.Material {
+  const map = travertine();
   return sharedMaterial(
     'stone-floor',
     () =>
       new THREE.MeshPhysicalMaterial({
         color: '#f1e8d8',
-        map: travertine(),
+        map,
         normalMap: stoneNormal,
-        normalScale: new THREE.Vector2(0.35, 0.35),
-        roughness: 0.66,
+        normalScale: new THREE.Vector2(0.4, 0.4),
+        roughness: 0.5,
+        roughnessMap: roughnessFor(map, 0.9, 0.1),
         metalness: 0.01,
-        clearcoat: 0.12,
-        clearcoatRoughness: 0.6,
-        envMapIntensity: 0.45,
+        clearcoat: 0.24,
+        clearcoatRoughness: 0.45,
+        envMapIntensity: 0.78,
       }),
   );
 }
 
 /** Honed travertine: the lower walls, the thresholds and the reception. */
 export function travertineSurface(): THREE.Material {
+  const map = travertine();
   return sharedMaterial(
     'travertine',
     () =>
       new THREE.MeshStandardMaterial({
         color: '#f2e9d9',
-        map: travertine(),
+        map,
         normalMap: stoneNormal,
-        normalScale: new THREE.Vector2(0.4, 0.4),
-        roughness: 0.76,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.62,
+        roughnessMap: roughnessFor(map, 0.92, 0.1),
         metalness: 0.02,
-        envMapIntensity: 0.4,
+        envMapIntensity: 0.55,
       }),
   );
 }
 
 /** Calacatta marble: the assessment desk, the sills and the wet-room details. */
 export function marbleSurface(): THREE.Material {
+  const map = marble();
   return sharedMaterial(
     'marble',
     () =>
       new THREE.MeshPhysicalMaterial({
         color: '#fbf9f3',
-        map: marble(),
+        map,
         normalMap: marbleNormal,
-        normalScale: new THREE.Vector2(0.22, 0.22),
-        roughness: 0.24,
+        normalScale: new THREE.Vector2(0.25, 0.25),
+        roughness: 0.18,
+        roughnessMap: roughnessFor(map, 0.86, 0.12),
         metalness: 0.02,
-        clearcoat: 0.5,
-        clearcoatRoughness: 0.2,
-        envMapIntensity: 0.95,
+        clearcoat: 0.62,
+        clearcoatRoughness: 0.16,
+        envMapIntensity: 1.18,
       }),
   );
 }
 
 /** Oiled walnut: the ceiling slats, the wall panels and the joinery. */
 export function walnutSurface(): THREE.Material {
+  const map = walnutVeneer();
   return sharedMaterial(
     'walnut',
     () =>
       new THREE.MeshStandardMaterial({
         color: '#6a5038',
-        map: walnutVeneer(),
+        map,
         normalMap: veneerNormal,
-        normalScale: new THREE.Vector2(0.55, 0.55),
-        roughness: 0.5,
+        normalScale: new THREE.Vector2(0.6, 0.6),
+        roughness: 0.46,
+        roughnessMap: roughnessFor(map, 0.9, 0.12),
         metalness: 0.04,
-        envMapIntensity: 0.5,
+        envMapIntensity: 0.62,
       }),
   );
 }
 
 /** Walnut veneer wall panelling: the same timber with a finer finish. */
 export function veneerWall(): THREE.Material {
+  const map = walnutVeneer();
   return sharedMaterial(
     'veneer-wall',
     () =>
       new THREE.MeshPhysicalMaterial({
         color: '#7b5c3f',
-        map: walnutVeneer(),
+        map,
         normalMap: veneerNormal,
-        normalScale: new THREE.Vector2(0.4, 0.4),
-        roughness: 0.42,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughness: 0.38,
+        roughnessMap: roughnessFor(map, 0.9, 0.12),
         metalness: 0.04,
-        clearcoat: 0.24,
-        clearcoatRoughness: 0.4,
-        envMapIntensity: 0.65,
+        clearcoat: 0.3,
+        clearcoatRoughness: 0.34,
+        envMapIntensity: 0.8,
       }),
   );
 }
 
 /** Oak joinery, light and warm: frames, shelves, tops and rails. */
 export function oakWood(): THREE.Material {
+  const map = oakPlanks();
   return sharedMaterial(
     'oak-wood',
     () =>
       new THREE.MeshStandardMaterial({
         color: '#a5825a',
-        map: oakPlanks(),
+        map,
         normalMap: oakNormal,
-        normalScale: new THREE.Vector2(0.3, 0.3),
-        roughness: 0.52,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.46,
+        roughnessMap: roughnessFor(map, 0.9, 0.12),
         metalness: 0.03,
-        envMapIntensity: 0.55,
+        envMapIntensity: 0.68,
       }),
   );
 }
 
 /** Dark walnut joinery: desk legs, chair frames and shadow reveals. */
 export function darkWood(): THREE.Material {
+  const map = walnutVeneer();
   return sharedMaterial(
     'dark-wood',
     () =>
       new THREE.MeshStandardMaterial({
         color: '#54402c',
-        map: walnutVeneer(),
+        map,
         normalMap: veneerNormal,
-        normalScale: new THREE.Vector2(0.35, 0.35),
-        roughness: 0.48,
+        normalScale: new THREE.Vector2(0.4, 0.4),
+        roughness: 0.42,
+        roughnessMap: roughnessFor(map, 0.9, 0.12),
         metalness: 0.04,
-        envMapIntensity: 0.5,
+        envMapIntensity: 0.65,
       }),
   );
 }
 
 /** Brushed champagne bronze for every trim, every frame and every pull. */
 export function bronzeSurface(): THREE.Material {
+  const map = brushedMetal();
   return sharedMaterial(
     'bronze',
     () =>
       new THREE.MeshStandardMaterial({
         color: '#c9ae80',
-        map: brushedMetal(),
+        map,
         normalMap: metalNormal,
-        normalScale: new THREE.Vector2(0.25, 0.25),
-        roughness: 0.3,
-        metalness: 0.68,
-        envMapIntensity: 1.15,
+        normalScale: new THREE.Vector2(0.3, 0.3),
+        roughness: 0.22,
+        roughnessMap: roughnessFor(map, 0.9, 0.12),
+        metalness: 0.82,
+        envMapIntensity: 1.55,
       }),
   );
 }
@@ -897,115 +966,127 @@ export function darkBronze(): THREE.Material {
     () =>
       new THREE.MeshStandardMaterial({
         color: '#5c4a34',
-        metalness: 0.72,
-        roughness: 0.34,
-        envMapIntensity: 1,
+        metalness: 0.78,
+        roughness: 0.28,
+        envMapIntensity: 1.3,
       }),
   );
 }
 
 /** A microcement wall, tinted per room but one shared tooth of the trowel. */
 export function microcementSurface(hex: string): THREE.Material {
+  const map = microcement();
   return sharedMaterial(
     `microcement-${hex}`,
     () =>
       new THREE.MeshStandardMaterial({
         color: hex,
-        map: microcement(),
+        map,
         normalMap: cementNormal,
-        normalScale: new THREE.Vector2(0.45, 0.45),
-        roughness: 0.86,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughness: 0.82,
+        roughnessMap: roughnessFor(map, 0.92, 0.1),
         metalness: 0.01,
-        envMapIntensity: 0.28,
+        envMapIntensity: 0.36,
       }),
   );
 }
 
 /** Lime plaster: the calm field of most walls, warm and never pure white. */
 export function plasterSurface(hex: string): THREE.Material {
+  const map = plaster();
   return sharedMaterial(
     `plaster-${hex}`,
     () =>
       new THREE.MeshStandardMaterial({
         color: hex,
-        map: plaster(),
+        map,
         normalMap: plasterNormal,
-        normalScale: new THREE.Vector2(0.3, 0.3),
-        roughness: 0.94,
+        normalScale: new THREE.Vector2(0.35, 0.35),
+        roughness: 0.88,
+        roughnessMap: roughnessFor(map, 0.94, 0.08),
         metalness: 0,
-        envMapIntensity: 0.22,
+        envMapIntensity: 0.32,
       }),
   );
 }
 
 /** Acoustic felt: the wall panels that keep a conversation in the room. */
 export function feltPanel(hex: string): THREE.Material {
+  const map = felt();
   return sharedMaterial(
     `felt-${hex}`,
     () =>
       new THREE.MeshStandardMaterial({
         color: hex,
-        map: felt(),
+        map,
         normalMap: feltNormal,
-        normalScale: new THREE.Vector2(0.7, 0.7),
-        roughness: 0.98,
+        normalScale: new THREE.Vector2(0.75, 0.75),
+        roughness: 0.96,
+        roughnessMap: roughnessFor(map, 0.96, 0.06),
         metalness: 0,
-        envMapIntensity: 0.15,
+        envMapIntensity: 0.22,
       }),
   );
 }
 
 /** Upholstery in the room's own colour: a wool weave with a soft sheen. */
 export function fabricFor(hex: string): THREE.Material {
+  const map = upholsteryWeave();
   return sharedMaterial(
     `fabric-${hex}`,
     () =>
       new THREE.MeshPhysicalMaterial({
         color: hex,
-        map: upholsteryWeave(),
+        map,
         normalMap: fabricNormal,
-        normalScale: new THREE.Vector2(0.55, 0.55),
-        roughness: 0.94,
+        normalScale: new THREE.Vector2(0.65, 0.65),
+        roughness: 0.9,
+        roughnessMap: roughnessFor(map, 0.94, 0.08),
         metalness: 0,
-        sheen: 0.5,
-        sheenRoughness: 0.7,
-        envMapIntensity: 0.3,
+        sheen: 0.75,
+        sheenRoughness: 0.6,
+        envMapIntensity: 0.42,
       }),
   );
 }
 
 /** Aniline leather, for the desk chairs and the deep armchairs. */
 export function leatherFor(hex: string): THREE.Material {
+  const map = leather();
   return sharedMaterial(
     `leather-${hex}`,
     () =>
       new THREE.MeshPhysicalMaterial({
         color: hex,
-        map: leather(),
+        map,
         normalMap: leatherNormal,
-        normalScale: new THREE.Vector2(0.5, 0.5),
-        roughness: 0.56,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.48,
+        roughnessMap: roughnessFor(map, 0.88, 0.12),
         metalness: 0.02,
-        clearcoat: 0.28,
-        clearcoatRoughness: 0.45,
-        envMapIntensity: 0.45,
+        clearcoat: 0.36,
+        clearcoatRoughness: 0.38,
+        envMapIntensity: 0.68,
       }),
   );
 }
 
 /** A hand-knotted rug, tinted to the room: real pile and a woven motif. */
 export function rugFor(hex: string): THREE.Material {
+  const map = rugWeave();
   return sharedMaterial(
     `rug-${hex}`,
     () =>
       new THREE.MeshStandardMaterial({
         color: hex,
-        map: rugWeave(),
+        map,
         normalMap: rugNormal,
-        normalScale: new THREE.Vector2(0.8, 0.8),
-        roughness: 1,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.98,
+        roughnessMap: roughnessFor(map, 0.96, 0.06),
         metalness: 0,
-        envMapIntensity: 0.12,
+        envMapIntensity: 0.18,
       }),
   );
 }
@@ -1018,11 +1099,11 @@ export function ceramicFor(hex: string): THREE.Material {
       new THREE.MeshPhysicalMaterial({
         color: hex,
         map: ceramic(),
-        roughness: 0.22,
+        roughness: 0.18,
         metalness: 0.02,
-        clearcoat: 0.6,
-        clearcoatRoughness: 0.25,
-        envMapIntensity: 0.8,
+        clearcoat: 0.72,
+        clearcoatRoughness: 0.2,
+        envMapIntensity: 1,
       }),
   );
 }
@@ -1646,6 +1727,105 @@ function mirrored(map: THREE.CanvasTexture): THREE.CanvasTexture {
   return flipped;
 }
 
+/* ------------------------------------------------------------- sign atlas */
+
+let signAtlasTexture: THREE.CanvasTexture | null = null;
+let signAtlasMaterialCache: THREE.Material | null = null;
+
+const SIGN_ROW_HEIGHT = 384;
+const SIGN_ATLAS_WIDTH = 1024;
+
+/**
+ * All eight door plaques baked into one atlas texture and one shared material.
+ * Each sign's plane geometry samples only its own row (and the rear face
+ * samples it mirrored), so sixteen separate 1024×384 textures and sixteen
+ * PBR materials become one texture and one material for the whole building.
+ */
+export function signFaceMaterial(): THREE.Material | null {
+  if (signAtlasMaterialCache) return signAtlasMaterialCache;
+  if (!signAtlasTexture) {
+    const rows = SIGN_ATLAS_ROOM_ORDER.length;
+    const context = context2d(SIGN_ATLAS_WIDTH, SIGN_ROW_HEIGHT * rows);
+    if (!context) return null;
+    for (let row = 0; row < rows; row += 1) {
+      const roomId = SIGN_ATLAS_ROOM_ORDER[row];
+      const lines = SIGN_TITLE_LINES[roomId] ?? [];
+      const offsetY = row * SIGN_ROW_HEIGHT;
+      context.save();
+      context.beginPath();
+      context.rect(0, offsetY, SIGN_ATLAS_WIDTH, SIGN_ROW_HEIGHT);
+      context.clip();
+      context.fillStyle = '#2a221b';
+      context.fillRect(0, offsetY, SIGN_ATLAS_WIDTH, SIGN_ROW_HEIGHT);
+      const sheen = context.createLinearGradient(0, offsetY, SIGN_ATLAS_WIDTH, offsetY + SIGN_ROW_HEIGHT);
+      sheen.addColorStop(0, 'rgba(255, 240, 214, 0.12)');
+      sheen.addColorStop(0.55, 'rgba(255, 234, 200, 0.03)');
+      sheen.addColorStop(1, 'rgba(0, 0, 0, 0.22)');
+      context.fillStyle = sheen;
+      context.fillRect(0, offsetY, SIGN_ATLAS_WIDTH, SIGN_ROW_HEIGHT);
+      context.strokeStyle = 'rgba(214, 188, 148, 0.55)';
+      context.lineWidth = 5;
+      context.strokeRect(18, offsetY + 18, SIGN_ATLAS_WIDTH - 36, SIGN_ROW_HEIGHT - 36);
+
+      context.direction = 'rtl';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      const font = (pixels: number) => `600 ${pixels}px ${SANS}`;
+      let size = 118;
+      context.font = font(size);
+      const widest = () =>
+        lines.reduce((width, line) => Math.max(width, context.measureText(line).width), 0);
+      while (widest() > 856 && size > 40) {
+        size -= 2;
+        context.font = font(size);
+      }
+      const step = lines.length > 1 ? 132 : 0;
+      const start = offsetY + 192 - step / 2;
+      lines.forEach((line, index) => {
+        context.fillStyle = 'rgba(10, 8, 6, 0.55)';
+        context.fillText(line, 512, start + index * step + 5);
+        context.fillStyle = '#f9efdd';
+        context.fillText(line, 512, start + index * step);
+      });
+      context.restore();
+    }
+    signAtlasTexture = finish(context.canvas, false);
+  }
+  const material = new THREE.MeshStandardMaterial({
+    map: signAtlasTexture,
+    emissive: '#ffe8c4',
+    emissiveMap: signAtlasTexture,
+    emissiveIntensity: 0.9,
+    roughness: 0.45,
+    metalness: 0.05,
+    envMapIntensity: 0.5,
+  });
+  signAtlasMaterialCache = material;
+  return material;
+}
+
+/** A plane geometry mapped to one room's row of the shared sign atlas. */
+export function signFaceGeometry(
+  roomId: string,
+  back: boolean,
+  width: number,
+  height: number,
+): THREE.BufferGeometry {
+  const geometry = new THREE.PlaneGeometry(width, height);
+  const rows = SIGN_ATLAS_ROOM_ORDER.length;
+  const rowIndex = Math.max(0, SIGN_ATLAS_ROOM_ORDER.indexOf(roomId as (typeof SIGN_ATLAS_ROOM_ORDER)[number]));
+  const vMin = 1 - (rowIndex + 1) / rows;
+  const vMax = 1 - rowIndex / rows;
+  const uv = geometry.attributes.uv;
+  for (let index = 0; index < uv.count; index += 1) {
+    const u = uv.getX(index);
+    const v = uv.getY(index);
+    uv.setXY(index, back ? 1 - u : u, vMin + v * (vMax - vMin));
+  }
+  uv.needsUpdate = true;
+  return geometry;
+}
+
 const welcomeMaps = new Map<string, THREE.CanvasTexture>();
 const welcomeMaterials = new Map<string, THREE.Material>();
 
@@ -1726,32 +1906,105 @@ export function welcomePanel(key: string, title: string, lang: 'fa' | 'en'): THR
 
 /* --------------------------------------------------------------- environment */
 
-let environmentMap: THREE.CanvasTexture | null = null;
+let environmentMap: THREE.Texture | null = null;
 
-/** A soft warm studio: cream above, ivory around, a warm shadow below. */
-export function studioEnvironment(): THREE.CanvasTexture | null {
+/**
+ * A warm studio environment in HDR: soft cream ceiling, daylight windows, warm
+ * tungsten practicals and a darker warm floor. Values above 1 give marble,
+ * bronze, glass and leather real specular glints when three.js pre-filters it
+ * into the PMREM reflection map, instead of the flat grey reflections a plain
+ * LDR gradient produces on a phone.
+ */
+export function studioEnvironment(): THREE.Texture | null {
   if (environmentMap) return environmentMap;
-  const context = context2d(256, 128);
-  if (!context) return null;
-  const gradient = context.createLinearGradient(0, 0, 0, 128);
-  gradient.addColorStop(0, '#f8f0dd');
-  gradient.addColorStop(0.3, '#e9e2d3');
-  gradient.addColorStop(0.5, '#d3c6ae');
-  gradient.addColorStop(0.7, '#86796a');
-  gradient.addColorStop(1, '#2f2d27');
-  context.fillStyle = gradient;
-  context.fillRect(0, 0, 256, 128);
-  const light = context.createRadialGradient(72, 26, 4, 72, 26, 70);
-  light.addColorStop(0, 'rgba(255, 248, 232, 0.92)');
-  light.addColorStop(1, 'rgba(255, 248, 232, 0)');
-  context.fillStyle = light;
-  context.fillRect(0, 0, 256, 100);
-  const windowLight = context.createRadialGradient(196, 34, 3, 196, 34, 54);
-  windowLight.addColorStop(0, 'rgba(236, 245, 250, 0.55)');
-  windowLight.addColorStop(1, 'rgba(236, 245, 250, 0)');
-  context.fillStyle = windowLight;
-  context.fillRect(0, 0, 256, 110);
-  environmentMap = finish(context.canvas, false);
-  environmentMap.mapping = THREE.EquirectangularReflectionMapping;
+  if (typeof document === 'undefined') return null;
+  const width = 256;
+  const height = 128;
+  const data = new Uint16Array(width * height * 4);
+  const softboxes: Array<{ u: number; v: number; su: number; sv: number; rgb: [number, number, number] }> = [
+    // Large warm ceiling wash and two ceiling practicals.
+    { u: 0.5, v: 0.1, su: 0.55, sv: 0.11, rgb: [1.25, 1.14, 0.96] },
+    { u: 0.22, v: 0.24, su: 0.1, sv: 0.2, rgb: [3.8, 3.25, 2.35] },
+    { u: 0.72, v: 0.22, su: 0.09, sv: 0.18, rgb: [3.1, 2.75, 2.15] },
+    // The cold, bright daylight window on one side.
+    { u: 0.04, v: 0.42, su: 0.08, sv: 0.17, rgb: [2.9, 3.35, 3.8] },
+    { u: 0.96, v: 0.42, su: 0.08, sv: 0.17, rgb: [2.9, 3.35, 3.8] },
+    // A soft warm floor bounce and a cool rim for separation.
+    { u: 0.5, v: 0.86, su: 0.7, sv: 0.16, rgb: [0.34, 0.27, 0.19] },
+    { u: 0.38, v: 0.5, su: 0.3, sv: 0.25, rgb: [0.42, 0.4, 0.35] },
+  ];
+  for (let y = 0; y < height; y += 1) {
+    const v = (y + 0.5) / height;
+    for (let x = 0; x < width; x += 1) {
+      const u = (x + 0.5) / width;
+      // Base vertical gradient: warm cream above, warm shadow below.
+      let r: number;
+      let g: number;
+      let b: number;
+      if (v < 0.5) {
+        const t = v / 0.5;
+        r = 0.58 - t * 0.26;
+        g = 0.54 - t * 0.25;
+        b = 0.47 - t * 0.23;
+      } else {
+        const t = (v - 0.5) / 0.5;
+        r = 0.32 - t * 0.26;
+        g = 0.29 - t * 0.24;
+        b = 0.24 - t * 0.2;
+      }
+      for (const box of softboxes) {
+        let du = Math.abs(u - box.u);
+        du = Math.min(du, 1 - du);
+        const dv = Math.abs(v - box.v);
+        const fu = Math.max(0, 1 - (du / box.su) ** 2);
+        const fv = Math.max(0, 1 - (dv / box.sv) ** 2);
+        const falloff = fu * fu * fv * fv;
+        if (falloff <= 0) continue;
+        r += box.rgb[0] * falloff;
+        g += box.rgb[1] * falloff;
+        b += box.rgb[2] * falloff;
+      }
+      const index = (y * width + x) * 4;
+      data[index] = THREE.DataUtils.toHalfFloat(r);
+      data[index + 1] = THREE.DataUtils.toHalfFloat(g);
+      data[index + 2] = THREE.DataUtils.toHalfFloat(b);
+      data[index + 3] = THREE.DataUtils.toHalfFloat(1);
+    }
+  }
+  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  texture.colorSpace = THREE.LinearSRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  environmentMap = texture;
   return environmentMap;
+}
+
+/**
+ * One-step-at-a-time warm-up for the procedural finish maps. The scene runs
+ * these in idle slices while the visitor is still in reception, so opening a
+ * room does not pay for canvas painting and texture uploads on its first frame.
+ */
+export function finishWarmupSteps(): Array<() => void> {
+  return [
+    () => void oakPlanks(),
+    () => void parquet(),
+    () => void travertine(),
+    () => void marble(),
+    () => void microcement(),
+    () => void plaster(),
+    () => void walnutVeneer(),
+    () => void felt(),
+    () => void upholsteryWeave(),
+    () => void leather(),
+    () => void rugWeave(),
+    () => void ceramic(),
+    () => void brushedMetal(),
+    () => void abstractArt(),
+    () => void timberSlats(),
+    () => void skyView(),
+    () => void studioEnvironment(),
+  ];
 }

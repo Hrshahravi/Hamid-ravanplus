@@ -1,22 +1,61 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import {
+  ADAPTIVE_SCALE_MAX,
+  ADAPTIVE_TARGET_MS,
   QUALITY_SAMPLE_SECONDS,
+  adaptivePixelRatio,
   initialQualityState,
+  nextAdaptiveScale,
   nextQualityState,
   renderPixelRatio,
   type QualityProfile,
   type QualityState,
 } from './quality';
 
-/** Keeps a live renderer's pixel ratio in step with the active profile. */
+/**
+ * Keeps the renderer's pixel ratio in step with the active profile and, on top
+ * of that, adapts it smoothly to measured frame time. The profile ratio is not
+ * globally lowered: a device that holds its budget runs at the profile's own
+ * resolution, and only a device missing the budget trades a little resolution
+ * in 0.5-second steps to protect frame pacing.
+ */
 export function RenderScaleSync({ profile }: { profile: QualityProfile }) {
   const setDpr = useThree((state) => state.setDpr);
+  const scale = useRef(1);
+  const elapsed = useRef(0);
+  const frameSum = useRef(0);
+  const frameCount = useRef(0);
+
   useEffect(() => {
     const devicePixelRatio =
       typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+    scale.current = 1;
+    elapsed.current = 0;
+    frameSum.current = 0;
+    frameCount.current = 0;
     setDpr(renderPixelRatio(profile, devicePixelRatio));
   }, [profile, setDpr]);
+
+  useFrame((_, delta) => {
+    if (profile === 'accessible' || !Number.isFinite(delta) || delta <= 0) return;
+    elapsed.current += delta;
+    frameSum.current += Math.min(delta * 1000, 400);
+    frameCount.current += 1;
+    if (elapsed.current < 0.5) return;
+    const avgMs = frameSum.current / Math.max(1, frameCount.current);
+    elapsed.current = 0;
+    frameSum.current = 0;
+    frameCount.current = 0;
+    const next = nextAdaptiveScale(scale.current, avgMs, ADAPTIVE_TARGET_MS[profile]);
+    if (Math.abs(next - scale.current) < 0.015) return;
+    scale.current = next;
+    const devicePixelRatio =
+      typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+    setDpr(adaptivePixelRatio(profile, devicePixelRatio, next));
+    if (next >= ADAPTIVE_SCALE_MAX) scale.current = 1;
+  });
+
   return null;
 }
 

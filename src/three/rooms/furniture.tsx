@@ -1224,3 +1224,259 @@ export function FloorSurface({
   useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh geometry={geometry} material={material} position={position} rotation={rotation} receiveShadow />;
 }
+
+/* ------------------------------------------------------------ rich room pieces */
+
+/** A quiet bronze wall clock, stopped at ten past ten, for rooms that measure time. */
+export function WallClock({ at, y = 2.3, facing = 0 }: { at: Pair; y?: number; facing?: number }) {
+  const rim = darkBronze();
+  const face = ceramicFor('#f4efe2');
+  const hand = darkWood();
+  return (
+    <group position={[at[0], y, at[1]]} rotation={[0, facing, 0]}>
+      <Disc radius={0.26} height={0.05} material={rim} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.02]} />
+      <Disc radius={0.225} height={0.03} material={face} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, 0.048]} />
+      {[0, 1, 2, 3].map((index) => {
+        const angle = (index / 4) * Math.PI * 2;
+        return (
+          <Solid
+            key={`tick-${index}`}
+            width={0.014}
+            height={0.04}
+            depth={0.012}
+            material={rim}
+            position={[Math.sin(angle) * 0.18, Math.cos(angle) * 0.18, 0.068]}
+            rotation={[0, 0, -angle]}
+            radius={0.004}
+            bevel={0.002}
+          />
+        );
+      })}
+      <Solid width={0.022} height={0.13} depth={0.012} material={hand} position={[-0.045, 0.045, 0.072]} rotation={[0, 0, 0.68]} radius={0.006} bevel={0.002} />
+      <Solid width={0.016} height={0.18} depth={0.012} material={hand} position={[0.055, 0.055, 0.076]} rotation={[0, 0, -0.55]} radius={0.005} bevel={0.002} />
+      <mesh material={bronzeSurface()} position={[0, 0, 0.084]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.018, 0.018, 0.02, 16]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** A tall leaning floor mirror in a walnut frame: opens a room and catches daylight. */
+export function FloorMirror({
+  at,
+  facing = 0,
+  width = 0.9,
+  height = 2.0,
+}: {
+  at: Pair;
+  facing?: number;
+  width?: number;
+  height?: number;
+}) {
+  return (
+    <group position={[at[0], 0, at[1]]} rotation={[0, facing, 0]}>
+      <Contact at={[0, 0]} size={[width + 0.5, 0.9]} strength={0.65} />
+      <group rotation={[-0.045, 0, 0]}>
+        <Solid width={width + 0.14} height={height + 0.14} depth={0.07} material={darkWood()} position={[0, height / 2 + 0.05, 0.02]} radius={0.04} bevel={0.012} />
+        <Solid width={width + 0.03} height={height + 0.03} depth={0.03} material={bronzeSurface()} position={[0, height / 2 + 0.05, 0.062]} radius={0.015} bevel={0.004} />
+        <mesh material={glassSurface()} position={[0, height / 2 + 0.05, 0.08]}>
+          <planeGeometry args={[width, height]} />
+        </mesh>
+        <mesh material={litSurface('#fff6e4', 0.18)} position={[width * 0.3, height * 0.68, 0.084]}>
+          <planeGeometry args={[width * 0.28, height * 0.5]} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/** A short row of books and journals, as real shelves and consoles always have. */
+export function BookRow({
+  at,
+  y = 0.8,
+  facing = 0,
+  count = 5,
+  width = 0.52,
+}: {
+  at: Pair;
+  y?: number;
+  facing?: number;
+  count?: number;
+  width?: number;
+}) {
+  const palette = ['#6f5c4a', '#3d5661', '#7c6b53', '#4f6156', '#6a5364', '#8a7656', '#47525a'];
+  const books = Array.from({ length: count }, (_, index) => {
+    const step = width / Math.max(1, count);
+    const thickness = Math.min(0.062, step * 0.72);
+    const tall = 0.19 + ((index * 37) % 9) * 0.012;
+    return {
+      x: -width / 2 + step * (index + 0.5),
+      thickness,
+      tall,
+      lean: ((index * 17) % 5) * 0.018 - 0.036,
+      color: palette[(index * 3) % palette.length],
+    };
+  });
+  return (
+    <group position={[at[0], y, at[1]]} rotation={[0, facing, 0]}>
+      {books.map((book, index) => (
+        <Solid
+          key={`book-${index}`}
+          width={book.thickness}
+          height={book.tall}
+          depth={0.15 + (index % 3) * 0.012}
+          material={fabricFor(book.color)}
+          position={[book.x, book.tall / 2, 0]}
+          rotation={[0, 0, book.lean]}
+          radius={0.008}
+          bevel={0.004}
+        />
+      ))}
+    </group>
+  );
+}
+
+/** An abstract bronze sculpture on a stone plinth: a focal point for quiet rooms. */
+export function Sculpture({
+  at,
+  y = 0.8,
+  tone = 'bronze',
+  scale = 1,
+}: {
+  at: Pair;
+  y?: number;
+  tone?: 'bronze' | 'ceramic' | 'dark';
+  scale?: number;
+}) {
+  const material =
+    tone === 'bronze'
+      ? bronzeSurface()
+      : tone === 'dark'
+        ? darkBronze()
+        : ceramicFor('#cfc3ab');
+  return (
+    <group position={[at[0], y, at[1]]} scale={scale}>
+      <Disc radius={0.09} height={0.035} material={marbleSurface()} position={[0, 0.018, 0]} />
+      <mesh material={material} position={[0, 0.18, 0]} rotation={[0.45, 0.3, 0.55]} castShadow>
+        <torusGeometry args={[0.105, 0.025, 14, 36]} />
+      </mesh>
+      <mesh material={material} position={[0.035, 0.25, 0.02]} rotation={[1.1, 0.7, 0.2]} castShadow>
+        <torusGeometry args={[0.07, 0.018, 12, 32]} />
+      </mesh>
+      <mesh material={material} position={[0, 0.37, 0]} castShadow>
+        <sphereGeometry args={[0.036, 16, 12]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** A tabletop zen garden: raked pale sand, three stones and a small wooden rake. */
+export function SandGarden({
+  at,
+  y = 0,
+  radius = 0.5,
+}: {
+  at: Pair;
+  y?: number;
+  radius?: number;
+}) {
+  return (
+    <group position={[at[0], y, at[1]]}>
+      <Contact at={[0, 0]} size={[radius * 3, radius * 3]} strength={0.75} />
+      <Disc radius={radius} height={0.09} material={darkWood()} position={[0, 0.045, 0]} />
+      <Disc radius={radius - 0.045} height={0.03} material={marbleSurface()} position={[0, 0.1, 0]} />
+      <Disc radius={radius - 0.085} height={0.012} material={ceramicFor('#e7d8b9')} position={[0, 0.118, 0]} />
+      {[-0.26, -0.15, -0.04, 0.07, 0.18].map((offset, index) => (
+        <Solid
+          key={`rake-${index}`}
+          width={radius * 1.45}
+          height={0.01}
+          depth={0.014}
+          material={ceramicFor('#d4c3a2')}
+          position={[0, 0.126, offset]}
+          rotation={[0, 0.22 + index * 0.08, 0]}
+          radius={0.005}
+          bevel={0.002}
+        />
+      ))}
+      {[
+        [-0.15, 0.14, 0.08],
+        [0.16, -0.08, 0.06],
+        [0.02, 0.22, 0.045],
+      ].map(([x, z, r], index) => (
+        <mesh key={`stone-${index}`} material={ceramicFor(index === 1 ? '#6f746e' : '#8b8a82')} position={[x, 0.155 + r * 0.4, z]} rotation={[0.3, index, 0.2]} castShadow>
+          <sphereGeometry args={[r, 14, 10]} />
+        </mesh>
+      ))}
+      <Solid width={0.22} height={0.014} depth={0.03} material={oakWood()} position={[0.2, 0.19, 0.2]} rotation={[0, -0.5, 0]} radius={0.006} bevel={0.002} />
+      <Turned radius={0.009} height={0.24} material={oakWood()} position={[0.29, 0.21, 0.26]} rotation={[1.2, 0, 0.5]} />
+    </group>
+  );
+}
+
+/** A cluster of warm paper lanterns at different heights for the calm room. */
+export function LanternCluster({
+  at,
+  y = 2.95,
+  color = '#f6e7c8',
+}: {
+  at: Pair;
+  y?: number;
+  color?: string;
+}) {
+  const lanterns = [
+    { dx: -0.3, dz: 0.14, drop: 0.72, r: 0.17 },
+    { dx: 0.02, dz: -0.16, drop: 1.05, r: 0.2 },
+    { dx: 0.31, dz: 0.1, drop: 0.6, r: 0.14 },
+  ];
+  return (
+    <group position={[at[0], y, at[1]]}>
+      {lanterns.map((lantern, index) => (
+        <group key={`lantern-${index}`} position={[lantern.dx, 0, lantern.dz]}>
+          <mesh material={darkBronze()} position={[0, -lantern.drop / 2, 0]}>
+            <cylinderGeometry args={[0.006, 0.006, lantern.drop, 8]} />
+          </mesh>
+          <mesh material={litSurface(color, 0.78)} position={[0, -lantern.drop, 0]} scale={[1, 0.86, 1]} castShadow>
+            <sphereGeometry args={[lantern.r, 20, 16]} />
+          </mesh>
+          <Disc radius={lantern.r * 0.34} height={0.025} material={darkBronze()} position={[0, -lantern.drop + lantern.r * 0.82, 0]} />
+          <Disc radius={lantern.r * 0.34} height={0.02} material={darkBronze()} position={[0, -lantern.drop - lantern.r * 0.82, 0]} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** A soft hanging cloud mobile above the child room's play rug. */
+export function CloudMobile({ at, y = 3.02 }: { at: Pair; y?: number }) {
+  const clouds = [
+    { dx: -0.55, dz: 0.1, drop: 0.58, scale: 1 },
+    { dx: 0.1, dz: -0.24, drop: 0.84, scale: 1.25 },
+    { dx: 0.62, dz: 0.18, drop: 0.48, scale: 0.85 },
+  ];
+  const paper = fabricFor('#f4efe3');
+  return (
+    <group position={[at[0], y, at[1]]}>
+      {clouds.map((cloud, index) => (
+        <group key={`cloud-${index}`} position={[cloud.dx, 0, cloud.dz]} scale={cloud.scale}>
+          <mesh material={darkBronze()} position={[0, -cloud.drop / 2, 0]}>
+            <cylinderGeometry args={[0.004, 0.004, cloud.drop, 6]} />
+          </mesh>
+          <group position={[0, -cloud.drop, 0]}>
+            {[
+              [-0.12, 0, 0, 0.13],
+              [0.02, 0.03, 0, 0.16],
+              [0.15, 0, 0.01, 0.11],
+              [-0.03, -0.03, 0.05, 0.1],
+              [0.08, -0.02, -0.05, 0.1],
+            ].map(([x, cy, z, r], puff) => (
+              <mesh key={`puff-${puff}`} material={paper} position={[x, cy, z]} castShadow>
+                <sphereGeometry args={[r, 16, 12]} />
+              </mesh>
+            ))}
+          </group>
+        </group>
+      ))}
+    </group>
+  );
+}

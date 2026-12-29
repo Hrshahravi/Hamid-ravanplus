@@ -5,6 +5,7 @@ import {
   ceilingEdgeShade,
   ceilingPlaster,
   ceramicFor,
+  cornerShade,
   feltPanel,
   glassSurface,
   lightPool,
@@ -27,6 +28,7 @@ import { Avatar } from './characters';
 import {
   Armchair,
   Artwork,
+  BookRow,
   Bowl,
   Chair,
   CoffeeTable,
@@ -36,14 +38,18 @@ import {
   DeskObjects,
   DisplayShelf,
   FloorLamp,
+  FloorMirror,
   FloorRug,
   FloorSurface,
   Glassware,
+  LanternCluster,
   ObjectGroup,
   PendantLamp,
   Plant,
   Planter,
   RoundTable,
+  SandGarden,
+  Sculpture,
   ShelfUnit,
   SideTable,
   Sofa,
@@ -52,7 +58,9 @@ import {
   TableLamp,
   TaskChair,
   VisitorChair,
+  WallClock,
 } from './furniture';
+import { DetailLod, StaticBatch } from './StaticBatch';
 import { VISITOR_SEATS } from './visitorSeats';
 
 /*
@@ -576,6 +584,38 @@ export function RoomSpot({
 }
 
 /**
+ * Natural daylight entering through the outer window of the active room: a
+ * soft, slightly cool key aimed back into the room from just inside the glass.
+ * It is mounted only while the room is active and casts a traceable soft
+ * shadow on the high profile; balanced and low keep the light without the extra
+ * shadow pass. The child room has its own tailored WindowSun.
+ */
+export function WindowDaylight({ frame }: { frame: Frame }) {
+  const target = useMemo(() => new THREE.Object3D(), []);
+  const { into, zc } = frame;
+  const high = frame.shadowMapSize >= 2048;
+  return (
+    <group>
+      <primitive object={target} position={[into(1.6), 0.9, zc]} />
+      <spotLight
+        position={[into(7.72), 2.42, zc]}
+        target={target}
+        angle={1.08}
+        penumbra={0.98}
+        intensity={high ? 20 : 15}
+        distance={17}
+        decay={1.45}
+        color="#fff3dc"
+        castShadow={frame.shadows && high}
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.02}
+      />
+    </group>
+  );
+}
+
+/**
  * Architectural dressing shared by every room: crown moulding with a light
  * cove, outer-wall baseboards, corner pilasters and painted ambient occlusion
  * bands where walls meet floor and ceiling. It uses the shared finishes and
@@ -701,6 +741,25 @@ function RoomArchitecture({ room, frame }: { room: RoomDefinition; frame: Frame 
           </mesh>
         </group>
       ))}
+      {/* Soft corner occlusion on the four vertical wall junctions: a small
+          translucent bevel that grounds every corner the way a baked AO map
+          would, at the cost of four tiny planes per room. */}
+      {[0, 1].map((wallIndex) => {
+        const wallX = wallIndex === 0 ? xCorridor : xOuter;
+        const inwardNormal = wallIndex === 0 ? side : -side;
+        const rotationY = inwardNormal > 0 ? Math.PI / 2 : -Math.PI / 2;
+        return [-1, 1].map((cornerSign) => (
+          <mesh
+            key={`ao-corner-${wallIndex}-${cornerSign}`}
+            material={cornerShade()}
+            position={[wallX, 1.66, zc + cornerSign * (4.08 - 0.275)]}
+            rotation={[0, rotationY, 0]}
+            scale={[cornerSign * inwardNormal < 0 ? -1 : 1, 1, 1]}
+          >
+            <planeGeometry args={[0.55, 3.15]} />
+          </mesh>
+        ));
+      })}
     </group>
   );
 }
@@ -714,35 +773,47 @@ function RecoveryRoom({ frame }: { frame: Frame }) {
   const centre: Pair = [into(4.7), zc - 0.6];
   return (
     <group>
-      <Floor frame={frame} material={stoneFloor()} tile={1.6} />
+      <StaticBatch key={detail} chunkSize={4}>
+        <Floor frame={frame} material={stoneFloor()} tile={1.6} />
 
-      {/* Sage microcement, walnut slats, living green and one quiet work. */}
-      <OuterFlanks frame={frame} material={microcementSurface('#8f9683')} reveal={frame.light} />
-      <Partition frame={frame} material={microcementSurface('#a9a892')} />
-      <Partition frame={frame} material={plasterSurface('#cfc7b4')} near />
-      <SlatWall frame={frame} at={[into(6.9), zc - 4.12]} facing={0} width={2.8} height={2.7} color="#9aa88a" />
-      <GreenWall at={[into(7.86), zc + 3.0]} facing={inward} width={1.9} height={1.6} />
-      <WallGlow frame={frame} at={[into(2.4), zc - 4.14]} facing={0} width={2.6} />
+        {/* Sage microcement, walnut slats, living green and one quiet work. */}
+        <OuterFlanks frame={frame} material={microcementSurface('#8f9683')} reveal={frame.light} />
+        <Partition frame={frame} material={microcementSurface('#a9a892')} />
+        <Partition frame={frame} material={plasterSurface('#cfc7b4')} near />
+        <SlatWall frame={frame} at={[into(6.9), zc - 4.12]} facing={0} width={2.8} height={2.7} color="#9aa88a" />
+        <GreenWall at={[into(7.86), zc + 3.0]} facing={inward} width={1.9} height={1.6} />
+        <WallGlow frame={frame} at={[into(2.4), zc - 4.14]} facing={0} width={2.6} />
 
-      <TimberCeiling frame={frame} />
-      <Niche frame={frame} at={[into(3.0), zc - 4.1]} facing={0} />
+        <TimberCeiling frame={frame} />
+        <Niche frame={frame} at={[into(3.0), zc - 4.1]} facing={0} />
 
-      {/* Two deep seats facing one another, a table between them, stone under. */}
-      <FloorRug at={centre} size={[3.2, 3.0]} color="#4a5346" />
-      <VisitorChair
-        at={[VISITOR_SEATS.addiction.x, VISITOR_SEATS.addiction.z]}
-        facing={VISITOR_SEATS.addiction.facing}
-        fabric={VISITOR_SEATS.addiction.fabric}
-      />
-      <Armchair at={[centre[0] + 1.25, centre[1]]} facing={-Math.PI / 2} fabric="#5f6f60" />
-      <RoundTable at={[centre[0], centre[1]]} radius={0.34} height={0.5} />
-      <Bowl at={[centre[0], centre[1]]} y={0.53} color="#e4dcc8" />
-      <Console at={[into(7.3), zc + 3.5]} facing={inward} width={1.7} />
-      <ObjectGroup at={[into(7.3), zc + 3.5]} y={0.82} accent="#b9c0ac" />
-      <FloorLamp at={[into(4.2), zc - 2.6]} color={frame.light} />
-      <Planter at={[into(2.3), zc - 3.2]} scale={1.15} leaf="#7f9782" />
-      <SideTable at={[into(6.3), zc + 2.4]} />
-      <TableLamp at={[into(6.3), zc + 2.4]} y={0.5} color={frame.light} />
+        {/* Two deep seats facing one another, a table between them, stone under. */}
+        <FloorRug at={centre} size={[3.4, 3.2]} color="#4a5346" />
+        <VisitorChair
+          at={[VISITOR_SEATS.addiction.x, VISITOR_SEATS.addiction.z]}
+          facing={VISITOR_SEATS.addiction.facing}
+          fabric={VISITOR_SEATS.addiction.fabric}
+        />
+        <Armchair at={[centre[0] + 1.25, centre[1]]} facing={-Math.PI / 2} fabric="#5f6f60" />
+        <RoundTable at={[centre[0], centre[1]]} radius={0.34} height={0.5} />
+        <Console at={[into(7.3), zc + 3.5]} facing={inward} width={1.7} />
+        <ObjectGroup at={[into(7.3), zc + 3.5]} y={0.82} accent="#b9c0ac" />
+        <FloorLamp at={[into(4.2), zc - 2.6]} color={frame.light} />
+        <Planter at={[into(2.3), zc - 3.2]} scale={1.15} leaf="#7f9782" />
+        <SideTable at={[into(6.3), zc + 2.4]} />
+        <ShelfUnit at={[into(2.7), zc + 4.06]} facing={Math.PI} width={1.6} height={1.95} detail={detail} />
+        <FloorMirror at={[into(7.05), zc + 4.02]} facing={Math.PI} width={0.86} height={1.95} />
+        <BookRow at={[into(7.3), zc + 3.02]} y={0.82} facing={inward} count={5} width={0.42} />
+      </StaticBatch>
+
+      <DetailLod maxDistance={9}>
+        <StaticBatch key={`fine-${detail}`}>
+          <Bowl at={[centre[0], centre[1]]} y={0.53} color="#e4dcc8" />
+          <TableLamp at={[into(6.3), zc + 2.4]} y={0.5} color={frame.light} />
+          <Sculpture at={[into(7.3), zc + 4.0]} y={0.82} tone="ceramic" scale={0.9} />
+          <BookRow at={[into(6.3), zc + 2.4]} y={0.5} facing={inward} count={2} width={0.22} />
+        </StaticBatch>
+      </DetailLod>
 
       {frame.occupied && (
         <Avatar human="therapist" at={[centre[0] + 1.3, centre[1]]} facing={-Math.PI / 2} seat={0.46} animate={frame.active} />
@@ -761,39 +832,52 @@ function FamilyRoom({ frame }: { frame: Frame }) {
   const centre: Pair = [into(4.9), zc - 0.4];
   return (
     <group>
-      <Floor frame={frame} material={parquetFloor()} tile={1.6} />
+      <StaticBatch key={detail} chunkSize={4}>
+        <Floor frame={frame} material={parquetFloor()} tile={1.6} />
 
-      {/* Acoustic fabric, a stone face and one large work: a family suite. */}
-      <OuterFlanks frame={frame} material={plasterSurface('#d3c8b4')} reveal={frame.light} />
-      {[-2.2, 0, 2.2].map((offset) => (
-        <mesh key={`acoustic-${offset}`} material={feltPanel('#8d8272')} position={[into(4) + offset, 2.0, zc - 4.12]} receiveShadow>
-          <boxGeometry args={[2.0, 2.3, 0.07]} />
-        </mesh>
-      ))}
-      <Partition frame={frame} material={plasterSurface('#c9bfae')} />
-      <Partition frame={frame} material={plasterSurface('#d8cfbd')} near />
-      <SlatWall frame={frame} at={[into(2.3), zc - 4.12]} facing={0} width={2.4} height={2.7} color="#b08a5e" />
-      <Artwork at={[into(6.4), zc + 4.1]} facing={Math.PI} size={[1.7, 1.05]} accent={frame.accent} y={2.0} />
+        {/* Acoustic fabric, a stone face and one large work: a family suite. */}
+        <OuterFlanks frame={frame} material={plasterSurface('#d3c8b4')} reveal={frame.light} />
+        {[-2.2, 0, 2.2].map((offset) => (
+          <mesh key={`acoustic-${offset}`} material={feltPanel('#8d8272')} position={[into(4) + offset, 2.0, zc - 4.12]} receiveShadow>
+            <boxGeometry args={[2.0, 2.3, 0.07]} />
+          </mesh>
+        ))}
+        <Partition frame={frame} material={plasterSurface('#c9bfae')} />
+        <Partition frame={frame} material={plasterSurface('#d8cfbd')} near />
+        <SlatWall frame={frame} at={[into(2.3), zc - 4.12]} facing={0} width={2.4} height={2.7} color="#b08a5e" />
+        <Artwork at={[into(6.2), zc + 4.1]} facing={Math.PI} size={[1.6, 1.0]} accent={frame.accent} y={2.0} />
+        <Artwork at={[into(4.2), zc + 4.1]} facing={Math.PI} size={[0.72, 0.56]} accent="#c9b79c" y={1.85} />
+        <Artwork at={[into(8.1), zc + 4.1]} facing={Math.PI} size={[0.72, 0.56]} accent="#b9a486" y={1.85} />
 
-      <Ceiling frame={frame} color="#e8e0d0" slot={{ x: into(4.8), z: zc - 0.4, width: 3.4, depth: 0.16 }} />
+        <Ceiling frame={frame} color="#e8e0d0" slot={{ x: into(4.8), z: zc - 0.4, width: 3.4, depth: 0.16 }} />
 
-      {/* A three-seat sofa, two armchairs, a central table and a rug. */}
-      <FloorRug at={centre} size={[4.2, 3.2]} color="#4c473d" />
-      <Sofa at={[centre[0], zc - 3.0]} facing={0} fabric="#6b6553" seats={3} />
-      <CoffeeTable at={[centre[0], centre[1] + 0.35]} width={1.7} depth={0.95} />
-      <Armchair at={[centre[0] - 2.0, centre[1] + 1.5]} facing={Math.PI / 2.5} fabric="#716a58" />
-      <VisitorChair
-        at={[VISITOR_SEATS['couples-family'].x, VISITOR_SEATS['couples-family'].z]}
-        facing={VISITOR_SEATS['couples-family'].facing}
-        fabric={VISITOR_SEATS['couples-family'].fabric}
-      />
-      <Console at={[into(7.3), zc - 3.2]} facing={inward} width={1.9} />
-      <ObjectGroup at={[into(7.3), zc - 3.2]} y={0.82} accent="#c2b49a" />
-      <Artwork at={[into(7.86), zc - 3.2]} facing={inward} size={[1.25, 0.86]} accent="#c9b79c" y={2.16} />
-      <FloorLamp at={[into(6.6), zc + 2.6]} color={frame.light} />
-      <Plant at={[into(2.4), zc + 3.6]} scale={1.0} leaf="#7f9782" detail={detail} />
-      <SideTable at={[into(2.3), zc + 1.4]} />
-      <Glassware at={[centre[0], centre[1] + 0.35]} y={0.46} />
+        {/* A three-seat sofa, two armchairs, a central table and a rug. */}
+        <FloorRug at={centre} size={[4.4, 3.4]} color="#4c473d" />
+        <Sofa at={[centre[0], zc - 3.0]} facing={0} fabric="#6b6553" seats={3} />
+        <CoffeeTable at={[centre[0], centre[1] + 0.35]} width={1.7} depth={0.95} />
+        <Armchair at={[centre[0] - 2.0, centre[1] + 1.5]} facing={Math.PI / 2.5} fabric="#716a58" />
+        <VisitorChair
+          at={[VISITOR_SEATS['couples-family'].x, VISITOR_SEATS['couples-family'].z]}
+          facing={VISITOR_SEATS['couples-family'].facing}
+          fabric={VISITOR_SEATS['couples-family'].fabric}
+        />
+        <Console at={[into(7.3), zc - 3.2]} facing={inward} width={1.9} />
+        <Artwork at={[into(7.86), zc - 3.2]} facing={inward} size={[1.25, 0.86]} accent="#c9b79c" y={2.16} />
+        <FloorLamp at={[into(6.6), zc + 2.6]} color={frame.light} />
+        <Plant at={[into(2.4), zc + 3.6]} scale={1.0} leaf="#7f9782" detail={detail} />
+        <SideTable at={[into(2.3), zc + 1.4]} />
+        <FloorMirror at={[into(7.84), zc + 3.45]} facing={inward} width={0.9} height={2.0} />
+        <PendantLamp at={[centre[0], centre[1] + 0.35]} y={2.4} radius={0.3} color="#ffe7c2" />
+        <BookRow at={[into(7.3), zc - 3.72]} y={0.82} facing={inward} count={5} width={0.42} />
+      </StaticBatch>
+
+      <DetailLod maxDistance={9}>
+        <StaticBatch key={`fine-${detail}`}>
+          <ObjectGroup at={[into(7.3), zc - 3.2]} y={0.82} accent="#c2b49a" />
+          <Sculpture at={[into(7.3), zc - 2.68]} y={0.82} tone="ceramic" scale={0.9} />
+          <Glassware at={[centre[0], centre[1] + 0.35]} y={0.46} />
+        </StaticBatch>
+      </DetailLod>
 
       {frame.occupied && (
         <Avatar human="therapist" at={[centre[0] - 2.05, centre[1] + 1.5]} facing={Math.PI / 2.5} seat={0.46} animate={frame.active} />
@@ -812,39 +896,50 @@ function IndividualRoom({ frame }: { frame: Frame }) {
   const desk: Pair = [into(6.3), zc - 0.2];
   return (
     <group>
-      <Floor frame={frame} material={oakFloor()} tile={2.4} />
+      <StaticBatch key={detail} chunkSize={4}>
+        <Floor frame={frame} material={oakFloor()} tile={2.4} />
 
-      {/* Walnut veneer, honed stone, a large work and the professional library. */}
-      <OuterFlanks frame={frame} material={veneerWall()} reveal={frame.light} />
-      <Partition frame={frame} material={travertineSurface()} />
-      <Partition frame={frame} material={plasterSurface('#d5cbb8')} near />
-      <SlatWall frame={frame} at={[into(2.5), zc - 4.12]} facing={0} width={2.6} height={2.8} color="#b08a5e" />
-      <WallGlow frame={frame} at={[into(2.4), zc + 4.14]} facing={Math.PI} width={3.2} />
-      <Artwork at={[into(6.8), zc - 4.08]} facing={0} size={[1.7, 1.1]} accent={frame.accent} y={2.1} />
-      <Console at={[into(6.8), zc - 3.92]} facing={0} width={1.9} />
-      <ObjectGroup at={[into(6.8), zc - 3.92]} y={0.82} accent="#c2b39a" />
-      <Bowl at={[into(6.8), zc - 3.92]} y={0.84} color="#e6dcc6" />
+        {/* Walnut veneer, honed stone, a large work and the professional library. */}
+        <OuterFlanks frame={frame} material={veneerWall()} reveal={frame.light} />
+        <Partition frame={frame} material={travertineSurface()} />
+        <Partition frame={frame} material={plasterSurface('#d5cbb8')} near />
+        <SlatWall frame={frame} at={[into(2.5), zc - 4.12]} facing={0} width={2.6} height={2.8} color="#b08a5e" />
+        <WallGlow frame={frame} at={[into(2.4), zc + 4.14]} facing={Math.PI} width={3.2} />
+        <Artwork at={[into(6.8), zc - 4.08]} facing={0} size={[1.7, 1.1]} accent={frame.accent} y={2.1} />
+        <Console at={[into(6.8), zc - 3.92]} facing={0} width={1.9} />
+        <WallClock at={[into(5.1), zc - 4.12]} y={2.38} facing={0} />
 
-      <Ceiling frame={frame} color="#ece4d4" slot={{ x: into(6.2), z: zc - 0.2, width: 0.14, depth: 3.0 }} />
+        <Ceiling frame={frame} color="#ece4d4" slot={{ x: into(6.2), z: zc - 0.2, width: 0.14, depth: 3.0 }} />
 
-      {/* The desk, its top in marble, and the seats on the visitor's side. */}
-      <FloorRug at={[into(4.8), zc - 0.2]} size={[3.6, 3.2]} color="#3f3b32" />
-      <Desk at={desk} facing={facingCorridor} width={2.3} depth={0.95} top={marbleSurface()} />
-      <TaskChair at={[into(7.1), zc - 0.2]} facing={facingCorridor} fabric="#3f4a44" />
-      <VisitorChair
-        at={[VISITOR_SEATS['individual-therapy'].x, VISITOR_SEATS['individual-therapy'].z]}
-        facing={VISITOR_SEATS['individual-therapy'].facing}
-        fabric={VISITOR_SEATS['individual-therapy'].fabric}
-      />
-      <DeskObjects at={[into(6.3), zc - 0.2]} y={0.78} facing={facingCorridor} />
-      <TableLamp at={[into(7.3), zc - 2.0]} y={0.78} color={frame.light} />
+        {/* The desk, its top in marble, and the seats on the visitor's side. */}
+        <FloorRug at={[into(4.8), zc - 0.2]} size={[3.8, 3.4]} color="#3f3b32" />
+        <Desk at={desk} facing={facingCorridor} width={2.3} depth={0.95} top={marbleSurface()} />
+        <TaskChair at={[into(7.1), zc - 0.2]} facing={facingCorridor} fabric="#3f4a44" />
+        <VisitorChair
+          at={[VISITOR_SEATS['individual-therapy'].x, VISITOR_SEATS['individual-therapy'].z]}
+          facing={VISITOR_SEATS['individual-therapy'].facing}
+          fabric={VISITOR_SEATS['individual-therapy'].fabric}
+        />
+        <TableLamp at={[into(7.3), zc - 2.0]} y={0.78} color={frame.light} />
 
-      {/* The library on the near partition, and a tall plant by the window. */}
-      <ShelfUnit at={[into(4.4), zc + 4.06]} facing={Math.PI} width={2.2} height={2.2} detail={detail} />
-      <Plant at={[into(2.5), zc + 3.5]} scale={1.05} leaf="#7f9782" detail={detail} />
-      <SideTable at={[into(5.3), zc + 3.0]} />
-      <ObjectGroup at={[into(5.3), zc + 3.0]} y={0.5} accent="#c2b39a" />
-      <Bowl at={[into(4.8), zc + 3.0]} y={0.52} color="#e6dcc6" />
+        {/* The library on the near partition, and a tall plant by the window. */}
+        <ShelfUnit at={[into(4.4), zc + 4.06]} facing={Math.PI} width={2.2} height={2.2} detail={detail} />
+        <Plant at={[into(2.5), zc + 3.5]} scale={1.05} leaf="#7f9782" detail={detail} />
+        <SideTable at={[into(5.3), zc + 3.0]} />
+        <FloorMirror at={[into(7.55), zc + 4.05]} facing={Math.PI} width={0.86} height={1.95} />
+        <BookRow at={[into(5.98), zc - 3.9]} y={0.82} facing={0} count={5} width={0.42} />
+      </StaticBatch>
+
+      <DetailLod maxDistance={9}>
+        <StaticBatch key={`fine-${detail}`}>
+          <DeskObjects at={[into(6.3), zc - 0.2]} y={0.78} facing={facingCorridor} />
+          <ObjectGroup at={[into(6.8), zc - 3.92]} y={0.82} accent="#c2b39a" />
+          <Bowl at={[into(6.45), zc - 3.9]} y={0.84} color="#e6dcc6" />
+          <ObjectGroup at={[into(5.3), zc + 3.0]} y={0.5} accent="#c2b39a" />
+          <Bowl at={[into(5.75), zc + 3.0]} y={0.52} color="#e6dcc6" />
+          <Sculpture at={[into(7.55), zc - 3.9]} y={0.82} tone="bronze" scale={0.82} />
+        </StaticBatch>
+      </DetailLod>
 
       {/* The psychologist behind the desk. */}
       {frame.occupied && (
@@ -863,34 +958,46 @@ function CalmRoom({ frame }: { frame: Frame }) {
   const centre: Pair = [into(4.6), zc];
   return (
     <group>
-      <Floor frame={frame} material={stoneFloor()} tile={1.4} />
+      <StaticBatch key={detail} chunkSize={4}>
+        <Floor frame={frame} material={stoneFloor()} tile={1.4} />
 
-      {/* Microcement, a stone focal wall, and almost nothing in front of it. */}
-      <OuterFlanks frame={frame} material={microcementSurface('#9d9a86')} />
-      <Partition frame={frame} material={travertineSurface()} reveal={frame.light} />
-      <Partition frame={frame} material={microcementSurface('#a8a48f')} near />
-      <SlatWall frame={frame} at={[into(6.9), zc + 4.12]} facing={Math.PI} width={2.6} height={2.8} color="#c9bda0" />
-      <Niche frame={frame} at={[into(2.6), zc - 4.1]} facing={0} />
+        {/* Microcement, a stone focal wall, and almost nothing in front of it. */}
+        <OuterFlanks frame={frame} material={microcementSurface('#9d9a86')} />
+        <Partition frame={frame} material={travertineSurface()} reveal={frame.light} />
+        <Partition frame={frame} material={microcementSurface('#a8a48f')} near />
+        <SlatWall frame={frame} at={[into(6.9), zc + 4.12]} facing={Math.PI} width={2.6} height={2.8} color="#c9bda0" />
+        <Niche frame={frame} at={[into(2.6), zc - 4.1]} facing={0} />
 
-      <Ceiling frame={frame} color="#e3ddcc" slot={{ x: into(4.5), z: zc, width: 3.6, depth: 0.1 }} />
+        <Ceiling frame={frame} color="#e3ddcc" slot={{ x: into(4.5), z: zc, width: 3.6, depth: 0.1 }} />
 
-      {/* Cushions on a woven field, and a low stone table with one bowl. */}
-      <FloorRug at={[centre[0], zc - 0.2]} size={[3.8, 3.2]} color="#57554a" />
-      <Cushion at={[centre[0] - 1.35, zc - 1.2]} facing={1.2} color="#8f9276" />
-      <Cushion at={[centre[0] - 1.35, zc + 1.0]} facing={-1.2} color="#a39a80" />
-      <StoneTable at={[centre[0], zc - 0.1]} radius={0.34} height={0.3} color="#cfc4ad" />
-      <VisitorChair
-        at={[VISITOR_SEATS['sex-therapy'].x, VISITOR_SEATS['sex-therapy'].z]}
-        facing={VISITOR_SEATS['sex-therapy'].facing}
-        fabric={VISITOR_SEATS['sex-therapy'].fabric}
-      />
-      <Plant at={[into(7.2), zc + 3.2]} scale={1.0} leaf="#88a07f" detail={detail} />
-      <Planter at={[into(2.5), zc + 3.4]} scale={1.0} leaf="#7f9782" />
-      <FloorLamp at={[into(6.8), zc - 3.3]} color={frame.light} />
-      <Artwork at={[into(7.86), zc - 3.05]} facing={facingCorridor} size={[1.15, 0.82]} accent={frame.accent} y={2.18} />
+        {/* Cushions on a woven field, and a low stone table with one bowl. */}
+        <FloorRug at={[centre[0], zc - 0.2]} size={[4.0, 3.5]} color="#57554a" />
+        <Cushion at={[centre[0] - 1.35, zc - 1.2]} facing={1.2} color="#8f9276" />
+        <Cushion at={[centre[0] - 1.35, zc + 1.0]} facing={-1.2} color="#a39a80" />
+        <Cushion at={[centre[0] + 0.75, zc - 1.75]} facing={0.35} color="#8b9a82" />
+        <StoneTable at={[centre[0], zc - 0.1]} radius={0.34} height={0.3} color="#cfc4ad" />
+        <VisitorChair
+          at={[VISITOR_SEATS['sex-therapy'].x, VISITOR_SEATS['sex-therapy'].z]}
+          facing={VISITOR_SEATS['sex-therapy'].facing}
+          fabric={VISITOR_SEATS['sex-therapy'].fabric}
+        />
+        <SandGarden at={[into(7.0), zc + 1.45]} radius={0.46} />
+        <LanternCluster at={[into(5.7), zc + 2.55]} color="#f4e4c2" />
+        <Plant at={[into(7.2), zc + 3.2]} scale={1.0} leaf="#88a07f" detail={detail} />
+        <Planter at={[into(2.5), zc + 3.4]} scale={1.0} leaf="#7f9782" />
+        <FloorLamp at={[into(6.8), zc - 3.3]} color={frame.light} />
+        <Artwork at={[into(7.86), zc - 3.05]} facing={facingCorridor} size={[1.15, 0.82]} accent={frame.accent} y={2.18} />
 
-      {/* A paper pendant low over the centre, and Noor seated on the floor. */}
-      <PendantLamp at={[centre[0], zc - 0.1]} y={2.3} radius={0.34} color="#f4e7cd" />
+        {/* A paper pendant low over the centre, and Noor seated on the floor. */}
+        <PendantLamp at={[centre[0], zc - 0.1]} y={2.3} radius={0.34} color="#f4e7cd" />
+      </StaticBatch>
+
+      <DetailLod maxDistance={9}>
+        <StaticBatch key={`fine-${detail}`}>
+          <Bowl at={[centre[0] + 0.75, zc - 1.75]} y={0.14} color="#d9cdb4" />
+        </StaticBatch>
+      </DetailLod>
+
       {frame.occupied && (
         <Avatar human="therapist" at={[centre[0] - 1.35, zc + 1.0]} facing={Math.PI / 2} seat={0.18} animate={frame.active} />
       )}
@@ -909,39 +1016,51 @@ function GroupRoom({ frame }: { frame: Frame }) {
   const seats = 9;
   return (
     <group>
-      <Floor frame={frame} material={oakFloor()} tile={2.4} />
+      <StaticBatch key={detail} chunkSize={4}>
+        <Floor frame={frame} material={oakFloor()} tile={2.4} />
 
-      {/* Acoustic felt panels, timber, and one wide work on the near wall. */}
-      <OuterFlanks frame={frame} material={feltPanel('#7c8073')} reveal={frame.light} />
-      <Partition frame={frame} material={plasterSurface('#d2c8b6')} />
-      <Partition frame={frame} material={plasterSurface('#cec4b2')} near />
-      <SlatWall frame={frame} at={[into(6.6), zc - 4.12]} facing={0} width={3.6} height={2.7} color="#b08a5e" />
-      <Artwork at={[into(0.9), zc + 3.4]} facing={inward} size={[1.1, 0.8]} accent={frame.accent} y={2.1} />
+        {/* Acoustic felt panels, timber, and one wide work on the near wall. */}
+        <OuterFlanks frame={frame} material={feltPanel('#7c8073')} reveal={frame.light} />
+        <Partition frame={frame} material={plasterSurface('#d2c8b6')} />
+        <Partition frame={frame} material={plasterSurface('#cec4b2')} near />
+        <SlatWall frame={frame} at={[into(6.6), zc - 4.12]} facing={0} width={3.6} height={2.7} color="#b08a5e" />
+        <Artwork at={[into(0.9), zc + 3.4]} facing={inward} size={[1.1, 0.8]} accent={frame.accent} y={2.1} />
+        <Artwork at={[into(4.4), zc + 4.09]} facing={Math.PI} size={[0.8, 0.62]} accent="#bfa9d6" y={2.05} />
 
-      {/* A plaster ceiling with a lit ring above the circle, and no table inside. */}
-      <Ceiling frame={frame} color="#e9e1d1" ring={{ x: centre[0], z: centre[1], inner: 1.5, outer: 1.72 }} />
+        {/* A plaster ceiling with a lit ring above the circle, and no table inside. */}
+        <Ceiling frame={frame} color="#e9e1d1" ring={{ x: centre[0], z: centre[1], inner: 1.5, outer: 1.72 }} />
 
-      <FloorRug at={centre} size={[4.9, 4.9]} color="#43433a" />
-      {Array.from({ length: seats }, (_, index) => {
-        const angle = (index / seats) * Math.PI * 2;
-        const x = centre[0] + Math.cos(angle) * 2.0;
-        const z = centre[1] + Math.sin(angle) * 2.0;
-        if (index === 4) {
-          return (
-            <VisitorChair
-              key="circle-visitor-chair"
-              at={[VISITOR_SEATS['anxiety-stress'].x, VISITOR_SEATS['anxiety-stress'].z]}
-              facing={VISITOR_SEATS['anxiety-stress'].facing}
-              fabric={VISITOR_SEATS['anxiety-stress'].fabric}
-            />
-          );
-        }
-        return <Chair key={`circle-chair-${index}`} at={[x, z]} facing={Math.atan2(centre[0] - x, centre[1] - z)} fabric="#5b5f52" />;
-      })}
-      <Console at={[into(7.3), zc + 3.7]} facing={inward} width={1.8} />
-      <Artwork at={[into(7.86), zc + 3.7]} facing={inward} size={[1.3, 0.9]} accent={frame.accent} y={2.12} />
-      <Plant at={[into(2.4), zc + 3.9]} scale={0.9} leaf="#7f9782" detail={detail} />
-      <Plant at={[into(2.4), zc - 3.9]} scale={0.9} leaf="#88a07f" detail={detail} />
+        <FloorRug at={centre} size={[5.1, 5.1]} color="#43433a" />
+        {Array.from({ length: seats }, (_, index) => {
+          const angle = (index / seats) * Math.PI * 2;
+          const x = centre[0] + Math.cos(angle) * 2.0;
+          const z = centre[1] + Math.sin(angle) * 2.0;
+          if (index === 4) {
+            return (
+              <VisitorChair
+                key="circle-visitor-chair"
+                at={[VISITOR_SEATS['anxiety-stress'].x, VISITOR_SEATS['anxiety-stress'].z]}
+                facing={VISITOR_SEATS['anxiety-stress'].facing}
+                fabric={VISITOR_SEATS['anxiety-stress'].fabric}
+              />
+            );
+          }
+          return <Chair key={`circle-chair-${index}`} at={[x, z]} facing={Math.atan2(centre[0] - x, centre[1] - z)} fabric="#5b5f52" />;
+        })}
+        <Console at={[into(7.3), zc + 3.7]} facing={inward} width={1.8} />
+        <Artwork at={[into(7.86), zc + 3.7]} facing={inward} size={[1.3, 0.9]} accent={frame.accent} y={2.12} />
+        <Plant at={[into(2.4), zc + 3.9]} scale={0.9} leaf="#7f9782" detail={detail} />
+        <Plant at={[into(2.4), zc - 3.9]} scale={0.9} leaf="#88a07f" detail={detail} />
+        <FloorMirror at={[into(3.2), zc + 4.06]} facing={Math.PI} width={0.9} height={1.95} />
+        <BookRow at={[into(7.3), zc + 2.98]} y={0.82} facing={inward} count={5} width={0.4} />
+      </StaticBatch>
+
+      <DetailLod maxDistance={9}>
+        <StaticBatch key={`fine-${detail}`}>
+          <Glassware at={[into(7.3), zc + 4.18]} y={0.82} />
+          <Sculpture at={[into(7.3), zc + 3.58]} y={0.82} tone="ceramic" scale={0.85} />
+        </StaticBatch>
+      </DetailLod>
 
       {/* The therapist at the head of the circle; the visitor's chair is empty. */}
       {frame.occupied && (
@@ -968,58 +1087,69 @@ function AssessmentRoom({ frame }: { frame: Frame }) {
   const desk: Pair = [into(6.4), zc - 0.4];
   return (
     <group>
-      <Floor frame={frame} material={stoneFloor()} tile={1.5} />
+      <StaticBatch key={detail} chunkSize={4}>
+        <Floor frame={frame} material={stoneFloor()} tile={1.5} />
 
-      {/* Neutral plaster, acoustic felt and a glazed observation panel. */}
-      <OuterFlanks frame={frame} material={plasterSurface('#dfd8c9')} reveal={frame.light} />
-      <Partition frame={frame} material={feltPanel('#5f665e')} />
-      <Partition frame={frame} material={plasterSurface('#d6cebf')} near />
-      <SlatWall frame={frame} at={[into(2.4), zc + 4.11]} facing={Math.PI} width={2.2} height={2.6} color="#9aa4a0" />
-      <mesh material={glassSurface()} position={[into(6.6), 1.9, zc - 4.12]} receiveShadow>
-        <planeGeometry args={[2.4, 1.7]} />
-      </mesh>
-      <mesh material={litSurface(frame.light, 0.8)} position={[into(6.6), 2.78, zc - 4.08]}>
-        <planeGeometry args={[2.4, 0.03]} />
-      </mesh>
+        {/* Neutral plaster, acoustic felt and a glazed observation panel. */}
+        <OuterFlanks frame={frame} material={plasterSurface('#dfd8c9')} reveal={frame.light} />
+        <Partition frame={frame} material={feltPanel('#5f665e')} />
+        <Partition frame={frame} material={plasterSurface('#d6cebf')} near />
+        <SlatWall frame={frame} at={[into(2.4), zc + 4.11]} facing={Math.PI} width={2.2} height={2.6} color="#9aa4a0" />
+        <mesh material={glassSurface()} position={[into(6.6), 1.9, zc - 4.12]} receiveShadow>
+          <planeGeometry args={[2.4, 1.7]} />
+        </mesh>
+        <mesh material={litSurface(frame.light, 0.8)} position={[into(6.6), 2.78, zc - 4.08]}>
+          <planeGeometry args={[2.4, 0.03]} />
+        </mesh>
 
-      {/* A neutral ceiling with a lit slot over the workstation. */}
-      <Ceiling frame={frame} color="#eee8da" slot={{ x: desk[0], z: desk[1], width: 2.8, depth: 0.12 }} />
+        {/* A neutral ceiling with a lit slot over the workstation. */}
+        <Ceiling frame={frame} color="#eee8da" slot={{ x: desk[0], z: desk[1], width: 2.8, depth: 0.12 }} />
 
-      {/* The workstation: desk, monitor, task chair and the observer's chair. */}
-      <FloorRug at={[into(4.9), zc - 0.4]} size={[4.2, 4.2]} color="#3c4142" />
-      <Desk at={desk} facing={facingCorridor} width={2.4} depth={0.95} top={marbleSurface()} />
-      <TaskChair at={[into(7.2), zc - 0.4]} facing={facingCorridor} fabric="#39424a" />
-      <VisitorChair
-        at={[VISITOR_SEATS['clinical-psychology'].x, VISITOR_SEATS['clinical-psychology'].z]}
-        facing={VISITOR_SEATS['clinical-psychology'].facing}
-        fabric={VISITOR_SEATS['clinical-psychology'].fabric}
-      />
-      <DeskObjects at={[desk[0], desk[1]]} y={0.78} facing={facingCorridor} />
+        {/* The workstation: desk, monitor, task chair and the observer's chair. */}
+        <FloorRug at={[into(4.9), zc - 0.4]} size={[4.4, 4.4]} color="#3c4142" />
+        <Desk at={desk} facing={facingCorridor} width={2.4} depth={0.95} top={marbleSurface()} />
+        <TaskChair at={[into(7.2), zc - 0.4]} facing={facingCorridor} fabric="#39424a" />
+        <VisitorChair
+          at={[VISITOR_SEATS['clinical-psychology'].x, VISITOR_SEATS['clinical-psychology'].z]}
+          facing={VISITOR_SEATS['clinical-psychology'].facing}
+          fabric={VISITOR_SEATS['clinical-psychology'].fabric}
+        />
 
-      {/* A monitor on the desk, angled to the psychologist and set to the side so
-          it does not hide her from the doorway. */}
-      <group position={[desk[0], 0.78, desk[1]]} rotation={[0, facingCorridor, 0]}>
-        <group position={[0.62, 0, 0]}>
-          <mesh material={darkWoodFor()} position={[0, 0.012, 0]} castShadow>
-            <boxGeometry args={[0.34, 0.024, 0.22]} />
-          </mesh>
-          <mesh material={darkWoodFor()} position={[0, 0.15, -0.02]} castShadow>
-            <boxGeometry args={[0.05, 0.28, 0.06]} />
-          </mesh>
-          <mesh material={litSurface('#e8f4f2', 0.9)} position={[0, 0.36, -0.04]} castShadow>
-            <boxGeometry args={[0.8, 0.48, 0.035]} />
-          </mesh>
-          <mesh material={litSurface('#9ad3c8', 0.6)} position={[0, 0.36, -0.058]}>
-            <planeGeometry args={[0.74, 0.42]} />
-          </mesh>
+        {/* A monitor on the desk, angled to the psychologist and set to the side so
+            it does not hide her from the doorway. */}
+        <group position={[desk[0], 0.78, desk[1]]} rotation={[0, facingCorridor, 0]}>
+          <group position={[0.62, 0, 0]}>
+            <mesh material={darkWoodFor()} position={[0, 0.012, 0]} castShadow>
+              <boxGeometry args={[0.34, 0.024, 0.22]} />
+            </mesh>
+            <mesh material={darkWoodFor()} position={[0, 0.15, -0.02]} castShadow>
+              <boxGeometry args={[0.05, 0.28, 0.06]} />
+            </mesh>
+            <mesh material={litSurface('#e8f4f2', 0.9)} position={[0, 0.36, -0.04]} castShadow>
+              <boxGeometry args={[0.8, 0.48, 0.035]} />
+            </mesh>
+            <mesh material={litSurface('#9ad3c8', 0.6)} position={[0, 0.36, -0.058]}>
+              <planeGeometry args={[0.74, 0.42]} />
+            </mesh>
+          </group>
         </group>
-      </group>
 
-      {/* Materials kept in order, and the professional library. */}
-      <DisplayShelf at={[into(7.3), zc + 3.2]} facing={inward} width={1.7} height={2.1} />
-      <ShelfUnit at={[into(4.4), zc + 4.06]} facing={Math.PI} width={1.9} height={2.1} detail={detail} />
-      <Plant at={[into(2.5), zc + 3.6]} scale={0.85} leaf="#7f9782" detail={detail} />
-      <Stool at={[into(3.6), zc + 2.4]} fabric="#8a8878" height={0.44} />
+        {/* Materials kept in order, and the professional library. */}
+        <DisplayShelf at={[into(7.3), zc + 3.2]} facing={inward} width={1.7} height={2.1} />
+        <ShelfUnit at={[into(4.4), zc + 4.06]} facing={Math.PI} width={1.9} height={2.1} detail={detail} />
+        <Plant at={[into(2.5), zc + 3.6]} scale={0.85} leaf="#7f9782" detail={detail} />
+        <Stool at={[into(3.6), zc + 2.4]} fabric="#8a8878" height={0.44} />
+        <WallClock at={[into(7.45), zc + 4.09]} y={2.42} facing={Math.PI} />
+        <Artwork at={[into(6.2), zc + 4.1]} facing={Math.PI} size={[0.7, 0.54]} accent="#9ab7c4" y={2.05} />
+        <Sculpture at={[into(7.2), zc - 2.8]} y={0.02} tone="ceramic" scale={1.05} />
+      </StaticBatch>
+
+      <DetailLod maxDistance={9}>
+        <StaticBatch key={`fine-${detail}`}>
+          <DeskObjects at={[desk[0], desk[1]]} y={0.78} facing={facingCorridor} />
+          <BookRow at={[into(7.16), zc + 3.65]} y={0.54} facing={inward} count={4} width={0.34} />
+        </StaticBatch>
+      </DetailLod>
 
       {frame.occupied && (
         <Avatar human="therapist" at={[into(7.25), zc - 0.4]} facing={facingCorridor} seat={0.5} animate={frame.active} />
@@ -1038,36 +1168,49 @@ function TraumaRoom({ frame }: { frame: Frame }) {
   const centre: Pair = [into(4.6), zc - 0.4];
   return (
     <group>
-      <Floor frame={frame} material={stoneFloor()} tile={1.6} />
+      <StaticBatch key={detail} chunkSize={4}>
+        <Floor frame={frame} material={stoneFloor()} tile={1.6} />
 
-      {/* Warm plaster, soft felt and one restrained work of nature. */}
-      <OuterFlanks frame={frame} material={plasterSurface('#cfc5b2')} reveal={frame.light} />
-      <Partition frame={frame} material={microcementSurface('#a9a390')} />
-      <Partition frame={frame} material={plasterSurface('#d4cbb9')} near />
-      <SlatWall frame={frame} at={[into(6.9), zc + 4.12]} facing={Math.PI} width={2.8} height={2.9} color="#b09a76" />
-      <Artwork at={[into(3.0), zc - 4.08]} facing={0} size={[1.3, 0.9]} accent={frame.accent} y={2.05} />
-      <Niche frame={frame} at={[into(6.4), zc - 4.1]} facing={0} />
-      <WallGlow frame={frame} at={[into(2.4), zc - 4.14]} facing={0} width={2.4} y={2.3} />
+        {/* Warm plaster, soft felt and one restrained work of nature. */}
+        <OuterFlanks frame={frame} material={plasterSurface('#cfc5b2')} reveal={frame.light} />
+        <Partition frame={frame} material={microcementSurface('#a9a390')} />
+        <Partition frame={frame} material={plasterSurface('#d4cbb9')} near />
+        <SlatWall frame={frame} at={[into(6.9), zc + 4.12]} facing={Math.PI} width={2.8} height={2.9} color="#b09a76" />
+        <Artwork at={[into(3.0), zc - 4.08]} facing={0} size={[1.3, 0.9]} accent={frame.accent} y={2.05} />
+        <Niche frame={frame} at={[into(6.4), zc - 4.1]} facing={0} />
+        <WallGlow frame={frame} at={[into(2.4), zc - 4.14]} facing={0} width={2.4} y={2.3} />
 
-      <Ceiling frame={frame} color="#e6dfcf" slot={{ x: into(4.6), z: zc - 0.4, width: 2.2, depth: 0.1 }} />
+        <Ceiling frame={frame} color="#e6dfcf" slot={{ x: into(4.6), z: zc - 0.4, width: 2.2, depth: 0.1 }} />
 
-      {/* Two generous seats, a low table and a woven rug: nothing loud. */}
-      <FloorRug at={centre} size={[3.6, 3.0]} color="#4f4a3f" />
-      <Sofa at={[centre[0], zc - 3.0]} facing={0} fabric="#6b6a5c" seats={2} />
-      <VisitorChair
-        at={[VISITOR_SEATS['trauma-grief'].x, VISITOR_SEATS['trauma-grief'].z]}
-        facing={VISITOR_SEATS['trauma-grief'].facing}
-        fabric={VISITOR_SEATS['trauma-grief'].fabric}
-      />
-      <Armchair at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} fabric="#6f6c5e" />
-      <CoffeeTable at={[centre[0], centre[1] + 0.3]} width={1.4} depth={0.8} />
-      <Bowl at={[centre[0], centre[1] + 0.3]} y={0.47} color="#e8dfc9" />
-      <Cushion at={[centre[0] + 2.7, centre[1] + 2.4]} facing={0.4} color="#a49a84" />
-      <FloorLamp at={[into(6.6), zc + 3.0]} color={frame.light} />
-      <Plant at={[into(2.4), zc - 3.4]} scale={1.0} leaf="#88a07f" detail={detail} />
-      <Console at={[into(7.3), zc + 3.6]} facing={inward} width={1.6} />
-      <ObjectGroup at={[into(7.3), zc + 3.6]} y={0.82} accent="#c8bda4" />
-      <Artwork at={[into(7.86), zc + 3.6]} facing={inward} size={[1.2, 0.85]} accent={frame.accent} y={2.1} />
+        {/* Two generous seats, a low table and a woven rug: nothing loud. */}
+        <FloorRug at={centre} size={[3.8, 3.2]} color="#4f4a3f" />
+        <Sofa at={[centre[0], zc - 3.0]} facing={0} fabric="#6b6a5c" seats={2} />
+        <VisitorChair
+          at={[VISITOR_SEATS['trauma-grief'].x, VISITOR_SEATS['trauma-grief'].z]}
+          facing={VISITOR_SEATS['trauma-grief'].facing}
+          fabric={VISITOR_SEATS['trauma-grief'].fabric}
+        />
+        <Armchair at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} fabric="#6f6c5e" />
+        <CoffeeTable at={[centre[0], centre[1] + 0.3]} width={1.4} depth={0.8} />
+        <Cushion at={[centre[0] + 2.7, centre[1] + 2.4]} facing={0.4} color="#a49a84" />
+        <Cushion at={[centre[0] - 1.2, centre[1] + 2.2]} facing={-0.3} color="#8f927e" />
+        <FloorLamp at={[into(6.6), zc + 3.0]} color={frame.light} />
+        <Plant at={[into(2.4), zc - 3.4]} scale={1.0} leaf="#88a07f" detail={detail} />
+        <Console at={[into(7.3), zc + 3.6]} facing={inward} width={1.6} />
+        <Artwork at={[into(7.86), zc + 3.6]} facing={inward} size={[1.2, 0.85]} accent={frame.accent} y={2.1} />
+        <ShelfUnit at={[into(2.6), zc + 4.06]} facing={Math.PI} width={1.6} height={1.9} detail={detail} />
+        <SideTable at={[into(6.2), zc + 2.3]} />
+        <BookRow at={[into(7.3), zc + 3.95]} y={0.82} facing={inward} count={4} width={0.38} />
+      </StaticBatch>
+
+      <DetailLod maxDistance={9}>
+        <StaticBatch key={`fine-${detail}`}>
+          <Bowl at={[centre[0], centre[1] + 0.3]} y={0.47} color="#e8dfc9" />
+          <ObjectGroup at={[into(7.3), zc + 3.6]} y={0.82} accent="#c8bda4" />
+          <TableLamp at={[into(6.2), zc + 2.3]} y={0.5} color={frame.light} />
+          <Sculpture at={[into(7.3), zc + 3.2]} y={0.82} tone="ceramic" scale={0.85} />
+        </StaticBatch>
+      </DetailLod>
 
       {frame.occupied && (
         <Avatar human="therapist" at={[centre[0] + 1.7, centre[1] + 1.4]} facing={-Math.PI / 2.2} seat={0.46} animate={frame.active} />
@@ -1097,9 +1240,12 @@ export function RoomInterior({ room, frame }: { room: RoomDefinition; frame: Fra
       {/* Every room meets its floor in a walnut skirting and a shadow gap, so
           no wall lands on the boards as a raw unfinished edge. The shared
           architecture adds crown, baseboards, pilasters and ambient occlusion. */}
-      <Skirting frame={frame} />
-      <RoomArchitecture room={room} frame={frame} />
+      <StaticBatch key={`${room.id}-arch`} chunkSize={4}>
+        <Skirting frame={frame} />
+        <RoomArchitecture room={room} frame={frame} />
+      </StaticBatch>
       <RoomBody room={room} frame={frame} />
+      {frame.active && room.id !== 'child-adolescent' && <WindowDaylight frame={frame} />}
     </>
   );
 }

@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ADAPTIVE_SCALE_MAX,
+  ADAPTIVE_SCALE_MIN,
   QUALITY_SETTINGS,
+  adaptivePixelRatio,
   initialQualityState,
+  nextAdaptiveScale,
   nextQualityState,
   renderPixelRatio,
 } from './quality';
@@ -76,4 +80,30 @@ test('mobile balanced keeps soft shadows with a smaller shadow map, and low stay
   assert.ok(QUALITY_SETTINGS.high.shadowMapSize > QUALITY_SETTINGS.balanced.shadowMapSize);
   assert.ok(QUALITY_SETTINGS.balanced.shadowMapSize >= QUALITY_SETTINGS.low.shadowMapSize);
   assert.equal(QUALITY_SETTINGS.accessible.shadows, false);
+});
+
+test('adaptive resolution keeps full ratio when within budget and settles when over budget', () => {
+  // 60 fps comfortably inside a 20 ms budget leaves the scale at full.
+  let scale = 1;
+  for (let index = 0; index < 8; index += 1) scale = nextAdaptiveScale(scale, 16, 20);
+  assert.equal(scale, ADAPTIVE_SCALE_MAX);
+  // A device missing the budget drops its scale, bounded by the floor.
+  let slow = 1;
+  for (let index = 0; index < 120; index += 1) slow = nextAdaptiveScale(slow, 45, 20);
+  assert.ok(slow < 1 && slow >= ADAPTIVE_SCALE_MIN);
+  // Once recovered, it climbs back up instead of staying locked low.
+  let recovered = slow;
+  for (let index = 0; index < 120; index += 1) recovered = nextAdaptiveScale(recovered, 12, 20);
+  assert.ok(recovered > slow && recovered <= ADAPTIVE_SCALE_MAX);
+  // Invalid measurements are ignored.
+  assert.equal(nextAdaptiveScale(0.8, Number.NaN, 16.7), 0.8);
+  assert.equal(nextAdaptiveScale(0.8, 20, 0), 0.8);
+});
+
+test('adaptive pixel ratio scales inside the device bounds without changing the profile contract', () => {
+  const base = renderPixelRatio('balanced', 2);
+  assert.ok(adaptivePixelRatio('balanced', 2, 1) === base);
+  assert.ok(adaptivePixelRatio('balanced', 2, 0.7) < base);
+  assert.ok(adaptivePixelRatio('balanced', 2, 0.01) >= 0.6);
+  assert.ok(adaptivePixelRatio('high', 2, 1) <= QUALITY_SETTINGS.high.dpr[1]);
 });

@@ -106,6 +106,48 @@ export function renderPixelRatio(profile: QualityProfile, devicePixelRatio: numb
   return Math.min(settings.dpr[1], Math.max(settings.dpr[0], device * settings.renderScale));
 }
 
+/**
+ * Adaptive resolution on top of the profile's base pixel ratio. It is a
+ * dynamic-resolution safety valve driven by measured frame time, not a global
+ * pixel-ratio cut: a device that holds the budget keeps its full profile ratio,
+ * while a device that misses it settles just under its own budget.
+ */
+export const ADAPTIVE_SCALE_MIN = 0.62;
+export const ADAPTIVE_SCALE_MAX = 1;
+
+export function adaptivePixelRatio(
+  profile: QualityProfile,
+  devicePixelRatio: number,
+  scale: number,
+): number {
+  const settings = QUALITY_SETTINGS[profile];
+  const base = renderPixelRatio(profile, devicePixelRatio);
+  const clampedScale = Math.max(ADAPTIVE_SCALE_MIN, Math.min(ADAPTIVE_SCALE_MAX, scale));
+  return Math.min(settings.dpr[1], Math.max(0.6, base * clampedScale));
+}
+
+export function nextAdaptiveScale(scale: number, avgFrameMs: number, targetMs: number): number {
+  if (!Number.isFinite(avgFrameMs) || avgFrameMs <= 0 || !Number.isFinite(targetMs) || targetMs <= 0) {
+    return scale;
+  }
+  const ratio = avgFrameMs / targetMs;
+  if (ratio > 1.12) {
+    const drop = Math.min(0.07, (ratio - 1) * 0.1);
+    return Math.max(ADAPTIVE_SCALE_MIN, scale - drop);
+  }
+  if (ratio < 0.74) {
+    const rise = Math.min(0.035, (0.74 - ratio) * 0.05);
+    return Math.min(ADAPTIVE_SCALE_MAX, scale + rise);
+  }
+  return scale;
+}
+
+export const ADAPTIVE_TARGET_MS: Record<Exclude<QualityProfile, 'accessible'>, number> = {
+  high: 16.7,
+  balanced: 20,
+  low: 33.3,
+};
+
 /** How long each performance window lasts before the profile may change. */
 export const QUALITY_SAMPLE_SECONDS = 2;
 const DOWNGRADE_FPS = 48;
