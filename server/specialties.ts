@@ -738,7 +738,7 @@ export function specialtyPrompt(
       : `Noor active specialty: ${name}. Noor remains the same one companion; this is only her specialty configuration.`,
     `${fa ? 'دامنه' : 'Scope'}: ${profile.scope[lang]}`,
     `${fa ? 'رویکردهای شواهدمحور' : 'Evidence-informed approaches'}:\n${list(profile.approaches, lang, 4)}`,
-    `${fa ? 'تمرکز ارزیابی (فقط آنچه را که نمی‌دانی بپرس و هر بار یک پرسش)' : 'Assessment focus (ask only what is not already known, one question at a time)'}:\n${list(profile.assessment, lang, 6)}`,
+    `${fa ? 'تمرکز ارزیابی (فقط آنچه را که نمی‌دانی بپرس و هر بار یک پرسش)' : 'Assessment focus (ask only what is not already known, one question at a time)'}:\n${list(profile.assessment, lang, 7)}`,
     `${fa ? 'ساختار گفت‌وگو' : 'Interview structure'}:\n${list(profile.interview, lang, 2)}`,
     `${fa ? 'مداخله‌های مجاز' : 'Allowed interventions'}:\n${list(profile.interventions, lang, 4)}`,
     bands,
