@@ -228,7 +228,7 @@ and 3 exceeded the 25 s bound and returned 503.
 | Item | Status | Note |
 |---|---|---|
 | Model calls over 25 s on Workers AI free tier (4 of 72 in runs 2 and 3) | FAIL for single-shot reliability; 503 + retry is the mitigation | Needs paid capacity or AI Gateway queueing to raise the ceiling; free tier alone is not reliable enough for a clinical service |
-| Real Persian voice output on this iPhone | FAIL (device capability) | 0 of 70 voices; the page now says so and disables read-aloud; needs Persian voices installed or a server voice, which costs money |
+| Real Persian voice output on this iPhone | SUPERSEDED (2026-12-31) | This audit row described 0 of 70 device voices. A free keyless server voice now exists (`fa-IR-DilaraNeural`, Microsoft Edge neural voice) through Worker `/tts` (`configured:true` on live `/tts/status`); the text/browser warning stays only as fallback. Device listening/pronunciation still needs confirmation on a phone (`docs/noor-persian-tts-report.md`) |
 | Real microphone recognition | NOT TESTED | Permission refused on this device; must be tried on a device where the user allows it |
 | Lip sync and blinking in a picture | NOT TESTED | State/timing driven, not phoneme-exact |
 | Model wording: English glosses and typos in three answers | OPEN | Prompt/temperature tuning; clinical reviewer should read them |

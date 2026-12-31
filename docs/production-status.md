@@ -1,6 +1,6 @@
 # RavanPlus production status
 
-Last updated: 2026-12-31 (D1 binding live since `b17096d`; booking status lookup and calendar export on `0af1693`; Noor master mission on `e557199`; Noor phase 2 on `e64e341`; Noor phase 3 on `419540a`; Persian TTS fix and server voice adapter on `a1dc18f`). Production persistence report: `docs/production-persistence-report.md`. Noor master mission report: `docs/noor-master-mission-report.md`. Noor phase 2 report: `docs/noor-phase2-report.md`. Noor phase 3 report: `docs/noor-phase3-report.md`. Persian TTS report: `docs/noor-persian-tts-report.md`.
+Last updated: 2026-12-31 (D1 binding live since `b17096d`; booking status lookup and calendar export on `0af1693`; Noor master mission on `e557199`; Noor phase 2 on `e64e341`; Noor phase 3 on `419540a`; Persian TTS fix and server voice adapter on `a1dc18f`; keyless Persian female Edge voice activated in the Worker on `a43f98d`/`a9c2d1d`). Production persistence report: `docs/production-persistence-report.md`. Noor master mission report: `docs/noor-master-mission-report.md`. Noor phase 2 report: `docs/noor-phase2-report.md`. Noor phase 3 report: `docs/noor-phase3-report.md`. Persian TTS report: `docs/noor-persian-tts-report.md`.
 
 ## Deployment URLs
 
@@ -47,9 +47,13 @@ Owner runbook with exact steps: **`docs/owner-actions.md`**.
 3. **MetaHuman replacement is planned, not integrated.**
    - Requires a desktop workstation with Unreal Engine 5.6+ and the MetaHuman Creator plugin; see
      `docs/noor-metahuman-pipeline.md`. Rocketbox remains the working fallback.
-4. **Petros multimodal audio/image input is not integrated.**
+4. **Petros has no TTS endpoint.**
    - Petros documents media content parts (`input_audio`, `image_url`, `video_url`) but no STT/TTS
-     endpoint; Noor voice remains browser `SpeechRecognition` / `SpeechSynthesis`.
+     endpoint (`/v1/models` lists only `petros-auto`). Noor's server voice is therefore the keyless
+     free Microsoft Edge read-aloud neural voice (`fa-IR-DilaraNeural`, Persian female) through
+     Worker `/tts`; browser `SpeechRecognition` / `SpeechSynthesis` remain as fallback. An
+     OpenAI-compatible or future Petros TTS can replace it through Worker variables only. See
+     `docs/noor-persian-tts-report.md`.
 5. **Pre-existing clinical governance observation (mitigated).**
    - The unrestricted withdrawal keyword `تند می‌زند` could screen an ordinary "heart beating
      fast" anxiety message as withdrawal. Since `b17096d` it only screens when combined with
@@ -74,6 +78,7 @@ Owner runbook with exact steps: **`docs/owner-actions.md`**.
 | **Live account/session persistence** | **PASS LIVE** — production verification workflow at `0af1693` (job `163922514272`, 22/22): `/session` 200, profile save/read, conversation save/recovery, Petros case summary 200, consent share to `hatami` and revoke, account export, account deletion cleanup |
 | Booking status lookup and calendar export | Code on `0af1693` — `POST /api/requests/status` (reference + mobile, returns public booking only), receipt status refresh and `.ics` download with unit tests; live endpoints still 503 until `CLINIC_CONTACT_KEY`/`CLINIC_API_TOKEN` are set |
 | Voice compatibility | PASS for tests/UI — browser-only speech unchanged; voice tests pass; no physical-device test |
+| Real Persian female server voice | PASS (server-side, `a9c2d1d`) — `/tts/status` reports `configured:true, provider:"edge", voice:"fa-IR-DilaraNeural"`; `POST /tts` returns real MP3 (`audio/mpeg`, 24,480 bytes for the test sentence); `/health` reports `tts:true`. Not yet heard on a physical iPhone/Android device |
 | Playwright E2E | Running/pending on `0af1693`; earlier round ran at `b17096d`; persistence locator ambiguity fixed in `f608867` |
 | Visual regression shots | Running/pending on `0af1693`; passed at `79f2ea6` (job `163863427721`, 10m43s) |
 | Live conversation / clinical audit / model evaluation workflows | Code migrated to Petros; long live workflows not run here |
