@@ -803,6 +803,20 @@ test('case summaries, corrections, consent sharing and therapist revocation are 
   };
   const therapistA = await login(code1, '198.51.103.1');
   const therapistB = await login(code2, '198.51.103.2');
+  const noTherapist = await worker.fetch(
+    new Request('https://worker.test/therapist/cases'),
+    env,
+  );
+  assert.equal(noTherapist.status, 401);
+  const badCode = await worker.fetch(
+    new Request('https://worker.test/therapist/session', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.103.3' },
+      body: JSON.stringify({ code: 'wrong-access-code' }),
+    }),
+    env,
+  );
+  assert.equal(badCode.status, 401);
 
   const casesA = await worker.fetch(
     new Request('https://worker.test/therapist/cases', { headers: { cookie: therapistA } }),
