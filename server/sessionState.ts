@@ -29,6 +29,8 @@ export interface SessionState {
   };
   /** The assistant's recent questions, bounded and de-duplicated. */
   askedQuestions: string[];
+  /** How many user messages (including this one) the memory was built from. */
+  userTurns: number;
 }
 
 const THEME_PATTERNS: Record<keyof SessionState['themes'], RegExp> = {
@@ -80,7 +82,7 @@ export function sessionStateFor(
     asked.push(question);
     if (asked.length >= 3) break;
   }
-  return { age, ageGroup: ageGroupOf(age), themes, askedQuestions: asked };
+  return { age, ageGroup: ageGroupOf(age), themes, askedQuestions: asked, userTurns: userTexts.length };
 }
 
 /**
@@ -116,13 +118,20 @@ export function sessionStatePrompt(state: SessionState, lang: Lang): string | nu
         : `Themes already raised: ${present.map((key) => themeNames[key].en).join(', ')}.`,
     );
   }
-  if (known.length === 0 && state.askedQuestions.length === 0) return null;
+  if (known.length === 0 && state.askedQuestions.length === 0 && state.userTurns < 2) return null;
   const lines: string[] = [
     fa
       ? 'حافظهٔ همین گفت‌وگو (فقط چیزی را که فرد گفته به کار ببر و از خودت نساز):'
       : 'Memory of this conversation (use only what the person said; invent nothing):',
     ...known.map((entry) => `- ${entry}`),
   ];
+  if (state.userTurns >= 2) {
+    lines.push(
+      fa
+        ? '- اگر گفتهٔ تازه با چیزی که قبلاً گفته ناسازگار است، با ملایمت و بدون بازجویی بپرس کدام را می‌گوید.'
+        : '- If the new statement conflicts with something said earlier, gently check which is meant without interrogating.',
+    );
+  }
   if (state.askedQuestions.length > 0) {
     lines.push(
       fa

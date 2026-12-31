@@ -193,6 +193,34 @@ const historyOf = (value: unknown): Turn[] => {
     .map((turn) => ({ role: turn.role, content: turn.content.slice(0, 600) }));
 };
 
+/**
+ * Older stored turns of this session, used only for session memory, specialty
+ * routing and focus cues. Scoped to the session's own user id; a failure here
+ * never blocks an answer, it just falls back to the recent client history.
+ */
+const storedHistoryOf = async (
+  env: Env,
+  userId: string,
+  conversationId: string | null,
+): Promise<Turn[]> => {
+  if (!env.DB || !conversationId) return [];
+  try {
+    const rows = await env.DB.prepare(
+      'SELECT sender, text FROM messages WHERE conversation_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 40',
+    )
+      .bind(conversationId, userId)
+      .all<{ sender: string; text: string }>();
+    return (rows.results ?? [])
+      .reverse()
+      .map((row) => ({
+        role: row.sender === 'user' ? ('user' as const) : ('assistant' as const),
+        content: String(row.text ?? '').slice(0, 600),
+      }));
+  } catch {
+    return [];
+  }
+};
+
 const readJson = async (
   request: Request,
 ): Promise<{ ok: true; record: Record<string, unknown> } | { ok: false; status: number; problem: string }> => {
@@ -1505,10 +1533,16 @@ export default {
       });
     }
 
+    const recentHistory = historyOf(record.history);
+    let contextHistory = recentHistory;
+    if (session && env.DB && conversationId && surface !== 'academy') {
+      const stored = await storedHistoryOf(env, session.user.id, conversationId);
+      if (stored.length > 0) contextHistory = stored;
+    }
     const messages =
       surface === 'academy'
-        ? buildAcademyMessages(cleaned, lang, historyOf(record.history), academyMode)
-        : buildMessages(cleaned, lang, historyOf(record.history), room);
+        ? buildAcademyMessages(cleaned, lang, recentHistory, academyMode)
+        : buildMessages(cleaned, lang, recentHistory, room, contextHistory);
     const modelUsed = gateway.model;
 
     if (streamRequested) {

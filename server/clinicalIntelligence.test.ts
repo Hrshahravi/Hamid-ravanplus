@@ -349,4 +349,28 @@ test('text and streaming voice share one deterministic clinical prompt', () => {
   assert.ok(a[0].content.includes('سوگ و فقدان بزرگسال'));
   assert.ok(a[0].content.includes('سرنخ سوگ'));
   assert.ok(a[0].content.includes('دانش زمینه‌ای تخصصی'));
+  // The shared rules now separate screening from diagnosis and keep replies concise.
+  assert.ok(a[0].content.includes('screening and preparation for care, not a diagnostic assessment'));
+  assert.ok(a[0].content.includes('at most one focused question'));
+});
+
+test('older session history keeps specialty and memory while the model still gets only six turns', () => {
+  const contextHistory = [
+    { role: 'user' as const, content: 'پسرم هشت ساله است و مادرش را از دست داده است.' },
+    ...Array.from({ length: 8 }, (_, index) => [
+      { role: (index % 2 === 0 ? 'assistant' : 'user') as 'assistant' | 'user', content: `turn ${index}` },
+    ]).flat(),
+  ];
+  const recent = contextHistory.slice(-6);
+  const messages = buildMessages('چه کار کنم؟', 'fa', recent, 'child-adolescent', contextHistory);
+  const system = messages[0].content;
+  assert.ok(system.includes('سوگ کودک و نوجوان'));
+  assert.ok(system.includes('راهنمای متناسب با مرحلهٔ رشدی'));
+  assert.ok(system.includes('سن گفته‌شده: 8 سال'));
+  // Six recent turns plus the new message; the older context never enlarges the prompt history.
+  assert.equal(messages.length, 1 + 6 + 1);
+  const state = sessionStateFor('چه کار کنم؟', contextHistory);
+  assert.equal(state.userTurns >= 2, true);
+  const prompt = sessionStatePrompt(state, 'fa') ?? '';
+  assert.match(prompt, /ناسازگار/);
 });
