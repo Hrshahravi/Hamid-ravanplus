@@ -46,7 +46,7 @@ function stubProvider(
 test('without a configured provider the voice is honestly unavailable and not an AI error', async () => {
   const status = await worker.fetch(new Request('https://worker.test/tts/status'), envWith());
   assert.equal(status.status, 200);
-  assert.deepEqual(await status.json(), { ok: true, configured: false, provider: null });
+  assert.deepEqual(await status.json(), { ok: true, configured: false, provider: null, voice: null });
 
   const speech = await worker.fetch(
     new Request('https://worker.test/tts', {
@@ -83,7 +83,12 @@ test('a configured provider returns audio bytes with CORS and validates the sent
   });
 
   const status = await worker.fetch(new Request('https://worker.test/tts/status'), env);
-  assert.deepEqual(await status.json(), { ok: true, configured: true, provider: 'openai-compatible' });
+  assert.deepEqual(await status.json(), {
+    ok: true,
+    configured: true,
+    provider: 'openai-compatible',
+    voice: 'fa-female',
+  });
   const health = await worker.fetch(new Request('https://worker.test/health'), env);
   assert.equal(((await health.json()) as { tts?: boolean }).tts, true);
   assert.equal(JSON.stringify(await (await worker.fetch(new Request('https://worker.test/health'), env)).json()).includes('secret-tts-key'), false);
@@ -129,6 +134,20 @@ test('a configured provider returns audio bytes with CORS and validates the sent
     env,
   );
   assert.equal(long.status, 422);
+});
+
+test('an edge-configured deployment reports the real Persian female voice without any key', async () => {
+  const env = envWith({ TTS_PROVIDER: 'edge' });
+  const status = await worker.fetch(new Request('https://worker.test/tts/status'), env);
+  assert.equal(status.status, 200);
+  assert.deepEqual(await status.json(), {
+    ok: true,
+    configured: true,
+    provider: 'edge',
+    voice: 'fa-IR-DilaraNeural',
+  });
+  const health = await worker.fetch(new Request('https://worker.test/health'), env);
+  assert.equal(((await health.json()) as { tts?: boolean }).tts, true);
 });
 
 test('a provider error is reported as a speech failure with a clear kind', async (t) => {

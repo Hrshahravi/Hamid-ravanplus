@@ -110,6 +110,7 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   CLINIC_API_TOKEN?: string;
   CLINIC_CONTACT_KEY?: string;
+  TTS_PROVIDER?: string;
   TTS_PROVIDER_URL?: string;
   TTS_PROVIDER_PATH?: string;
   TTS_MODEL?: string;

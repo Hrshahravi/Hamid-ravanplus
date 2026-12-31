@@ -37,3 +37,10 @@ ALLOWED_ORIGIN = "https://hrshahravi.github.io"
 PETROS_MODEL = "petros-auto"
 # Optional: https://aigameria.com/v1 is the documented alternative host.
 PETROS_BASE_URL = "https://aipetros.xyz/v1"
+# The clinic server voice: the keyless Microsoft Edge read-aloud neural voice
+# (free, no key or account). Petros documents no TTS endpoint; to use Petros or
+# another OpenAI-compatible TTS later, set TTS_PROVIDER = "openai-compatible"
+# and the TTS_PROVIDER_URL / TTS_VOICE_FA settings instead.
+TTS_PROVIDER = "edge"
+TTS_VOICE_FA = "fa-IR-DilaraNeural"
+TTS_VOICE_EN = "en-US-AriaNeural"

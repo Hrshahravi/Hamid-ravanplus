@@ -34,9 +34,85 @@ test('the server voice stays unconfigured unless a valid https provider URL is s
   assert.equal(defaults.apiKey, '');
   assert.equal(ttsStatus(null).configured, false);
   const status = ttsStatus(config);
-  assert.deepEqual(status, { ok: true, configured: true, provider: 'openai-compatible' });
+  assert.deepEqual(status, {
+    ok: true,
+    configured: true,
+    provider: 'openai-compatible',
+    voice: 'fa-female',
+  });
   assert.equal(JSON.stringify(status).includes('tts-secret-value'), false);
   assert.equal(JSON.stringify(status).includes('tts.example'), false);
+});
+
+test('the keyless edge provider is configured by its provider name without a URL or key', () => {
+  const config = readTtsConfig({ TTS_PROVIDER: 'edge' })!;
+  assert.equal(config.provider, 'edge');
+  assert.equal(config.voiceFa, 'fa-IR-DilaraNeural');
+  assert.equal(config.voiceEn, 'en-US-AriaNeural');
+  assert.equal(config.apiKey, '');
+  const status = ttsStatus(config);
+  assert.deepEqual(status, {
+    ok: true,
+    configured: true,
+    provider: 'edge',
+    voice: 'fa-IR-DilaraNeural',
+  });
+  const custom = readTtsConfig({
+    TTS_PROVIDER: 'Edge',
+    TTS_VOICE_FA: 'fa-IR-DilaraNeural',
+    TTS_VOICE_EN: 'en-US-AvaNeural',
+  })!;
+  assert.equal(custom.voiceEn, 'en-US-AvaNeural');
+  assert.equal(readTtsConfig({ TTS_PROVIDER: 'openai-compatible' }), null);
+});
+
+test('an edge-configured adapter speaks through the Edge websocket and returns audio', async () => {
+  const config = readTtsConfig({ TTS_PROVIDER: 'edge' })!;
+  const listeners = new Map<string, Array<(event: { data?: unknown; code?: number }) => void>>();
+  const sent: string[] = [];
+  const socket = {
+    accept() {},
+    send(data: string) {
+      sent.push(data);
+    },
+    close() {},
+    addEventListener(type: string, listener: (event: { data?: unknown; code?: number }) => void) {
+      const list = listeners.get(type) ?? [];
+      list.push(listener);
+      listeners.set(type, list);
+    },
+  };
+  const headers = (text: string) => new TextEncoder().encode(text);
+  const headerBytes = headers('Path:audio\r\nContent-Type:audio/mpeg\r\n');
+  const payload = new Uint8Array([0xff, 0xfb, 0x90, 0x00]);
+  const frame = new Uint8Array(2 + headerBytes.length + payload.length);
+  frame[0] = headerBytes.length >> 8;
+  frame[1] = headerBytes.length & 0xff;
+  frame.set(headerBytes, 2);
+  frame.set(payload, 2 + headerBytes.length);
+  let seenUrl = '';
+  const emit = (type: string, event: { data?: unknown; code?: number }) => {
+    for (const listener of listeners.get(type) ?? []) listener(event);
+  };
+  const fetcher = (async (url: string | URL | Request) => {
+    seenUrl = String(url);
+    return { status: 101, webSocket: socket } as unknown as Response;
+  }) as typeof fetch;
+  const pending = synthesizeSpeech(config, 'سلام', 'fa', { fetcher });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  emit('message', { data: frame.buffer });
+  emit('message', { data: 'Path:turn.end\r\n\r\n' });
+  const result = await pending;
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual([...result.audio], [0xff, 0xfb, 0x90, 0x00]);
+    assert.equal(result.contentType, 'audio/mpeg');
+  }
+  assert.match(seenUrl, /^https:\/\/speech\.platform\.bing\.com\/consumer\/speech\/synthesize\/readaloud\/edge\/v1\?/);
+  assert.match(seenUrl, /Sec-MS-GEC-Version=2-143\.0\.3650\.75/);
+  assert.equal(sent.length, 2);
+  assert.match(sent[0], /Path:speech\.config/);
+  assert.match(sent[1], /<voice name='fa-IR-DilaraNeural'>/);
 });
 
 test('the provider request is OpenAI-compatible and keeps the key in the header only', () => {

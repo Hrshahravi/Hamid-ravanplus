@@ -2,24 +2,36 @@
  * The server-side Persian voice adapter.
  *
  * The browser's installed voices vary by device and are sometimes missing
- * entirely. This module is a provider-independent TTS adapter that speaks the
- * common OpenAI-compatible audio/speech shape:
+ * entirely. This module is a provider-independent TTS adapter with two
+ * providers chosen by Worker variables:
  *
- *   POST <TTS_PROVIDER_URL><TTS_PROVIDER_PATH>
- *   { "model": "...", "input": "متن", "voice": "...", "response_format": "mp3",
- *     "language": "fa" }
- *   -> audio bytes, or a JSON body with base64 audio.
+ *  - `edge` (default in this deployment): the keyless Microsoft Edge
+ *    read-aloud neural voice (fa-IR-DilaraNeural, Persian female), through
+ *    `server/edgeTts.ts`. No key, account or paid service is involved.
+ *  - `openai-compatible`: any TTS service speaking the common OpenAI
+ *    audio/speech shape (for example a future Petros TTS endpoint):
+ *
+ *      POST <TTS_PROVIDER_URL><TTS_PROVIDER_PATH>
+ *      { "model": "...", "input": "متن", "voice": "...", "response_format": "mp3",
+ *        "language": "fa" }
+ *      -> audio bytes, or a JSON body with base64 audio.
  *
  * It is configured only from Worker secrets/variables and is never called from
- * the browser directly. With no TTS_PROVIDER_URL the Worker reports the server
- * voice as not configured (HTTP 503) and the app falls back to the browser's
- * Persian voice (or written answers). No paid service or key is added by
- * itself; the operator chooses and authorises the endpoint.
+ * the browser directly. With no provider configured the Worker reports the
+ * server voice as unavailable (HTTP 503) and the app falls back to the
+ * browser's Persian voice (or written answers).
  */
+import {
+  EDGE_DEFAULT_VOICE_EN,
+  EDGE_DEFAULT_VOICE_FA,
+  synthesizeEdgeSpeech,
+} from './edgeTts.ts';
+
 export type TtsLang = 'fa' | 'en';
+export type TtsProvider = 'edge' | 'openai-compatible';
 
 export interface TtsConfig {
-  provider: 'openai-compatible';
+  provider: TtsProvider;
   baseUrl: string;
   path: string;
   model: string;
@@ -30,6 +42,7 @@ export interface TtsConfig {
 }
 
 export interface TtsEnv {
+  TTS_PROVIDER?: string;
   TTS_PROVIDER_URL?: string;
   TTS_PROVIDER_PATH?: string;
   TTS_MODEL?: string;
@@ -57,6 +70,21 @@ function normalizedPath(raw: string | undefined): string {
 /** Reads the adapter configuration from Worker settings; null means not configured. */
 export function readTtsConfig(env: TtsEnv | Record<string, string | undefined>): TtsConfig | null {
   const values = env as Record<string, string | undefined>;
+  const provider = (values.TTS_PROVIDER ?? '').trim().toLowerCase();
+  if (provider === 'edge') {
+    const voiceFa = (values.TTS_VOICE_FA ?? '').trim() || EDGE_DEFAULT_VOICE_FA;
+    const voiceEn = (values.TTS_VOICE_EN ?? '').trim() || EDGE_DEFAULT_VOICE_EN;
+    return {
+      provider: 'edge',
+      baseUrl: '',
+      path: '',
+      model: 'edge-neural',
+      voiceFa,
+      voiceEn,
+      apiKey: '',
+      responseFormat: 'mp3',
+    };
+  }
   const raw = (values.TTS_PROVIDER_URL ?? '').trim().replace(/\/+$/, '');
   if (!raw) return null;
   if (!/^https:\/\/[a-z0-9.-]+(\/|$)/i.test(raw)) return null;
@@ -177,6 +205,17 @@ export async function synthesizeSpeech(
       problem: clean ? `The text is longer than ${TTS_MAX_TEXT} characters.` : 'The text is empty.',
     };
   }
+  if (config.provider === 'edge') {
+    const result = await synthesizeEdgeSpeech({
+      text: clean,
+      lang,
+      voice: lang === 'fa' ? config.voiceFa : config.voiceEn,
+      fetcher: options.fetcher,
+      timeoutMs: options.timeoutMs,
+      signal: options.signal,
+    });
+    return result.ok ? result : { ok: false, kind: result.kind, status: result.status, problem: result.problem };
+  }
   const fetcher = options.fetcher ?? fetch;
   const controller = new AbortController();
   let timedOut = false;
@@ -283,10 +322,12 @@ export function ttsStatus(config: TtsConfig | null): {
   ok: true;
   configured: boolean;
   provider: string | null;
+  voice: string | null;
 } {
   return {
     ok: true,
     configured: Boolean(config),
     provider: config ? config.provider : null,
+    voice: config ? config.voiceFa : null,
   };
 }
