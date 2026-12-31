@@ -22,6 +22,7 @@ import { EXTRA_STRINGS } from '../i18n/extra';
 import { localizeMood } from '../i18n/translations';
 import { LocaleCode, MoodId } from '../types/mindsync';
 import { CHECKIN_NOTE_MAX, computeStreak, lastNDays, toDateKey, parseDateKey } from '../utils/checkIn';
+import { WeeklyReview } from './WeeklyReview';
 
 const MOOD_ICONS: Record<MoodId, typeof Sun> = {
   radiant: Sun,
@@ -51,6 +52,16 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
   const [consent, setConsent] = useState(false);
   const [exported, setExported] = useState(false);
   const [vaultBusy, setVaultBusy] = useState(false);
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
+
+  const startTodayCheckIn = () => {
+    setWeeklyOpen(false);
+    window.setTimeout(() => {
+      const el = document.getElementById('daily-check-in');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el?.focus({ preventScroll: true });
+    }, 60);
+  };
 
   const now = new Date();
   const todayKey = toDateKey(now);
@@ -135,6 +146,7 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
           : '';
 
   return (
+    <>
     <section
       id="daily-check-in"
       tabIndex={-1}
@@ -169,6 +181,15 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
             <Flame aria-hidden="true" className="h-3.5 w-3.5 text-amber-300" />
             {t.streak(streak)}
           </span>
+          <button
+            type="button"
+            onClick={() => setWeeklyOpen(true)}
+            data-testid="open-weekly-review"
+            className="liquid-pill inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium text-sky-100 hover:bg-white/15"
+          >
+            <CalendarCheck aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+            {lang === 'fa' ? 'مرور هفتگی' : 'Weekly review'}
+          </button>
         </div>
       </div>
 
@@ -454,6 +475,16 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
         <p className="text-[11px] leading-relaxed text-slate-500">{t.vaultPrivacy}</p>
       </div>
     </section>
+    {weeklyOpen && (
+      <WeeklyReview
+        lang={lang}
+        entries={entries}
+        locked={checkIn.vault === 'locked'}
+        onStartCheckIn={startTodayCheckIn}
+        onClose={() => setWeeklyOpen(false)}
+      />
+    )}
+    </>
   );
 }
 

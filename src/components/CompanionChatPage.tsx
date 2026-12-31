@@ -27,6 +27,7 @@ import type { ChatMessage, LocaleCode } from '../types/mindsync';
 import { DoctorHologram, type HologramState } from '../three/doctor/DoctorHologram';
 import { useSpeechVoice } from '../voice/useSpeechVoice';
 import { missingVoiceNote, voiceProblem } from '../voice/persianVoice';
+import { VoicePicker } from './VoicePicker';
 
 /*
  * The companion's own page.
@@ -474,6 +475,7 @@ export function CompanionChatPage({
                 </span>
               </button>
             </div>
+            <VoicePicker lang={lang} voice={voice} />
             <p className="text-[11px] leading-relaxed text-slate-400">
               {fa
                 ? 'صدا فقط از مرورگر همین دستگاه استفاده می‌کند؛ گفتار به سرویس دیگری فرستاده نمی‌شود. پاسخ‌ها همان پاسخ‌های گفت‌وگوی متنی‌اند.'

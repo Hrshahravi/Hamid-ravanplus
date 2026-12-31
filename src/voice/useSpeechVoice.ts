@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocaleCode } from '../types/mindsync';
-import { pickVoice, speechLocale, voiceProblem, missingVoiceNote } from './persianVoice';
+import { speechLocale, voiceProblem, missingVoiceNote, chosenVoice, voicesFor, readVoiceChoice, writeVoiceChoice } from './persianVoice';
 import { visemeAt, visemeAtElapsed, type AvatarViseme } from './avatarVisemes';
 
 /*
@@ -77,6 +77,12 @@ export interface SpeechVoiceApi {
   problem: string | null;
   /** The voice the browser reads with, or null when it has none for this language. */
   voiceName: string | null;
+  /** The voices this device offers for the reading language. */
+  voices: { name: string; lang: string }[];
+  /** The visitor's remembered choice, when the device still has it. */
+  chosenVoiceName: string | null;
+  chooseVoice: (name: string) => void;
+  previewVoice: (name: string) => void;
   /** The mouth shape for the character being spoken; rest when silent. */
   viseme: AvatarViseme;
   /** True once the browser has listed its voices and none matches Persian. */
@@ -96,6 +102,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   const [interim, setInterim] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [voiceName, setVoiceName] = useState<string | null>(null);
+  const [voiceList, setVoiceList] = useState<{ name: string; lang: string }[]>([]);
   const [voiceCount, setVoiceCount] = useState(0);
   const [viseme, setViseme] = useState<AvatarViseme>('rest');
 
@@ -103,6 +110,8 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   const onFinalRef = useRef<((text: string) => void) | null>(null);
   const visemeTimer = useRef<number | null>(null);
   const speechToken = useRef(0);
+  /** The visitor's stored voice name for this language, read from this device only. */
+  const preferredVoice = useRef<string | null>(readVoiceChoice(lang));
 
   const clearVisemeTimer = useCallback(() => {
     if (visemeTimer.current !== null) {
@@ -118,6 +127,10 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     setSynthesisSupported(synthesisAvailable());
   }, []);
 
+  useEffect(() => {
+    preferredVoice.current = readVoiceChoice(lang);
+  }, [lang]);
+
   // Read the browser's voice list, and again when it finishes loading.
   useEffect(() => {
     if (!synthesisAvailable()) return;
@@ -125,7 +138,8 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     const read = () => {
       const voices = synth.getVoices();
       setVoiceCount(voices.length);
-      setVoiceName(pickVoice(voices, locale)?.name ?? null);
+      setVoiceList(voicesFor(voices, locale).map((voice) => ({ name: voice.name, lang: voice.lang })));
+      setVoiceName(chosenVoice(voices, locale, preferredVoice.current)?.name ?? null);
     };
     read();
     synth.addEventListener('voiceschanged', read);
@@ -211,7 +225,8 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
        */
       const voices = synth.getVoices();
       setVoiceCount(voices.length);
-      const picked = pickVoice(voices, locale);
+      setVoiceList(voicesFor(voices, locale).map((voice) => ({ name: voice.name, lang: voice.lang })));
+      const picked = chosenVoice(voices, locale, preferredVoice.current);
       setVoiceName(picked ? picked.name : null);
       if (!picked && voices.length > 0) {
         setSpeaking(false);
@@ -265,6 +280,61 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
         }
       };
       synth.speak(utterance);
+    },
+    [lang, locale, clearVisemeTimer],
+  );
+
+  const chooseVoice = useCallback(
+    (name: string) => {
+      if (!synthesisAvailable()) return;
+      preferredVoice.current = name;
+      writeVoiceChoice(lang, name);
+      const voices = window.speechSynthesis.getVoices();
+      const picked = chosenVoice(voices, locale, preferredVoice.current);
+      setVoiceName(picked ? picked.name : null);
+      setProblem(null);
+      speechToken.current += 1;
+      clearVisemeTimer();
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      setViseme('rest');
+    },
+    [lang, locale, clearVisemeTimer],
+  );
+
+  /** Reads one short sentence with the named voice, without changing the choice. */
+  const previewVoice = useCallback(
+    (name: string) => {
+      if (!synthesisAvailable()) return;
+      const synth = window.speechSynthesis;
+      const voice = voicesFor(synth.getVoices(), locale).find((entry) => entry.name === name);
+      if (!voice) return;
+      synth.cancel();
+      speechToken.current += 1;
+      const token = speechToken.current;
+      clearVisemeTimer();
+      setSpeaking(false);
+      setViseme('rest');
+      const sample =
+        lang === 'fa'
+          ? 'سلام، این صدای خواندن پاسخ‌هاست.'
+          : 'Hello, this is the voice that reads answers.';
+      const utterance = new window.SpeechSynthesisUtterance(sample);
+      utterance.lang = locale;
+      utterance.voice = voice;
+      utterance.rate = 0.95;
+      utterance.onerror = (event) => {
+        if (speechToken.current !== token) return;
+        const reason = (event as SpeechSynthesisErrorEvent).error;
+        if (reason !== 'interrupted' && reason !== 'canceled') {
+          setProblem(voiceProblem('synthesis', lang));
+        }
+      };
+      try {
+        synth.speak(utterance);
+      } catch {
+        setProblem(voiceProblem('synthesis', lang));
+      }
     },
     [lang, locale, clearVisemeTimer],
   );
@@ -353,6 +423,10 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     interim,
     problem,
     voiceName,
+    voices: voiceList,
+    chosenVoiceName: voiceName,
+    chooseVoice,
+    previewVoice,
     viseme,
     missingVoice: synthesisSupported && lang === 'fa' && voiceCount > 0 && voiceName === null,
     startListening,

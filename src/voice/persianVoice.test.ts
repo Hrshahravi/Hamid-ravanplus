@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  chosenVoice,
   isPersianVoice,
   missingVoiceNote,
+  parseVoiceChoice,
   pickVoice,
   speechLocale,
   voiceProblem,
+  voicesFor,
 } from './persianVoice';
 
 test('the engines are asked for the visitor language', () => {
@@ -71,4 +74,54 @@ test('a device with no Persian voice is told so plainly, and never reads Persian
   ];
   assert.equal(pickVoice(iphoneVoices, 'fa-IR'), null);
   assert.equal(pickVoice(iphoneVoices, 'en-US')?.name, 'Samantha');
+});
+
+test('only voices of the reading language are offered to choose from', () => {
+  const voices = [
+    { name: 'Samantha', lang: 'en-US' },
+    { name: 'Daria', lang: 'bg-BG' },
+    { name: 'Persian A', lang: 'fa-IR' },
+    { name: 'Dari', lang: 'fa-AF' },
+    { name: 'Persian (Iran)', lang: '' },
+  ];
+  assert.deepEqual(
+    voicesFor(voices, 'fa-IR').map((voice) => voice.name),
+    ['Persian A', 'Dari', 'Persian (Iran)'],
+  );
+  assert.deepEqual(
+    voicesFor(voices, 'en-US').map((voice) => voice.name),
+    ['Samantha'],
+  );
+  assert.deepEqual(voicesFor(iphoneVoices(), 'fa-IR'), []);
+});
+
+function iphoneVoices() {
+  return [
+    { name: 'Daria', lang: 'bg-BG' },
+    { name: 'Samantha', lang: 'en-US' },
+  ];
+}
+
+test('a chosen voice is kept when it is still on the device, else the best match is used', () => {
+  const voices = [
+    { name: 'Persian A', lang: 'fa-IR' },
+    { name: 'Persian B', lang: 'fa-IR' },
+    { name: 'Dari', lang: 'fa-AF' },
+  ];
+  assert.equal(chosenVoice(voices, 'fa-IR', 'Dari')?.name, 'Dari');
+  assert.equal(chosenVoice(voices, 'fa-IR', 'Persian B')?.name, 'Persian B');
+  // A name from another device, or a wrong-language voice, is not used.
+  assert.equal(chosenVoice(voices, 'fa-IR', 'Removed Voice')?.name, 'Persian A');
+  assert.equal(chosenVoice(voices, 'fa-IR', 'Samantha')?.name, 'Persian A');
+  assert.equal(chosenVoice(voices, 'fa-IR', null)?.name, 'Persian A');
+  // No Persian voice on the device still gives null, whatever was stored.
+  assert.equal(chosenVoice(iphoneVoices(), 'fa-IR', 'Persian B'), null);
+});
+
+test('a stored voice name is trimmed and bounded', () => {
+  assert.equal(parseVoiceChoice(null), null);
+  assert.equal(parseVoiceChoice('   '), null);
+  assert.equal(parseVoiceChoice('  Persian A  '), 'Persian A');
+  assert.equal(parseVoiceChoice('x'.repeat(121)), null);
+  assert.equal(parseVoiceChoice('x'.repeat(120)), 'x'.repeat(120));
 });

@@ -56,6 +56,7 @@ import {
   createSocialPost,
   generateCompanionReply,
 } from './utils/companionEngine';
+import { recordBreathingSeconds } from './utils/weeklyReview';
 
 const LANG_STORAGE_KEY = 'ravanplus.lang.v1';
 
@@ -329,6 +330,8 @@ export default function App() {
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
+      // The private weekly review counts the seconds actually breathed here.
+      if (elapsed >= 1) recordBreathingSeconds(elapsed);
     };
   }, [breathingActive]);
 

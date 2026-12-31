@@ -53,6 +53,68 @@ export function pickVoice<T extends VoiceLike>(voices: readonly T[], locale: str
 }
 
 /**
+ * The voices that speak a language, in the browser's own order.
+ *
+ * Persian keeps the strict check above so a device with no Persian voice gets
+ * an empty list instead of a wrong-language voice.
+ */
+export function voicesFor<T extends VoiceLike>(voices: readonly T[], locale: string): T[] {
+  const language = locale.toLowerCase().split('-')[0];
+  if (language === 'fa') return voices.filter(isPersianVoice);
+  return voices.filter((voice) => voice.lang.toLowerCase().startsWith(language));
+}
+
+/**
+ * The visitor's chosen voice when it is still on this device, else the best
+ * available match. A stored name from another device or another language is
+ * ignored rather than breaking the reading.
+ */
+export function chosenVoice<T extends VoiceLike>(
+  voices: readonly T[],
+  locale: string,
+  preferredName: string | null,
+): T | null {
+  if (preferredName) {
+    const preferred = voicesFor(voices, locale).find((voice) => voice.name === preferredName);
+    if (preferred) return preferred;
+  }
+  return pickVoice(voices, locale);
+}
+
+export const VOICE_CHOICE_PREFIX = 'ravanplus.voice-choice.v1';
+
+/** A stored voice name, trimmed and bounded, or null for none. */
+export function parseVoiceChoice(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 && trimmed.length <= 120 ? trimmed : null;
+}
+
+function voiceStorageKey(lang: LocaleCode): string {
+  return `${VOICE_CHOICE_PREFIX}.${lang}`;
+}
+
+export function readVoiceChoice(lang: LocaleCode): string | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    return parseVoiceChoice(window.localStorage.getItem(voiceStorageKey(lang)));
+  } catch {
+    return null;
+  }
+}
+
+export function writeVoiceChoice(lang: LocaleCode, name: string | null): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const key = voiceStorageKey(lang);
+    if (name) window.localStorage.setItem(key, name);
+    else window.localStorage.removeItem(key);
+  } catch {
+    // A blocked storage keeps the choice in memory for this visit.
+  }
+}
+
+/**
  * A sentence a visitor can read when a speech engine refuses.
  *
  * Every engine error is shown in the visitor's own language and names what

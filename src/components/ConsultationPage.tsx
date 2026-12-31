@@ -25,6 +25,7 @@ import { ConsultantAvatar, type ConsultState } from '../three/consult/Consultant
 import type { ChatMessage, LocaleCode } from '../types/mindsync';
 import { useSpeechVoice } from '../voice/useSpeechVoice';
 import { PrivateCasePanel } from './PrivateCasePanel';
+import { VoicePicker } from './VoicePicker';
 
 /*
  * The consultation page: a large 3D assistant, a compact transcript, one clear
@@ -477,6 +478,8 @@ export function ConsultationPage({
                 <span className="hidden sm:inline">{fa ? 'پایان گفت‌وگو' : 'End'}</span>
               </button>
             </div>
+
+            <VoicePicker lang={lang} voice={voice} />
 
             {confirmEnd && (
               <div

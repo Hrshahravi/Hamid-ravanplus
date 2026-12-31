@@ -12,6 +12,7 @@ import {
   ExternalLink,
   Loader2,
   MapPin,
+  MessageCircleHeart,
   Printer,
   Search,
   Share2,
@@ -24,6 +25,7 @@ import {
 import { LocaleCode } from '../types/mindsync';
 import { checkRequestStatus, deliverRequest } from '../api/bookingTransport';
 import { bookingIcsFilename, buildBookingIcs } from '../utils/bookingCalendar';
+import { roomChatHashForTherapist, roomForTherapist } from '../utils/therapistRoom';
 import {
   CREDENTIAL_FA,
   DEGREE_FA,
@@ -623,6 +625,14 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   const printProfile = () => {
     document.body.classList.add('printing-profile');
     window.print();
+  };
+
+  const openRoomForProfile = (therapist: (typeof base)[number]) => {
+    const hash = roomChatHashForTherapist(therapist);
+    setOpenId(null);
+    setStep(0);
+    setCompareOpen(false);
+    if (typeof window !== 'undefined') window.location.hash = hash;
   };
 
   /* Nothing matched: one action takes the reader back to the whole list. */
@@ -1613,6 +1623,26 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                     {fa ? 'مقایسه' : 'Compare'}
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => openRoomForProfile(open)}
+                  data-testid="profile-open-room"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-sky-200/15 px-3 text-xs font-semibold text-sky-100 hover:bg-sky-200/25"
+                >
+                  <MessageCircleHeart aria-hidden="true" className="h-3.5 w-3.5" />
+                  {roomForTherapist(open)
+                    ? fa
+                      ? 'گفت‌وگو در اتاق مرتبط کلینیک'
+                      : 'Talk in the matching clinic room'
+                    : fa
+                      ? 'گفت‌وگو با همراه عمومی'
+                      : 'Talk with the general companion'}
+                </button>
+                <p className="text-[11px] leading-relaxed text-slate-400">
+                  {fa
+                    ? 'پروفایل بسته می‌شود و گفت‌وگوی همان اتاق باز می‌شود؛ پیام‌های قبلی همان اتاق می‌مانند و چیزی از این پروفایل به پیام فرستاده نمی‌شود.'
+                    : 'The profile closes and that room’s conversation opens; earlier messages in the room stay, and nothing from this profile is sent as a message.'}
+                </p>
                 {shareStatus !== 'idle' && (
                   <p role="status" className="text-xs leading-relaxed text-slate-300">
                     {shareStatus === 'copied'
