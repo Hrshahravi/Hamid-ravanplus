@@ -168,6 +168,9 @@ Automated tests added/updated:
 - `src/voice/persianVoice.test.ts`: underscore and ISO Persian tags recognised; missing voice /
   server TTS notices are speech-only and never mention model/AI failure.
 - `src/voice/audioLipSync.test.ts`: real-audio pose-to-viseme mapping, silence to `rest`.
+- `e2e/chat.spec.ts`: new E2E test for the active server voice state — `/tts/status` configured
+  answers the voice picker note «صدای فارسی سرور کلینیک فعال است» and enables read-aloud even with
+  no browser voices.
 - Existing suites remain in the build.
 
 Results:
@@ -179,6 +182,9 @@ Results:
   `164246199367` (8 s). Playwright E2E job `164245989548` was still running when this report was
   written; the no-Persian-voice E2E test stubs the Worker origin, so it keeps its own
   `configured:false` expectation.
+- `721aac1` (docs): build PASS, Pages deploy PASS (`164248059182`, 14 s); E2E and visual shots were
+  still running.
+- `640830c` (new E2E test): build and E2E were running when this report was written.
 
 Live verification against the deployed production Worker (`/tts` checked from the Worker's own
 origin):
@@ -194,6 +200,15 @@ origin):
 - `POST /tts` English text → HTTP 200, `audio/mpeg`, 13,680 bytes.
 - `POST /chat` identity question → HTTP 200 `kind:"identity"` from Noor; text conversation is
   unaffected by TTS.
+- **Live site UI check** (`https://hrshahravi.github.io/Hamid-ravanplus/#/chat`): the chat page
+  fetched `/tts/status` from the production Worker, rendered
+  `voice-picker-server` with «صدای فارسی سرور کلینیک فعال است / پاسخ‌ها با صدای فارسیِ سرور خوانده
+  می‌شوند و به صدای نصب‌شده روی این دستگاه وابسته نیستند.» and left the read-aloud control
+  enabled. The browser voice fallback note is no longer shown while the server voice is active.
+- **CORS from the live site origin verified:** from `https://hrshahravi.github.io`, `GET /tts/status`
+  returned 200 `configured:true, provider:"edge", voice:"fa-IR-DilaraNeural"` and `POST /tts` with
+  Persian text returned 200 `audio/mpeg` (`Blob` 13,104 bytes) — the browser is allowed to read
+  the audio for the active provider.
 
 Not verified here (needs the user's devices):
 - **iPhone Safari and Android Chrome playback**: autoplay policy (iOS may require the first
@@ -226,9 +241,12 @@ Not verified here (needs the user's devices):
 ## 7. Deployment and verification summary
 
 - Commits: `a43f98d` — `feat(voice): activate keyless Persian female Edge neural voice in the
-  Worker`; `a9c2d1d` — `fix(voice): process Edge speech frames in order before turn.end settles`.
+  Worker`; `a9c2d1d` — `fix(voice): process Edge speech frames in order before turn.end settles`;
+  `721aac1` — `docs(voice): record Petros TTS audit, activated Persian voice and live
+  verification`; `640830c` — `test(voice): cover the active server voice state on the chat page`.
 - `a9c2d1d` CI: build PASS (`164245989612`), Worker deploy PASS (`164245990077`), Pages deploy
-  PASS (`164246199367`); e2e pending at report time.
+  PASS (`164246199367`); `721aac1` build PASS and Pages deploy PASS (`164248059182`). E2E and
+  visual shots were still running at report time.
 - Worker config now reports the real TTS state in `/tts/status` (`configured:true`,
   `provider:"edge"`, `voice:"fa-IR-DilaraNeural"`) and `/health` (`tts:true`).
 - Previous unconfigured state (`configured:false`, `POST /tts` 503) is documented above as the
