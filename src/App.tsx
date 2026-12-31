@@ -948,6 +948,7 @@ export default function App() {
             breathingActive={breathingActive}
             breathingElapsed={breathingElapsed}
             onToggleBreathing={() => setBreathingActive((prev) => !prev)}
+            onStartBreathing={() => setBreathingActive(true)}
           />
         )}
 

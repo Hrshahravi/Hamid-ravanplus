@@ -1,4 +1,4 @@
-import { CalendarCheck, Printer, Quote, X } from 'lucide-react';
+import { CalendarCheck, Printer, Quote, Wind, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MOOD_PRESETS } from '../data/platformsData';
@@ -27,10 +27,19 @@ interface WeeklyReviewProps {
   /** True while the journal vault is locked, so the week's entries are not readable. */
   locked: boolean;
   onStartCheckIn: () => void;
+  /** Closes the panel and starts the today screen's 4-2-6 breathing session. */
+  onStartBreathing: () => void;
   onClose: () => void;
 }
 
-export function WeeklyReview({ lang, entries, locked, onStartCheckIn, onClose }: WeeklyReviewProps) {
+export function WeeklyReview({
+  lang,
+  entries,
+  locked,
+  onStartCheckIn,
+  onStartBreathing,
+  onClose,
+}: WeeklyReviewProps) {
   const fa = lang === 'fa';
   const locale = fa ? 'fa-IR' : 'en-US';
   const [gratitude, setGratitude] = useState<GratitudeNote[]>(() => readGratitudeNotes());
@@ -70,6 +79,11 @@ export function WeeklyReview({ lang, entries, locked, onStartCheckIn, onClose }:
   const printReview = () => {
     document.body.classList.add('printing-weekly');
     window.print();
+  };
+
+  const startBreathing = () => {
+    onClose();
+    onStartBreathing();
   };
 
   const saveGratitude = () => {
@@ -230,6 +244,15 @@ export function WeeklyReview({ lang, entries, locked, onStartCheckIn, onClose }:
                   {fa ? 'دقیقه تنفس' : 'breathing minutes'}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={startBreathing}
+                data-testid="weekly-start-breathing"
+                className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-300/20 px-3 text-xs font-semibold text-emerald-100 hover:bg-emerald-300/30"
+              >
+                <Wind aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>{fa ? 'شروع تنفس ۴-۲-۶' : 'Start 4-2-6 breathing'}</span>
+              </button>
             </div>
 
             {moods.length > 0 && (

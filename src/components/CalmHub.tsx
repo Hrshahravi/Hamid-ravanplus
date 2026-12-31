@@ -91,6 +91,8 @@ interface CalmHubProps {
   breathingActive: boolean;
   breathingElapsed: number;
   onToggleBreathing: () => void;
+  /** Starts the 4-2-6 breathing session (from inside the weekly review). */
+  onStartBreathing: () => void;
 }
 
 const SOUNDSCAPE_ICONS: Record<SoundscapeId, typeof CloudRain> = {
@@ -145,6 +147,7 @@ export function CalmHub({
   breathingActive,
   breathingElapsed,
   onToggleBreathing,
+  onStartBreathing,
 }: CalmHubProps) {
   const dict = UI_STRINGS[lang];
   const t = dict.calmHub;
@@ -515,6 +518,7 @@ export function CalmHub({
         selectedMood={selectedMood}
         onSelectMood={onSelectMood}
         checkIn={checkIn}
+        onStartBreathing={onStartBreathing}
       />
 
       {/* SECOND ROW: 3D Spatial Soundscape + Living 4-2-6 Breathing Orb */}

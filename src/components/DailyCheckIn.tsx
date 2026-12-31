@@ -38,9 +38,17 @@ interface DailyCheckInProps {
   selectedMood: MoodId;
   onSelectMood: (mood: MoodId) => void;
   checkIn: CheckInApi;
+  /** Starts the today screen's 4-2-6 breathing session from inside the weekly review. */
+  onStartBreathing: () => void;
 }
 
-export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: DailyCheckInProps) {
+export function DailyCheckIn({
+  lang,
+  selectedMood,
+  onSelectMood,
+  checkIn,
+  onStartBreathing,
+}: DailyCheckInProps) {
   const t = EXTRA_STRINGS[lang].checkIn;
   const locale = lang === 'fa' ? 'fa-IR' : undefined;
   const { entries, reminder, storageError, notif } = checkIn;
@@ -550,6 +558,7 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
         entries={entries}
         locked={checkIn.vault === 'locked'}
         onStartCheckIn={startTodayCheckIn}
+        onStartBreathing={onStartBreathing}
         onClose={() => setWeeklyOpen(false)}
       />
     )}
