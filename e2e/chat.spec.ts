@@ -570,6 +570,30 @@ test.describe('reduced motion on the chat page', () => {
 });
 
 
+test('a configured server voice says the clinic voice is active and enables read-aloud', async ({ page }) => {
+  await useStubApi(page);
+  await page.route('https://chat.invalid.test/tts/status', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{"ok":true,"configured":true,"provider":"edge","voice":"fa-IR-DilaraNeural"}',
+    });
+  });
+  await page.addInitScript(() => {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    try {
+      Object.defineProperty(synth, 'getVoices', { value: () => [], configurable: true });
+    } catch {
+      // A browser that refuses the override is covered by the real voice list.
+    }
+  });
+
+  await page.goto('/#/chat');
+  await expect(page.getByTestId('voice-picker-server')).toContainText('صدای فارسی سرور کلینیک فعال است');
+  await expect(page.getByTestId('voice-output')).toBeEnabled();
+});
+
 test('a device with voices but no Persian voice is told so, and reads nothing in another voice', async ({ page }) => {
   await useStubApi(page);
   await page.addInitScript(() => {
