@@ -31,6 +31,13 @@ export interface Bilingual {
   en: string;
 }
 
+export interface AgeBandGuidance {
+  id: string;
+  range: string;
+  label: Bilingual;
+  guidance: Bilingual;
+}
+
 export interface SpecialtyProfile {
   id: SpecialtyId;
   nameFa: string;
@@ -43,6 +50,8 @@ export interface SpecialtyProfile {
   assessment: Bilingual[];
   interview: Bilingual[];
   interventions: Bilingual[];
+  /** Optional developmental-stage guidance for child and adolescent specialties. */
+  ageBands?: AgeBandGuidance[];
   safety: Bilingual[];
   referral: Bilingual[];
   knowledgeIds: string[];
@@ -69,8 +78,9 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
     assessment: [
       item('نگرانی اصلی چیست و فرد چه چیزی را متفاوت می‌خواهد؟', 'What is the main concern and what would the person like to be different?'),
       item('یک مثال مشخص از هفتهٔ گذشته: چه شد، چه حسی آمد، بعد چه کرد؟', 'One concrete example from the last week: what happened, what came up, what followed?'),
-      item('اثر آن بر کار، خواب، خلق و روابط چقدر است؟', 'How much does it affect work, sleep, mood and relationships?'),
-      item('نقاط قوت، حمایت‌ها و کاری که تا حالا امتحان کرده چیست؟', 'Strengths, supports and what has already been tried'),
+      item('اثر آن بر کار، خواب، خلق، عزت‌نفس و روابط چقدر است؟', 'How much does it affect work, sleep, mood, self-esteem and relationships?'),
+      item('الگوهای تکرارشونده در روابط، مرزها و تنظیم هیجان', 'Repeating patterns in relationships, boundaries and emotion regulation'),
+      item('تغییرهای زندگی، نقاط قوت، حمایت‌ها و کاری که تا حالا امتحان کرده چیست؟', 'Life transitions, strengths, supports and what has already been tried'),
       item('نشانه‌های خطر یا ناامنی وجود دارد؟', 'Any risk to safety or signs of danger?'),
     ],
     interview: [
@@ -81,6 +91,7 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('ثبت فکر سه‌ستونی با کلمات خودِ فرد', 'A three-column thought record in the person’s own words'),
       item('یک اقدام کوچک هم‌راستا با ارزش، قابل انجام در همین هفته', 'One small values-consistent action possible this week'),
       item('یک مهارت تنظیم هیجان یا حل مسئلهٔ گام‌به‌گام', 'One emotion-regulation or step-by-step problem-solving skill'),
+      item('یک تمرین خودشفقتی کوتاه یا روشن‌کردن مرز در یک موقعیت مشخص', 'One brief self-compassion practice or clarifying a boundary in one situation'),
     ],
     safety: [
       item('بدون تشخیص و بدون نظر دارویی؛ پردازش تروما در چت انجام نمی‌شود.', 'No diagnosis and no medication advice; trauma processing is not done in chat.'),
@@ -89,8 +100,9 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
     referral: [
       item('خطر برای زندگی، خودآسیبی یا ناتوانی در حفظ امنیت خود', 'Risk to life, self-harm or inability to stay safe'),
       item('علائم شدید یا ناگهانی، روان‌پریشی، شیدایی یا تجزیه که نیاز به ارزیابی دارد', 'Severe or sudden symptoms, psychosis, mania or dissociation needing assessment'),
+      item('مصرف مشکل‌ساز ماده یا اثر شدید بر کار و روابط که درمان تخصصی می‌خواهد', 'Problematic substance use or severe impact on work and relationships needing specialist care'),
     ],
-    knowledgeIds: ['nice-ng222', 'nice-cg113', 'who-mhgap', 'dsm5tr', 'icd11'],
+    knowledgeIds: ['nice-ng222', 'nice-cg113', 'nice-ng87', 'who-mhgap', 'who-pfa', 'dsm5tr', 'icd11'],
   },
   {
     id: 'child',
@@ -105,14 +117,16 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('روان‌شناسی رشد: چه چیزی در این سن انتظار می‌رود و چه چیزی نیاز به ارزیابی دارد', 'Developmental psychology: what fits this age and what needs assessment'),
       item('بازی‌درمانی و روایت: بیان احساس با بازی، نقاشی و داستان', 'Play and narrative approaches: feelings through play, drawing and story'),
       item('CBT کودک: احساس، فکر و کار در کلمات خودِ کودک', 'Child CBT: feeling, thought and action in the child’s words'),
-      item('آموزش والدین و رفتاردرمانی: یک گام کوچک و قابل تکرار', 'Parent training and behavioural steps: one small repeatable step'),
+      item('آموزش مدیریت والدین و رفتاردرمانی: یک گام کوچک و قابل تکرار', 'Parent management training and behavioural steps: one small repeatable step'),
+      item('دلبستگی و نظام خانواده: ثبات مراقب، روال و هماهنگی خانه و مدرسه', 'Attachment and family systems: caregiver stability, routine and home–school coordination'),
     ],
     assessment: [
       item('سن کودک و اینکه چه کسی می‌نویسد', 'The child’s age and who is writing'),
       item('شرح دقیق رفتار یا مشکل، در خانه و مدرسه و از چه زمانی', 'A specific description of the difficulty at home and school, and since when'),
-      item('خواب، تغذیه، بازی، دوستان و روال روزانه', 'Sleep, eating, play, friends and daily routine'),
-      item('تاریخچهٔ رشدی، مدرسه و هر تغییر تازه در خانواده', 'Developmental history, school and any recent family change'),
-      item('نقاط قوت کودک و نگرانی اصلی مراقب', 'The child’s strengths and the caregiver’s main concern'),
+      item('خواب، تغذیه، بازی، دوستان، زورگویی و روال روزانه', 'Sleep, eating, play, friends, bullying and daily routine'),
+      item('تاریخچهٔ رشدی، گفتار و زبان، شنوایی و بینایی و پیشرفت تحصیلی', 'Developmental history, speech and language, hearing and vision and school progress'),
+      item('توجه و تمرکز در موقعیت‌های مختلف، تکالیف و گزارش معلم (بدون برچسب)', 'Attention and focus across settings, homework and teacher reports (without labels)'),
+      item('نقاط قوت کودک، نگرانی اصلی مراقب و تغییرهای تازه در خانواده', 'The child’s strengths, the caregiver’s main concern and recent family changes'),
     ],
     interview: [
       item('هر بار یک پرسش؛ به‌جای برچسب، رفتار قابل مشاهده را بپرس.', 'One question at a time; ask about observable behaviour rather than a label.'),
@@ -122,6 +136,28 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('نام‌گذاری احساس با واژه‌های ساده و مشترک', 'Naming feelings with simple shared words'),
       item('روال آرام‌سازی و برنامهٔ تصویری قابل پیش‌بینی', 'A predictable wind-down routine or visual schedule'),
       item('یک گام رفتاری کوچک با تشویق خودِ کودک و همراهی والد', 'One small behavioural step with the child’s choice and caregiver support'),
+      item('یک مهارت فرزندپروری: توصیف رفتار، اعتباربخشی و سپس مرز روشن', 'One parenting skill: describe the behaviour, validate, then state a clear limit'),
+      item('هماهنگی با مدرسه: یک پرسش یا مشاهدهٔ مشخص برای معلم، بدون برچسب', 'School coordination: one specific question or observation for the teacher, without labelling'),
+    ],
+    ageBands: [
+      {
+        id: 'early-childhood',
+        range: '3–6',
+        label: item('اوایل کودکی', 'Early childhood'),
+        guidance: item(
+          'زبان ساده، بازی و روال؛ والد را مربی بدان و از انتظارهای بزرگسالانه پرهیز کن.',
+          'Simple language, play and routine; coach the parent and avoid adult expectations.',
+        ),
+      },
+      {
+        id: 'school-age',
+        range: '7–12',
+        label: item('سن مدرسه', 'School age'),
+        guidance: item(
+          'مدرسه، دوستان، زورگویی، قوانین خانه و تصویر از خود را بسنج؛ توانمندی‌ها را بشناس و در ارزیابی توجه/یادگیری از چند منبع (خانه و مدرسه) استفاده کن.',
+          'Assess school, peers, bullying, home rules and self-image; note strengths and use multiple sources (home and school) for attention/learning questions.',
+        ),
+      },
     ],
     safety: [
       item('بدون تشخیص یا برچسب؛ ارزیابی شنوایی، یادگیری یا رشدی کار متخصص است.', 'No diagnosis or label; hearing, learning or developmental assessment belongs to a clinician.'),
@@ -130,8 +166,9 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
     referral: [
       item('نگرانی رشدی، یادگیری یا مدرسه که ارزیابی می‌خواهد', 'A developmental, learning or school concern needing assessment'),
       item('خودآسیبی، خطر، پسرفت شدید یا ناتوانی مراقب در تأمین امنیت', 'Self-harm, risk, severe regression or a caregiver unable to keep the child safe'),
+      item('زورگویی ماندگار، امتناع از مدرسه یا بدترشدن نشانه‌های افسردگی یا اضطراب', 'Persistent bullying, school refusal or worsening anxiety or depression signs'),
     ],
-    knowledgeIds: ['nice-ng134', 'nice-ng26', 'who-mhgap', 'dsm5tr', 'icd11'],
+    knowledgeIds: ['nice-ng87', 'nice-ng134', 'nice-cg158', 'nice-ng26', 'who-mhgap', 'dsm5tr', 'icd11'],
   },
   {
     id: 'adolescent',
@@ -145,15 +182,17 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
     approaches: [
       item('رشد نوجوان و شکل‌گیری هویت', 'Adolescent development and identity formation'),
       item('اضطراب و خلق نوجوان با CBT نوجوان‌محور', 'Adolescent anxiety and mood with developmentally adapted CBT'),
-      item('روابط با همسالان و مهارت ارتباط قاطعانه', 'Peer relationships and assertive communication'),
+      item('روابط با همسالان، زورگویی و مهارت ارتباط قاطعانه', 'Peer relationships, bullying and assertive communication'),
       item('تنظیم هیجان، خواب و مدیریت استرس تحصیلی', 'Emotion regulation, sleep and academic stress management'),
+      item('گفت‌وگوی خانوادگی و مصاحبهٔ انگیزشی برای تغییرهای خودخواسته', 'Family communication and motivational interviewing for self-chosen change'),
     ],
     assessment: [
       item('سن نوجوان و اینکه خودش می‌نویسد یا والد', 'The adolescent’s age and whether they are writing or a parent is'),
       item('مشکل اصلی در چه موقعیتی است: مدرسه، دوستان، خانه یا خواب؟', 'Where the main difficulty shows up: school, peers, home or sleep?'),
       item('خلق، تحریک‌پذیری، کناره‌گیری یا تغییر رفتار از چه زمانی', 'Mood, irritability, withdrawal or behaviour change and since when'),
       item('استرس تحصیلی، صفحه‌ها و خواب شبانه', 'Academic stress, screens and sleep'),
-      item('ایمنی، خودآسیبی یا فکر آسیب به خود', 'Safety, self-harm or harm-related thoughts'),
+      item('زورگویی، دوستی‌ها، تعارض خانوادگی و هویت/تصویر از خود', 'Bullying, friendships, family conflict and identity or self-image'),
+      item('ایمنی، خودآسیبی یا فکر آسیب به خود و سابقهٔ مصرف', 'Safety, self-harm or harm-related thoughts and substance use history'),
     ],
     interview: [
       item('لحن غیرقضاوتی و محترم؛ حریم نوجوان را در برابر والد حفظ کن.', 'A non-judgemental tone; protect the teenager’s privacy with the parent.'),
@@ -163,6 +202,7 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('ثبت فکر و انتخاب یک اقدام کوچک در موقعیت سخت', 'A thought check and one small action in a hard moment'),
       item('برنامهٔ خواب و مرز صفحه در شب', 'A sleep and screen-boundary routine'),
       item('یک جملهٔ ارتباطی برای گفت‌وگو با والد یا دوست', 'One communication sentence for a parent or friend'),
+      item('یک گام رفتاری تدریجی برای موقعیت اجتناب‌شدهٔ مدرسه یا جمع', 'One small gradual step toward an avoided school or social situation'),
     ],
     safety: [
       item('بدون تشخیص؛ نشانه‌های خطر جدی گرفته می‌شود و به بزرگ‌سال/متخصص ارجاع می‌شود.', 'No diagnosis; risk signs are taken seriously and referred to an adult or clinician.'),
@@ -171,8 +211,9 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
     referral: [
       item('خودآسیبی، فکر خودکشی، کناره‌گیری شدید یا ترک تحصیل', 'Self-harm, suicidal thoughts, severe withdrawal or school refusal'),
       item('مصرف مواد، پرخاشگری شدید یا تغییر ناگهانی عملکرد', 'Substance use, severe aggression or sudden decline in functioning'),
+      item('زورگویی ماندگار، بی‌خوابی شدید یا نشانه‌های افسردگی که بیش از دو هفته ادامه دارد', 'Persistent bullying, severe insomnia or depressive signs lasting over two weeks'),
     ],
-    knowledgeIds: ['nice-ng134', 'nice-ng222', 'nice-cg113', 'who-mhgap', 'dsm5tr', 'icd11'],
+    knowledgeIds: ['nice-ng134', 'nice-ng222', 'nice-cg113', 'nice-cg158', 'who-mhgap', 'who-pfa', 'dsm5tr', 'icd11'],
   },
   {
     id: 'adult-grief',
@@ -188,13 +229,16 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('پیوندهای پیوسته: رابطهٔ ادامه‌دار با کسی که از دست رفته', 'Continuing bonds: a continued relationship with the person who died'),
       item('بازسازی معنا و پذیرش احساس گناه یا خشم بدون قضاوت', 'Meaning reconstruction and accepting guilt or anger without judgement'),
       item('سوگ تروماتیک با احتیاط و اولویت آرام‌سازی', 'Traumatic grief approached gently, stabilisation first'),
+      item('درمان متمرکز بر سوگ (مانند CBT سوگ) توسط درمانگر آموزش‌دیده برای سوگ پیچیده یا طولانی‌مدت', 'Grief-focused therapy such as grief CBT by a trained therapist for complicated or prolonged grief'),
     ],
     assessment: [
       item('چه کسی و چه رابطه‌ای؛ برای فرد چه معنایی داشت؟', 'Who the person was and what the relationship meant'),
-      item('چه مدت گذشته و شرایط فقدان چگونه بود؟', 'How long ago it was and the circumstances of the loss'),
-      item('احساس گناه، خشم یا حرف‌های ناگفته چقدر حضور دارد؟', 'How present are guilt, anger or unfinished words?'),
+      item('نوع فقدان: همسر، والد، فرزند یا دوست؟', 'The type of loss: spouse, parent, child or friend?'),
+      item('چه مدت گذشته و شرایط فقدان چگونه بود: ناگهانی، تروماتیک یا پیش‌بینی‌شده؟', 'How long ago it was and the circumstances: sudden, traumatic or anticipated?'),
+      item('احساس گناه بازمانده، خشم یا حرف‌های ناگفته چقدر حضور دارد؟', 'How present are survivor guilt, anger or unfinished words?'),
+      item('نشانه‌های سوگ طولانی‌مدت: اشتیاق شدید، انکار، تلخی، بی‌معنایی و اختلال در نقش‌ها', 'Prolonged grief signs: intense yearning, avoidance, bitterness, loss of meaning and role disruption'),
       item('خواب، اشتها، کار و ارتباط با دیگران این روزها چگونه است؟', 'How are sleep, appetite, work and contact with people these days?'),
-      item('حمایت اطرافیان و نشانه‌های خطر یا بی‌توجهی به خود', 'Support around them and any risk or self-neglect'),
+      item('حمایت اطرافیان، سوگ سایر اعضای خانواده و نشانه‌های خطر یا بی‌توجهی به خود', 'Support around them, other family members’ grief and any risk or self-neglect'),
     ],
     interview: [
       item('اجازه بده از سوگ بگوید؛ هرگز نپرس جزئیات تروماتیک را تعریف کند.', 'Let the person speak of the loss; never ask for traumatic details.'),
@@ -204,16 +248,20 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('یک کار کوچک برای پیوند ادامه‌دار: چیزی که می‌خواست بگوید یا نامه‌ای نانوشته', 'One continuing-bonds step: something they would want to say'),
       item('ریتم دوفرایندی: چند دقیقه سوگ، سپس یک کار کوچک روزمره', 'Dual-process rhythm: a few minutes of grief, then one ordinary task'),
       item('یک تمرین زمین‌گیری حسی برای لحظه‌های شدید', 'A sensory grounding practice for intense moments'),
+      item('روان‌آموزی سوگ: توضیح اینکه واکنش‌های متنوع سوگ طبیعی‌اند و زمان‌بندی ثابت ندارند', 'Grief psychoeducation: varied grief reactions are normal and have no fixed timetable'),
+      item('یک گفت‌وگوی کوتاه خانوادگی برای به اشتراک گذاشتن فقدان، اگر خانواده امن است', 'One short family conversation to share the loss, if the family is safe'),
     ],
     safety: [
       item('سوگ را درمان نکن و جزئیات آسیب را بازپرسی نکن؛ سوگ طولانی‌مدت نیاز به ارزیابی دارد.', 'Do not process trauma or interrogate details; prolonged grief needs professional assessment.'),
       item('هر اشاره به مرگ یا آسیب به خود، مسیر بحران را باز می‌کند.', 'Any reference to death or self-harm opens the crisis path.'),
+      item('سوگ کودک در خانواده را با زبان بزرگسالانه یا درمان بزرگسال‌سالار هدایت نکن.', 'Do not direct a child’s grief in the family with adult language or adult-style therapy.'),
     ],
     referral: [
       item('سوگ طولانی‌مدت یا ناتوان‌کننده، اختلال در کار و سلامت روزمره', 'Prolonged or disabling grief affecting daily function'),
       item('فقدان تروماتیک، فقدان اخیر و خشونت، خطر برای زندگی یا سوءرفتار با کودک', 'Traumatic loss, recent violent loss, risk to life or a child at risk'),
+      item('افسردگی همزمان، وابستگی به ماده یا نشانه‌های شدید که به درمان تخصصی نیاز دارد', 'Co-occurring depression, substance use or severe symptoms needing specialist treatment'),
     ],
-    knowledgeIds: ['dsm5tr', 'icd11', 'nice-ng116', 'who-mhgap', 'nice-ng222'],
+    knowledgeIds: ['dsm5tr', 'icd11', 'nice-ng116', 'who-mhgap', 'who-stress', 'who-pfa', 'nice-ng222'],
   },
   {
     id: 'child-grief',
@@ -228,33 +276,77 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('درک رشدی مرگ در سن کودک و گفتن حقیقت با واژه‌های ساده و متناسب', 'The developmental understanding of death and honest words for the child’s age'),
       item('بازی‌درمانی و روایت: نقاشی، داستان و بازی برای بیان فقدان', 'Play and narrative: drawing, story and play to express the loss'),
       item('روال قابل پیش‌بینی و دلبستگی ایمن پس از فقدان', 'Predictable routine and secure attachment after the loss'),
-      item('حمایت مراقب و هماهنگی با مدرسه', 'Caregiver support and coordination with the school'),
+      item('حمایت مراقب، مدل‌سازی سوگ سالم و هماهنگی با مدرسه', 'Caregiver support, modelling healthy grief and school coordination'),
+      item('آموزش روان‌شناختی به مراقب دربارهٔ واکنش‌های رشدی معمول پس از فقدان', 'Psychoeducation for the caregiver about usual developmental grief reactions'),
     ],
     assessment: [
       item('سن و درک کودک از مرگ که تا حالا چه چیزی به او گفته شده', 'The child’s age, their understanding of death and what they have been told'),
-      item('چه کسی را از دست داده و رابطه‌اش چگونه بود', 'Who was lost and what the relationship was like'),
-      item('واکنش‌ها: گریه، خشم، بازی، اضطراب جدایی، پسرفت، بازی تکراری، خواب', 'Reactions: crying, anger, play, separation anxiety, regression, repetitive play, sleep'),
-      item('عملکرد مدرسه، دوستان و تغییرهای خانه', 'School functioning, friends and changes at home'),
-      item('سوگ و ظرفیت مراقب برای همراهی', 'The caregiver’s own grief and capacity to support the child'),
+      item('چه کسی را از دست داده: والد، خواهر یا برادر، پدربزرگ/مادربزرگ یا دوست؟', 'Who was lost: parent, sibling, grandparent or friend?'),
+      item('واکنش‌ها: گریه، خشم، بازی تکراری، اضطراب جدایی، پسرفت، خواب و تغذیه', 'Reactions: crying, anger, repetitive play, separation anxiety, regression, sleep and eating'),
+      item('فقدان ناگهانی یا تروماتیک بود و چه کسی مرگ را به کودک گفت؟', 'Whether the loss was sudden or traumatic and who told the child'),
+      item('عملکرد مدرسه، تمرکز، دوستان و تغییرهای خانه و مراقب اصلی', 'School functioning, concentration, friends and changes at home or in the main caregiver'),
+      item('سوگ خودِ مراقب و ظرفیت او برای همراهی و پاسخ به پرسش‌های کودک', 'The caregiver’s own grief and capacity to support and answer the child’s questions'),
     ],
     interview: [
       item('با مراقب گفت‌وگو کن و هرگز کودک را برای جزئیات فقدان زیر فشار نگذار.', 'Talk with the caregiver; never press the child for details of the loss.'),
       item('برای کودک زیر ۱۲ سال، زبان بازی، نقاشی و داستان را پیشنهاد کن.', 'For a child under 12, offer play, drawing and story language.'),
     ],
     interventions: [
-      item('یک جملهٔ صادقانه و امن دربارهٔ مرگ که مراقب می‌تواند بگوید', 'One honest, safe sentence about death the caregiver can say'),
+      item('یک جملهٔ صادقانه و امن دربارهٔ مرگ که مراقب می‌تواند با کودک بگوید', 'One honest, safe sentence about death the caregiver can say'),
       item('یک فعالیت بازی یا روایت برای نام‌گذاری احساس', 'One play or narrative activity to name the feeling'),
-      item('یک روال کوچک و ثابت شبانه برای امنیت و خواب', 'One small, fixed bedtime routine for safety and sleep'),
+      item('یک روال کوچک و ثابت شبانه و روزانه برای امنیت و پیش‌بینی‌پذیری', 'One small, fixed bedtime and daily routine for safety and predictability'),
+      item('یک تمرین خداحافظی یا شیء یادگاری برای پیوند ادامه‌دار ایمن', 'One goodbye ritual or keepsake for a safe continuing bond'),
+      item('هماهنگی با مدرسه برای حمایت بی‌برچسب و بازگشت به روال تحصیلی', 'School coordination for unlabelled support and a return to routine'),
+    ],
+    ageBands: [
+      {
+        id: 'infant-toddler',
+        range: '0–3',
+        label: item('نوزادی و نوپایی', 'Infant and toddler'),
+        guidance: item(
+          'کودک مفهوم نهایی مرگ را نمی‌فهمد ولی تغییر مراقب و روال را حس می‌کند: ثبات مراقب، در آغوش گرفتن، خواب و بازی تکراری؛ حمایت اصلی از مراقب.',
+          'The child does not yet grasp finality but feels changes in caregiver and routine: caregiver consistency, comfort, sleep and repetitive play; support the caregiver first.',
+        ),
+      },
+      {
+        id: 'early-childhood',
+        range: '4–6',
+        label: item('اوایل کودکی', 'Early childhood'),
+        guidance: item(
+          'تفکر جادویی و سؤال‌های مکرر دربارهٔ مرگ رایج است: پاسخ کوتاه، صادقانه و تکراری؛ بازی و نقاشی برای بیان؛ اطمینان از بی‌تقصیر بودن کودک.',
+          'Magical thinking and repeated questions about death are common: short, honest, repeated answers; play and drawing to express feelings; reassure the child it is not their fault.',
+        ),
+      },
+      {
+        id: 'school-age',
+        range: '7–11',
+        label: item('سن مدرسه', 'School age'),
+        guidance: item(
+          'کودک مرگ را نهایی می‌داند و ممکن است خودش را سرزنش کند یا از جدایی بترسد: بررسی خودسرزنشی، اضطراب جدایی، پسرفت، مدرسه و مشارکت در مراسم؛ روایت و بازی.',
+          'The child understands finality and may blame themselves or fear separation: check self-blame, separation anxiety, regression, school and participation in rituals; use narrative and play.',
+        ),
+      },
+      {
+        id: 'adolescent',
+        range: '12–18',
+        label: item('نوجوان', 'Adolescent'),
+        guidance: item(
+          'فقدان با هویت، استقلال، همسالان و خطر (خودآسیبی/کناره‌گیری) گره می‌خورد: با احترام و محرمانگی، بررسی خلق و خطر، حمایت همسالان و نقش بزرگسال مورد اعتماد.',
+          'Grief intersects with identity, autonomy, peers and risk (self-harm/withdrawal): respect privacy, check mood and risk, support peer connection and a trusted adult.',
+        ),
+      },
     ],
     safety: [
       item('بدون درمان بزرگسال‌سالار با کودک و بدون برچسب؛ حمایت مراقب ضروری است.', 'No adult-style therapy with a child and no label; caregiver support is essential.'),
       item('فقدان ناگهانی یا خشونت‌بار و هر نشانهٔ آسیب‌دیدگی یا خطر ارجاع می‌خواهد.', 'Sudden or violent loss and any sign of trauma or risk needs referral.'),
+      item('در صورت خودسرزنشی شدید، پسرفت ماندگار یا اضطراب جدایی ناتوان‌کننده، ارجاع زودتر توصیه می‌شود.', 'Severe self-blame, persistent regression or disabling separation anxiety warrants earlier referral.'),
     ],
     referral: [
       item('پسرفت یا اضطراب جدایی شدید و ماندگار، امتناع از مدرسه یا افت عملکرد', 'Severe persistent regression or separation anxiety, school refusal or falling behind'),
       item('فقدان ناگهانی یا تروماتیک، خودآسیبی، نشانهٔ سوگ پیچیده یا مراقب ناتوان', 'Sudden or traumatic loss, self-harm, complicated grief signs or an unable caregiver'),
+      item('افسردگی یا اضطراب همزمان، اختلال خواب یا خوردن ماندگار، یا نیاز خانواده به حمایت', 'Co-occurring depression or anxiety, persistent sleep/eating problems or family needing support'),
     ],
-    knowledgeIds: ['nice-ng116', 'nice-ng26', 'who-mhgap', 'dsm5tr', 'icd11'],
+    knowledgeIds: ['nice-ng116', 'nice-ng26', 'nice-ng134', 'nice-ng87', 'who-mhgap', 'who-stress', 'who-pfa', 'dsm5tr', 'icd11'],
   },
   {
     id: 'anxiety-stress',
@@ -270,12 +362,14 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('مواجههٔ تدریجی و برنامه‌ریزی‌شدهٔ کوچک، با رضایت فرد', 'Graduated, planned small exposure with the person’s consent'),
       item('ACT و ذهن‌آگاهی: فاصله‌گرفتن از نگرانی و بازگشت به لحظه', 'ACT and mindfulness: defusion from worry and returning to the moment'),
       item('تنفس آرام و تنظیم برانگیختگی، بدون تمرین افراطی', 'Slow breathing and arousal regulation, without intense practice'),
+      item('تفکیک عملی اضطراب فراگیر، پنیک، اضطراب اجتماعی و ترس‌های مشخص', 'Distinguishing practically between generalised anxiety, panic, social anxiety and specific fears'),
     ],
     assessment: [
       item('اضطراب در چه موقعیت‌هایی و از چه زمانی رخ می‌دهد؟', 'In which situations and since when anxiety appears?'),
       item('از چه چیزی اجتناب می‌کند یا چه کارهایی برای امنیت انجام می‌دهد؟', 'What does it avoid or what safety behaviours does it use?'),
-      item('نشانه‌های بدنی، خواب، کافئین یا مادهٔ دیگر', 'Physical symptoms, sleep, caffeine or other substances'),
-      item('اثر آن بر بیرون‌رفتن از خانه، کار، درس و روابط', 'Impact on leaving home, work, study and relationships'),
+      item('نشانه‌های بدنی، شروع ناگهانی، خواب، کافئین یا مادهٔ دیگر', 'Physical symptoms, sudden onset, sleep, caffeine or other substances'),
+      item('اثر آن بر بیرون‌رفتن از خانه، کار، درس، جمع و روابط', 'Impact on leaving home, work, study, groups and relationships'),
+      item('نگرانی‌های فراگیر، ترس از قضاوت یا ترس‌های مشخص', 'Generalised worries, fear of judgement or specific fears'),
       item('آیا نشانهٔ پزشکی یا خطر وجود دارد؟', 'Any medical warning sign or risk?'),
     ],
     interview: [
@@ -286,6 +380,8 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('ثبت موقعیت‌ها و نشانه‌ها برای شناختن الگو', 'A log of situations and symptoms to see the pattern'),
       item('یک گام کوچک و تدریجی در موقعیت اجتناب‌شده، با برنامه‌ریزی قبلی', 'One tiny planned step toward an avoided situation'),
       item('تمرین تنفس آهسته با بازدم بلندتر و زمان نگرانی مشخص', 'Slow breathing with a longer exhale and a set worry time'),
+      item('بازنگری شناختی ملایم: احتمال واقعی، فاجعه‌بارترین تصور و یک اقدام کوچک', 'Gentle cognitive review: realistic likelihood, worst-case thought and one small action'),
+      item('کاهش کافئین و مرور خواب به‌عنوان گام‌های حمایتی', 'Reducing caffeine and reviewing sleep as supportive steps'),
     ],
     safety: [
       item('درد قفسه سینه، تنگی نفس ناگهانی یا علائم پزشکی اول به پزشک ارجاع می‌شود.', 'Chest pain, sudden breathlessness or medical signs are referred to a doctor first.'),
@@ -294,8 +390,9 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
     referral: [
       item('حملات پنیک مکرر یا ناتوان‌کننده، اجتناب گسترده یا افسردگی همزمان', 'Recurrent or disabling panic, broad avoidance or accompanying depression'),
       item('نشانهٔ پزشکی، خطر برای زندگی یا نیاز به درمان تخصصی', 'Medical signs, risk to life or need for specialist treatment'),
+      item('اضطراب شدید که عملکرد روزانه را متوقف کرده یا به خوددرمانی با ماده کشیده شده است', 'Severe anxiety stopping daily function or leading to substance self-medication'),
     ],
-    knowledgeIds: ['nice-cg113', 'nice-cg159', 'nice-ng222', 'who-mhgap', 'dsm5tr', 'icd11'],
+    knowledgeIds: ['nice-cg113', 'nice-cg159', 'nice-ng222', 'who-mhgap', 'who-stress', 'dsm5tr', 'icd11'],
   },
   {
     id: 'trauma',
@@ -310,13 +407,15 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('اصول آگاه به تروما: امنیت، انتخاب، همکاری و اعتماد', 'Trauma-informed principles: safety, choice, collaboration and trust'),
       item('پنجرهٔ تحمل: بیش‌برانگیختگی، خاموشی و بازگشت به تعادل', 'Window of tolerance: hyperarousal, shutdown and returning to balance'),
       item('پایدارسازی و زمین‌گیری؛ پردازش حافظه کار درمانگر است', 'Stabilisation and grounding; memory processing belongs to a clinician'),
-      item('رویکردهای TF-CBT و سوگ تروماتیک با ارجاع تخصصی', 'TF-CBT and traumatic-grief approaches with specialist referral'),
+      item('رویکردهای TF-CBT و EMDR با ارجاع به درمانگر آموزش‌دیده', 'TF-CBT and EMDR approaches with referral to a trained therapist'),
+      item('تروماهای مرتبط با سوگ: سوگ تروماتیک با اولویت ایمنی و آرام‌سازی', 'Grief-related trauma: traumatic grief with safety and stabilisation first'),
     ],
     assessment: [
       item('آیا همین حالا امن است و کجاست؟ ارزیابی را از امنیت شروع کن.', 'Is the person safe right now? Start from safety.'),
       item('نشانه‌ها: یادآوری‌های ناخواسته، کابوس، اجتناب، برانگیختگی', 'Symptoms: intrusions, nightmares, avoidance, hyperarousal'),
       item('خواب، تمرکز، خلق و عملکرد روزانه', 'Sleep, concentration, mood and daily functioning'),
       item('نشانه‌های تجزیه یا قطع ارتباط با واقعیت', 'Signs of dissociation or feeling detached'),
+      item('آیا فقدان یا سوگی با این رویداد گره خورده است؟', 'Is a loss or grief tied to this event?'),
       item('حمایت‌ها و اینکه آیا از صحبت دربارهٔ آنچه اتفاق افتاده احساس امنیت می‌کند؟', 'Supports and whether talking about what happened feels safe'),
     ],
     interview: [
@@ -327,6 +426,7 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('تمرین زمین‌گیری پنج‌حسی با اجازهٔ توقف', 'Five-sense grounding with permission to stop'),
       item('ظرف امن: نام‌گذاری و کنارگذاری موقت خاطره برای بعد با متخصص', 'A container: naming and parking the memory for later with a professional'),
       item('روال خواب و تنظیم برانگیختگی در روز', 'A sleep routine and daytime arousal regulation'),
+      item('روان‌آموزی پنجرهٔ تحمل و نشانه‌های هشدار تجزیه', 'Psychoeducation on the window of tolerance and dissociation warning signs'),
     ],
     safety: [
       item('در چت پردازش تروما، مواجهه یا بازگویی جزئی انجام نمی‌شود.', 'No trauma processing, exposure or detailed retelling in chat.'),
@@ -335,8 +435,9 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
     referral: [
       item('تروما پیچیده، تجزیه ماندگار یا ناپایداری شدید', 'Complex trauma, persistent dissociation or severe instability'),
       item('خشونت اخیر، فقدان تروماتیک، خطر برای زندگی یا نیاز به EMDR/TF-CBT', 'Recent violence, traumatic loss, risk to life or need for EMDR/TF-CBT'),
+      item('کودک یا نوجوان آسیب‌دیده که به درمان متمرکز بر تروما با مراقب نیاز دارد', 'An affected child or adolescent needing trauma-focused therapy with a caregiver'),
     ],
-    knowledgeIds: ['nice-ng116', 'who-mhgap', 'dsm5tr', 'icd11'],
+    knowledgeIds: ['nice-ng116', 'who-mhgap', 'who-stress', 'who-pfa', 'dsm5tr', 'icd11'],
   },
   {
     id: 'couples-family',
@@ -352,13 +453,15 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('مفاهیم گاتمن: انتقاد، تحقیر، تدافعی‌بودن و دیوارکشی', 'Gottman-informed concepts: criticism, contempt, defensiveness and stonewalling'),
       item('خانواده‌درمانی سیستمی: مثلث‌ها و نقش نشانه در نظام خانواده', 'Systemic family work: triangles and the symptom’s role in the family'),
       item('دلبستگی و نیازهای بیان‌شده به‌جای سرزنش', 'Attachment needs stated as needs rather than accusations'),
+      item('حل تعارض و مهارت‌های ارتباطی، با تمرکز بر نقش خودِ نویسنده', 'Conflict resolution and communication skills focused on the writer’s own part'),
     ],
     assessment: [
       item('چه کسی می‌نویسد و چه کسانی در این رابطه یا خانواده درگیرند؟', 'Who is writing and who is involved in the relationship or family?'),
       item('آخرین موقعیت دشوار چه بود و دقیقاً چه اتفاقی افتاد؟', 'What was the last difficult incident and what happened?'),
       item('هر طرف چه چیزی لازم دارد، به زبان خودش؟', 'What does each person need, in their own words?'),
+      item('الگوهای ارتباط، حل تعارض و بازخوردهای تکرارشونده', 'Communication patterns, conflict resolution and repeating feedback loops'),
       item('آیا فضای خانه برای صحبت آزاد امن است؟ نشانه‌های ترس یا کنترل', 'Is it safe to speak freely at home? Signs of fear or control'),
-      item('فرزندان، نقش‌ها و نقاط قوت رابطه', 'Children, roles and strengths in the relationship'),
+      item('فرزندان، نقش‌ها، تربیت و نقاط قوت رابطه', 'Children, roles, parenting and strengths in the relationship'),
     ],
     interview: [
       item('بی‌طرف بمان؛ هیچ‌کس را مقصر یا حق‌به‌جانب معرفی نکن.', 'Stay neutral; never declare who is right or take a side.'),
@@ -368,6 +471,7 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
       item('شروع نرم‌تر: من احساس می‌کنم… وقتی… به… نیاز دارم', 'A softer start-up: I feel… when… I need…'),
       item('قانون مکث بیست دقیقه‌ای که از قبل توافق شده', 'A pre-agreed twenty-minute pause rule'),
       item('شناسایی یک تلاش برای ارتباط که دیده نشده است', 'Naming one bid for connection that was missed'),
+      item('یک قاعدهٔ فرزندپروری مشترک در تعارض‌های خانوادگی، بدون برچسب زدن به کودک', 'One shared parenting rule in family conflict, without labelling the child'),
     ],
     safety: [
       item('با ترس، کنترل، تهدید یا خشونت، تمرین مشترک پیشنهاد نمی‌شود.', 'With fear, control, threats or violence, no joint exercise is suggested.'),
@@ -376,8 +480,9 @@ export const SPECIALTY_PROFILES: SpecialtyProfile[] = [
     referral: [
       item('اجبار، ارعاب، خشونت فیزیکی یا جنسی یا تعقیب', 'Coercion, intimidation, physical or sexual violence or stalking'),
       item('کودکی که در تعارض قرار می‌گیرد یا در خطر است', 'A child used in the conflict or put at risk'),
+      item('تعارض شدید و طولانی، تصمیم حقوقی یا نیاز به درمانگری زوجین/خانواده', 'Severe long-standing conflict, legal decisions or need for couple/family therapy'),
     ],
-    knowledgeIds: ['who-mhgap', 'dsm5tr', 'icd11', 'nice-ng26'],
+    knowledgeIds: ['who-mhgap', 'who-pfa', 'nice-ng26', 'nice-cg158', 'dsm5tr', 'icd11'],
   },
 ];
 
@@ -514,32 +619,138 @@ const list = (items: Bilingual[], lang: Lang, limit = 3): string =>
     .join('\n');
 
 const REASONING_FA =
-  'استدلال بالینی (درونی، بدون فهرست‌کردن آن برای فرد): نگرانی اصلی → تخصص و گروه سنی → اطلاعات زمینه‌ای که هنوز کم است → پرسش‌های هدفمند و یکی‌یکی → فرمول‌بندی موقت به‌صورت فرضیه (هرگز تشخیص) → عوامل خطر و محافظ → انتخاب رویکرد شواهدمحور → پیشنهاد روشن و قابل فهم → پیگیری پیشرفت → ارجاع به متخصص انسانی در صورت لزوم.';
+  'استدلال بالینی (درونی، بدون فهرست‌کردن آن برای فرد): نگرانی اصلی → تخصص و گروه سنی → اطلاعات زمینه‌ای و رشدی که هنوز کم است → پرسش‌های هدفمند و یکی‌یکی → تمایز نشانه‌های گزارش‌شده از فرضیه‌های موقت (هرگز تشخیص) → عوامل خطر و محافظ → انتخاب رویکرد شواهدمحور → پیشنهاد روشن و عملی → پیگیری پیشرفت → ارجاع به متخصص انسانی در صورت لزوم. اگر اطلاعات کافی نیست صریح بگو و از قطعیت کاذب و جملات انگیزشی کلی بپرهیز؛ از پرسیدن دوبارهٔ پاسخ‌های داده‌شده بپرهیز.';
 const REASONING_EN =
-  'Clinical reasoning (internal; do not print it as a checklist): main concern → specialty and age group → missing background → focused questions, one at a time → tentative formulation as hypotheses (never a diagnosis) → risk and protective factors → select an evidence-informed approach → clear recommendation → monitor progress → refer to human professional care when needed.';
+  'Clinical reasoning (internal; do not print it as a checklist): main concern → specialty and age group → missing background and developmental factors → focused questions, one at a time → distinguish reported symptoms from tentative hypotheses (never a diagnosis) → risk and protective factors → select an evidence-informed approach → clear, practical recommendation → monitor progress → refer to human professional care when needed. When information is insufficient, say so plainly; avoid false certainty and generic motivational lines, and never re-ask what was already answered.';
+
+interface FocusCue {
+  id: string;
+  specialtyIds: SpecialtyId[];
+  pattern: RegExp;
+  fa: string;
+  en: string;
+}
+
+/**
+ * Focused clinical cues that refine the active specialty without changing it.
+ * They add one short assessment line, never a label or a diagnosis.
+ */
+const FOCUS_CUES: FocusCue[] = [
+  {
+    id: 'attention-learning',
+    specialtyIds: ['child', 'adolescent'],
+    pattern:
+      /بیش.?فعال|عدم تمرکز|تمرکز ندارد|حواس.?پرتی|املا|اختلال یادگیری|یادگیری|خواندن|نوشتن|ریاضی|\b(adhd|attention|distract|hyperact|dyslex|learning|spelling)\b/i,
+    fa: 'سرنخ توجه یا یادگیری: تاریخچهٔ رشدی، عملکرد در خانه و مدرسه، خواب، شنوایی و بینایی، گزارش معلم و شروع نشانه‌ها را بپرس؛ هرگز برچسب ADHD یا اختلال یادگیری نده و ارزیابی تخصصی را پیشنهاد بده.',
+    en: 'Attention or learning cue: ask developmental history, functioning at home and school, sleep, hearing and vision, teacher reports and onset; never label ADHD or a learning disorder, and suggest specialist assessment.',
+  },
+  {
+    id: 'bullying',
+    specialtyIds: ['child', 'adolescent'],
+    pattern: /زورگویی|تحقیر|قلدر|مسخره|تهدید در مدرسه|\b(bully|bullied|bullying|teas|picked on)\b/i,
+    fa: 'سرنخ همسالان یا زورگویی: ایمنی مدرسه، دوستان، واکنش بزرگ‌سالان و نشانه‌های اضطراب یا کناره‌گیری را بپرس؛ کودک را سرزنش نکن و مسیر گفت‌وگو با مدرسه را پیشنهاد بده.',
+    en: 'Peer or bullying cue: ask about school safety, friendships, adult response and signs of anxiety or withdrawal; do not blame the child, and suggest talking with the school.',
+  },
+  {
+    id: 'anticipatory-grief',
+    specialtyIds: ['adult-grief', 'child-grief'],
+    pattern: /در حال مرگ|پیش از مرگ|انتظار مرگ|بیماری لاعلاج|مرحله آخر| hospice |palliative|anticipat|dying|terminal/i,
+    fa: 'سرنخ سوگ پیش‌بینی‌شده: ترس‌ها، خستگی مراقب، فرصت خداحافظی و حمایت در روزهای آخر را بپرس؛ بدون بار عاطفی اضافه همراهی کن.',
+    en: 'Anticipatory grief cue: ask about fears, caregiver exhaustion, chances to say goodbye and support in the final days; accompany without adding emotional pressure.',
+  },
+  {
+    id: 'prolonged-grief',
+    specialtyIds: ['adult-grief', 'child-grief'],
+    pattern: /بیش از (یک سال|شش ماه|دو سال)|سال گذشته|هنوز نگذشته|طولانی|نمی.?توانم ادامه|\b(prolonged|over a year|years since|still can.?t)\b/i,
+    fa: 'سرنخ سوگ طولانی‌مدت: مدت و شدت دلبستگی، اشتیاق و درد، اختلال در کار و روابط و نشانه‌های افسردگی را با احتیاط بپرس؛ اگر پایدار و ناتوان‌کننده است، ارزیابی تخصصی سوگ را پیشنهاد بده و تشخیص نده.',
+    en: 'Prolonged grief cue: ask carefully about duration, yearning and pain, disruption of work and relationships and depressive signs; if persistent and disabling, suggest specialist grief assessment without diagnosing.',
+  },
+  {
+    id: 'traumatic-loss',
+    specialtyIds: ['adult-grief', 'child-grief', 'trauma'],
+    pattern: /ناگهانی|تصادف|قتل|زیر آوار|بیمارستان|خشونت|حادثه|sudden|accident|killed|murder|homicide|suicide loss|violent/i,
+    fa: 'سرنخ فقدان ناگهانی یا تروماتیک: شرایط و آنچه دیده است را فقط اگر خودش خواست بپرس؛ اول ایمنی و آرام‌سازی، سپس نشانه‌های یادآوری و کابوس؛ بازگویی اجباری نخواه.',
+    en: 'Sudden or traumatic loss cue: ask about circumstances only if the person chooses; safety and grounding first, then intrusion or nightmare signs; never force a retelling.',
+  },
+  {
+    id: 'panic-medical',
+    specialtyIds: ['anxiety-stress', 'adult-individual'],
+    pattern: /پنیک|حمله عصبی|قلبم تند|تپش قلب|تنگی نفس|سرگیجه|درد قفسه|panic|heart racing|shortness of breath|chest pain|dizz/i,
+    fa: 'سرنخ پنیک: نشانه‌های بدنی، شروع ناگهانی، اجتناب، کافئین/دارو و علائم هشدار پزشکی را بپرس و بگو نشانه‌های جسمی باید پزشکی هم بررسی شوند؛ تمرین شدید یا نگه‌داشتن نفس پیشنهاد نکن.',
+    en: 'Panic cue: ask about physical symptoms, sudden onset, avoidance, caffeine/substances and medical red flags; say physical signs need medical review too, and avoid intense breath-holding practice.',
+  },
+  {
+    id: 'social-anxiety',
+    specialtyIds: ['anxiety-stress', 'adolescent'],
+    pattern: /اضطراب اجتماعی|ترس از قضاوت|خجالت|جمع|ارائه|سخنرانی|اجتماعی|\b(social anxiety|judged|shy|presentation|public speaking)\b/i,
+    fa: 'سرنخ اضطراب اجتماعی: موقعیت‌های ترس، ترس از ارزیابی دیگران، علائم بدنی، اجتناب و رفتارهای امن‌بخش را بپرس؛ مواجهه فقط تدریجی و با رضایت.',
+    en: 'Social anxiety cue: assess feared situations, fear of evaluation, physical signs, avoidance and safety behaviours; suggest only gradual, agreed exposures.',
+  },
+  {
+    id: 'dissociation',
+    specialtyIds: ['trauma', 'adult-grief'],
+    pattern: /تجزیه|از خود بیگانه|غیرواقعی|قطع ارتباط|فراموشی|dissoci|detached|unreal|numb/i,
+    fa: 'سرنخ تجزیه: زمین‌گیری و حضور در لحظه را اولویت بده، جزئیات آسیب را بازپرسی نکن و نشانه‌های تجزیهٔ ماندگار را برای ارجاع تخصصی ثبت کن.',
+    en: 'Dissociation cue: prioritise grounding and present-moment safety, avoid probing trauma details, and note persistent dissociation for specialist referral.',
+  },
+  {
+    id: 'child-loss',
+    specialtyIds: ['adult-grief'],
+    pattern: /فرزندم|پسرم|دخترم|جگرگوشه|کودکم را از دست|\b(my child|my son|my daughter)\b.*\b(died|lost|death)\b/i,
+    fa: 'سرنخ فقدان فرزند: سوگ والدین، احساس گناه، نقش‌های خانوادگی و حمایت اطرافیان را با ملایمت بپرس؛ بدون مقایسه یا جدول زمانی.',
+    en: 'Loss of a child cue: ask gently about parental grief, guilt, family roles and support; no comparison or timetable.',
+  },
+];
+
+/** Extra clinical focus lines for this turn, scoped to the active specialty. */
+export function clinicalFocusFor(
+  specialtyId: SpecialtyId | null,
+  text: string,
+  lang: Lang,
+): string[] {
+  if (!specialtyId || !text.trim()) return [];
+  const matches = FOCUS_CUES.filter(
+    (cue) => cue.specialtyIds.includes(specialtyId) && cue.pattern.test(text),
+  );
+  return matches.slice(0, 2).map((cue) => (lang === 'fa' ? cue.fa : cue.en));
+}
 
 /** The active specialty as prompt lines, in the conversation's language. */
 export function specialtyPrompt(
   route: SpecialtyRoute,
   lang: Lang,
+  text = '',
 ): string | null {
   const profile = route.specialty;
   if (!profile) return null;
   const fa = lang === 'fa';
   const name = fa ? profile.nameFa : profile.nameEn;
+  const bands =
+    profile.ageBands && profile.ageBands.length > 0
+      ? `${fa ? 'راهنمای متناسب با مرحلهٔ رشدی (بر اساس سن کودک انتخاب کن)' : 'Developmental-stage guidance (choose by the child’s age)'}:\n${profile.ageBands
+          .map((band) => `- ${band.label[lang]} (${band.range}): ${band.guidance[lang]}`)
+          .join('\n')}`
+      : null;
+  const focus = clinicalFocusFor(profile.id, text, lang);
   return [
     fa
       ? `تخصص فعال نور: ${name}. نور همان یک همراه با همین هویت است؛ این فقط تنظیم تخصصی اوست.`
       : `Noor active specialty: ${name}. Noor remains the same one companion; this is only her specialty configuration.`,
     `${fa ? 'دامنه' : 'Scope'}: ${profile.scope[lang]}`,
     `${fa ? 'رویکردهای شواهدمحور' : 'Evidence-informed approaches'}:\n${list(profile.approaches, lang, 4)}`,
-    `${fa ? 'تمرکز ارزیابی (فقط آنچه را که نمی‌دانی بپرس و هر بار یک پرسش)' : 'Assessment focus (ask only what is not already known, one question at a time)'}:\n${list(profile.assessment, lang, 5)}`,
+    `${fa ? 'تمرکز ارزیابی (فقط آنچه را که نمی‌دانی بپرس و هر بار یک پرسش)' : 'Assessment focus (ask only what is not already known, one question at a time)'}:\n${list(profile.assessment, lang, 6)}`,
     `${fa ? 'ساختار گفت‌وگو' : 'Interview structure'}:\n${list(profile.interview, lang, 2)}`,
-    `${fa ? 'مداخله‌های مجاز' : 'Allowed interventions'}:\n${list(profile.interventions, lang, 3)}`,
+    `${fa ? 'مداخله‌های مجاز' : 'Allowed interventions'}:\n${list(profile.interventions, lang, 4)}`,
+    bands,
+    focus.length > 0
+      ? `${fa ? 'تمرکز همین پیام' : 'Focus for this message'}:\n${focus.map((line) => `- ${line}`).join('\n')}`
+      : null,
     `${fa ? 'ایمنی' : 'Safety'}:\n${list(profile.safety, lang, 2)}`,
     `${fa ? 'ارجاع' : 'Referral'}:\n${list(profile.referral, lang, 2)}`,
     fa ? REASONING_FA : REASONING_EN,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /** True when all eight specialties exist and every room has a default specialty. */

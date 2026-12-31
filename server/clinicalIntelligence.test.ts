@@ -250,3 +250,66 @@ test('age-sensitive safety guards cover diagnosis, medication and child context'
   // A plain message in an adult room adds no guard line.
   assert.equal(clinicalSafetyFor('امروز خیلی خسته‌ام', 'individual-therapy', state, 'fa').prompt, null);
 });
+
+test('child-grief carries developmental-stage guidance and keeps the sub-specialty on follow-up turns', () => {
+  const first = 'پسرم هشت ساله است و مادرش را از دست داده است.';
+  const system = buildMessages(first, 'fa', [], 'child-adolescent')[0].content;
+  assert.ok(system.includes('راهنمای متناسب با مرحلهٔ رشدی'));
+  assert.ok(system.includes('0–3'));
+  assert.ok(system.includes('4–6'));
+  assert.ok(system.includes('7–11'));
+  assert.ok(system.includes('12–18'));
+  assert.ok(system.includes('تفکر جادویی'));
+  assert.ok(system.includes('اضطراب جدایی'));
+  // A follow-up with no age or loss in its own words still routes to child grief.
+  const route = routeSpecialty({
+    room: 'child-adolescent',
+    text: 'چه کار کنم؟',
+    history: [{ role: 'user', content: first }],
+  });
+  assert.equal(route.specialtyId, 'child-grief');
+  const followUp = buildMessages(
+    'چه کار کنم؟',
+    'fa',
+    [{ role: 'user', content: first }, { role: 'assistant', content: 'می‌شنوم. شب‌ها چطور است؟' }],
+    'child-adolescent',
+  )[0].content;
+  assert.ok(followUp.includes('سوگ کودک و نوجوان'));
+});
+
+test('focused cue lines add depth without changing the specialty or labelling the child', () => {
+  const attention = buildMessages(
+    'دختر هفت ساله‌ام در املا تمرکز ندارد و معلمش نگران است.',
+    'fa',
+    [],
+    'child-adolescent',
+  )[0].content;
+  assert.ok(attention.includes('سرنخ توجه یا یادگیری'));
+  assert.ok(attention.includes('ADHD'));
+  assert.ok(attention.includes('هرگز برچسب ADHD یا اختلال یادگیری نده'));
+  assert.ok(attention.includes('تاریخچهٔ رشدی'));
+
+  const bullying = buildMessages('در مدرسه او را مسخره می‌کنند و زورگویی شده است.', 'fa', [], 'child-adolescent')[0].content;
+  assert.ok(bullying.includes('سرنخ همسالان یا زورگویی'));
+
+  const prolonged = buildMessages('بیش از یک سال است که سوگ پدرم طولانی شده و نمی‌توانم ادامه بدهم.', 'fa', [], 'trauma-grief')[0].content;
+  assert.ok(prolonged.includes('سرنخ سوگ طولانی‌مدت'));
+  assert.ok(prolonged.includes('تشخیص نده'));
+
+  const anticipatory = buildMessages('مادرم در حال مرگ است و از پیش از مرگ می‌ترسم.', 'fa', [], 'trauma-grief')[0].content;
+  assert.ok(anticipatory.includes('سرنخ سوگ پیش‌بینی‌شده'));
+
+  const panic = buildMessages('حمله عصبی می‌گیرم و قلبم تند می‌شود.', 'fa', [], 'anxiety-stress')[0].content;
+  assert.ok(panic.includes('سرنخ پنیک'));
+  assert.ok(panic.includes('علائم هشدار پزشکی'));
+});
+
+test('text and streaming voice share one deterministic clinical prompt', () => {
+  const history = [{ role: 'user' as const, content: 'بیش از یک سال است سوگ مادرم ادامه دارد.' }];
+  const a = buildMessages('هنوز احساس گناه می‌کنم.', 'fa', history, 'trauma-grief');
+  const b = buildMessages('هنوز احساس گناه می‌کنم.', 'fa', history, 'trauma-grief');
+  assert.deepEqual(a, b);
+  assert.ok(a[0].content.includes('سوگ و فقدان بزرگسال'));
+  assert.ok(a[0].content.includes('سرنخ سوگ طولانی‌مدت'));
+  assert.ok(a[0].content.includes('دانش زمینه‌ای تخصصی'));
+});

@@ -343,7 +343,7 @@ export function buildMessages(
   const state = sessionStateFor(input, history);
   const specialty = routeSpecialty({ room, text: input, history });
   const expertise = [
-    specialtyPrompt(specialty, lang),
+    specialtyPrompt(specialty, lang, input),
     knowledgePrompt(specialty.specialtyId, input, lang),
     sessionStatePrompt(state, lang),
     clinicalSafetyFor(input, room, state, lang).prompt,
