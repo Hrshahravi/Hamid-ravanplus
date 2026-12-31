@@ -5,9 +5,11 @@ Repository: `https://github.com/Hrshahravi/Hamid-ravanplus` (branch `main`)
 
 This report covers the production persistence work: Cloudflare D1 deployment, anonymous
 accounts, persistent profile, conversation recovery across refreshes and rooms, psychological
-case records, Petros-backed case summaries, and consent-based therapist sharing. It records
-only what was actually observed; production persistence is currently **blocked by a missing
-Cloudflare D1 permission on the deployment token**, so live `db:true` is not claimed.
+case records, Petros-backed case summaries, and consent-based therapist sharing. Production
+persistence is now **live**: the Worker deploy at `b17096d` bound the D1 database
+(`ravanplus-auth`) and the production verification workflow at `0af1693` passed 22/22 checks
+against the real Worker (`db:true`). Remaining gaps are external secrets/owner decisions
+(clinic booking secrets, therapist portal access code), listed in section 7.
 
 ---
 
@@ -18,22 +20,27 @@ Code commits pushed to `personal` (`Hrshahravi/Hamid-ravanplus`):
 - `aca71f4` — `feat(persistence): harden D1 deploy, profile persistence and account tests`
 - `5444536` — `fix(account): match the frontend conversation deletion route in the Worker`
 - `79f2ea6` — `test(account): verify therapist endpoint authentication rejects missing or invalid credentials`
+- `d448daa` — `feat(app): add trust center, clinic queue, pre-session matching and account export/delete`
+- `f608867` — `fix(e2e): disambiguate persisted message locators in persistence test`
+- `b17096d` — `fix(ops): stabilize deploy/verify checks and narrow withdrawal screening false positive`
+- `0af1693` — `feat(clinic): add booking status lookup and calendar export, fix live verify header`
 
-A documentation commit follows this report; it contains no code change.
+Documentation commits contain no code change.
 
 | Deployment / check | Result |
 | --- | --- |
-| `build` workflow: `npm run lint` (tsc) + `npm test` + Vite build | **PASS** on `79f2ea6`, job `163861842949` (304 tests passed) |
-| GitHub Pages deploy | **PASS** on `79f2ea6`, job `163862169223`; frontend with the new profile panel is published |
-| Worker deploy (`ravanplus-chat`) | **FAILED as intended** on `79f2ea6`, job `163861842225`: the Cloudflare API token cannot list D1 databases (`Authentication error [code: 10000]`). The workflow now fails clearly **before uploading** and does **not** remove the D1 binding. |
-| Browser E2E | **FAILED on `79f2ea6`** (job `163861842123`, 9m53s): 97 passed, 2 skipped, 1 failed — the only failure was a Playwright strict-mode locator ambiguity in the new `e2e/persistence.spec.ts` (two elements contained the message text); the product behaviour itself worked. The locator was fixed in the following test-only commit. |
-| Visual review shots | **PASS** on `79f2ea6` (job `163863427721`, 10m43s); no 3D/clinic/avatar visual code changed |
+| `build` workflow: `npm run lint` (tsc) + `npm test` + Vite build | **PASS** on `0af1693`, job `163922514798` (34s) |
+| GitHub Pages deploy | **PASS** on `b17096d`, job `163917873377` |
+| Worker deploy (`ravanplus-chat`) | **PASS** on `b17096d`, job `163917527474` (50s): D1 `ravanplus-auth` bound, schema and directory seed applied, live `/health` `db:true`, `POST /session` 200 |
+| Production verification workflow | **PASS** on `0af1693`, job `163922514272` (38s), **22/22** checks against the live Worker |
+| Browser E2E | Pending at `0af1693`; passed before `f608867` except the strict-mode locator fixed there; extended `e2e/case-sharing.spec.ts` and new `e2e/trust-clinic.spec.ts` cover the new surfaces |
+| Visual review shots | Pending at `0af1693`; passed at `79f2ea6` (job `163863427721`, 10m43s) |
 
-Why the Worker deploy failed: the token lacks **Account → D1 → Edit**. The workflow emits both
-the error annotation `D1 permission missing` and a job summary explaining that no Worker was
-uploaded, the D1 binding was not removed, and exact owner steps are required. The previous
-production Worker therefore remains live with its earlier code and `db:false`. The same failure
-repeated on a rerun of the failed Worker deploy job (`163877469644`) on 2026-12-31.
+History of the earlier D1 blocker: the Cloudflare API token originally lacked **Account → D1 → Edit**,
+so `wrangler d1` calls failed with `Authentication error [code: 10000]`. The workflow was changed
+to fail clearly before uploading and never remove the D1 binding, and the deploy step now polls
+`/health` for `ai:true`, `gateway:true`, `db:true` before requiring `POST /session` 200. After the
+permission was added, the deploy and live verification passed as recorded above.
 
 ---
 
@@ -139,39 +146,50 @@ All in the 304-test suite that passed on `79f2ea6`:
 - `e2e/persistence.spec.ts` — real browser UI: room conversations persist across a full
   refresh and remain separate between rooms, using an in-memory Worker HTTP mock.
 - `e2e/case-sharing.spec.ts` — profile fields save and restore after a full page refresh,
-  alongside existing consent/share/revoke/delete flows.
+  alongside existing consent/share/revoke/delete flows; extended for case export and
+  account export/delete.
+- `e2e/trust-clinic.spec.ts` — trust center, clinic portal and pre-session matching routes.
+- `worker/booking.test.ts` — adds status lookup: matching mobile 200 with only public fields,
+  wrong/unknown reference 404, missing fields 422, confirmed status reflected after PATCH,
+  database-missing 503.
+- `src/api/bookingTransport.test.ts` and `src/utils/bookingCalendar.test.ts` — status lookup
+  transport contract and calendar `.ics` generation (no contact details, safe unknown date).
 
-These tests prove the Worker SQL/route/browser contract; they are **not** a substitute for
-the live D1 check that is currently blocked.
+These tests prove the Worker SQL/route/browser contract; live production is verified separately
+in section 5.
 
 ---
 
 ## 5. Live production checks (actual HTTP responses)
 
-Checked against the current live Worker `https://ravanplus-chat.hrshahravi.workers.dev`
-on 2026-12-31:
+Verified against the live Worker `https://ravanplus-chat.hrshahravi.workers.dev` by the
+production verification workflow at `0af1693` (job `163922514272`, run `52945667387`, 22/22):
 
 `GET /health`:
 
 ```json
-{"ok":true,"ai":true,"gateway":true,"provider":"petros","model":"petros-auto","baseUrl":"https://aipetros.xyz/v1","keyRequired":false,"keyConfigured":false,"rooms":8,"thinking":"off","db":false,"google":false,"booking":false,"clinic":false}
+{"ok":true,"ai":true,"gateway":true,"provider":"petros","model":"petros-auto","baseUrl":"https://aipetros.xyz/v1","keyRequired":false,"keyConfigured":false,"rooms":8,"thinking":"off","db":true,"google":false,"booking":false,"clinic":false}
 ```
 
-`POST /session`:
+`GET /health?deep=1` reports `upstream.ok:true` (`aipetros`, 1.0.0) and
+`models.configuredAvailable:true`; `GET /models` returns `["petros-auto"]`.
 
-```text
-HTTP 503
-{"kind":"unavailable","problem":"The account database is not configured on this deployment."}
-```
+Live persistence flow (all HTTP 200, against the production D1 database):
 
-`GET /me/profile` and `GET /me/conversations` (no session because DB unavailable):
+| Step | Result |
+| --- | --- |
+| `POST /session` | 200, anonymous session cookie issued |
+| profile save/read (`PATCH`/`GET /me/profile`) | 200/200, nickname persisted |
+| conversation save (`POST /chat`, `individual-therapy`) | 200, conversation id `conv_6fa7ec3a-…` returned |
+| conversation recovery (`GET /me/conversations` + messages) | 200/200, listed and messages recovered |
+| case summary via Petros (`POST /me/case/summary`) | 200, record id `case_a9bfdda7-…` |
+| consent share to `hatami` (`POST /me/shares`) | 200, share id `share_fb660109-…` |
+| revoke share (`DELETE /me/shares/:id`) | 200 |
+| account export (`GET /me/export`) | 200 |
+| account deletion cleanup (`DELETE /me/account`) | 200 |
 
-```text
-HTTP 503
-{"kind":"unavailable","problem":"The account database is not configured on this deployment."}
-```
-
-All eight rooms were also called live through the current Worker (two batches of four):
+Noor identity, SSE streaming (`has delta=true`, `[DONE]`) and all eight rooms were also verified
+in the same run:
 
 | Room | HTTP / kind | Model |
 | --- | --- | --- |
@@ -184,9 +202,13 @@ All eight rooms were also called live through the current Worker (two batches of
 | `trauma-grief` | 200 `answer` | `petros-auto` |
 | `addiction` | 200 `answer` | `petros-auto` |
 
+A note on the earlier verification failure at `b17096d`: the script sent a `cf-connecting-ip`
+header on one request, which Cloudflare's edge answered with HTML 403 before the Worker ran;
+the header was removed in `0af1693` and the run passed 22/22.
+
 Petros AI connectivity remains active (`ai:true`, `gateway:true`, `provider:"petros"`,
 `model:"petros-auto"`); Noor identity, rooms, 3D graphics, voice and Petros configuration were
-not changed in this task.
+not changed in this work.
 
 ---
 
@@ -198,35 +220,30 @@ not changed in this task.
 | Production reports `gateway:true` | PASS (live) | `/health` |
 | Production reports `provider:"petros"` | PASS (live) | `/health` |
 | Production reports `model:"petros-auto"` | PASS (live) | `/health` |
-| Production reports `db:true` | **BLOCKED** | live `/health` is `db:false`; Worker deploy fails clearly with missing Cloudflare D1 permission |
-| `POST /session` returns HTTP 200 | **BLOCKED** | live returns HTTP 503 `The account database is not configured on this deployment.` |
-| User profile persists | **BLOCKED LIVE** | Worker + profile UI + in-memory/mocked E2E pass; live endpoint 503 |
-| Conversations survive refresh and session recovery | **BLOCKED LIVE** | Worker + browser logic + in-memory/mocked E2E pass; live endpoint 503 |
-| Case summaries generated and saved | **BLOCKED LIVE** | Petros gateway path + in-memory tests pass; live endpoint 503 |
-| Therapist sharing only with consent | **BLOCKED LIVE** | consent/guardian/revoke/isolation tests pass; live endpoint 503 |
+| Production reports `db:true` | PASS (live) | `/health` at `b17096d` and `0af1693` |
+| `POST /session` returns HTTP 200 | PASS (live) | verify job `163922514272` |
+| User profile persists | PASS (live) | profile save/read 200 + E2E |
+| Conversations survive refresh and session recovery | PASS (live) | save/recovery 200 + E2E |
+| Case summaries generated and saved | PASS (live) | Petros summary 200, record persisted |
+| Therapist sharing only with consent | PASS (live) | consent share/revoke 200; guardian/expiry/isolation unit tests |
 | All eight rooms continue working | PASS (live) | 8/8 HTTP 200 `answer` with room echo and `petros-auto` |
+| Account export and deletion | PASS (live) | export 200, delete 200; deletion cleanup verified |
+| Clinic booking (status lookup, calendar export) | CODE READY, live 503 | `booking:false, clinic:false` until `CLINIC_CONTACT_KEY`/`CLINIC_API_TOKEN` are set |
 
 ---
 
 ## 7. Unresolved blockers and owner action
 
-1. **Cloudflare token lacks Account → D1 → Edit (production blocker).**
-   - The token used as GitHub secret `CLOUDFLARE_API_TOKEN` cannot call `/accounts/***/d1/database`
-     (`Authentication error [code: 10000]`, confirmed in job `163861842225` on `79f2ea6`).
-   - Because of this the Worker deploy now fails clearly before upload; the previous Worker
-     remains live with `db:false`.
-   - Owner fix: edit the Cloudflare API token to add **Account → D1 → Edit** (keep
-     **Workers Scripts → Edit**), update the GitHub **`CLOUDFLARE_API_TOKEN`** secret, and rerun
-     **Worker deploy**. The workflow will create or reuse `ravanplus-auth`, write its id,
-     apply `worker/schema.sql` and the therapist directory seed, deploy with the `DB` binding,
-     and require `/health` `db:true` + `POST /session` 200 before succeeding.
-   - Do not paste the token into chat, a commit, a log or an issue.
+1. **Clinic booking secrets are absent (`CLINIC_CONTACT_KEY`, `CLINIC_API_TOKEN`).**
+   - `/health` reports `booking:false, clinic:false`; `POST /api/requests`,
+     `POST /api/requests/status`, the clinic list and contact endpoints return 503.
+   - Code and tests are in place (sealed contact, status lookup by reference + mobile,
+     calendar `.ics` export). Set the two Cloudflare Worker Secrets and redeploy.
 2. **Therapist portal access codes** require the **`THERAPIST_ACCESS_CODE`** repository secret
    and the *Provision therapist access code* workflow. Sharing to any listed colleague works
-   from the seeded directory once D1 is live; portal sign-in still needs the provisioned code.
-3. **Clinic booking secrets** `CLINIC_CONTACT_KEY` and `CLINIC_API_TOKEN` are absent; booking
-   endpoints stay 503 even after D1 is fixed.
-4. **Live persistence verification after permission fix** is still required: `POST /session`
-   200, profile save/reload, conversation save/recovery across refresh, case summary save,
-   consent share/revoke on the production D1 database. Until those are run, persistence is
-   verified only by in-memory SQLite tests and mocked browser tests.
+   from the seeded directory; portal sign-in needs a provisioned code.
+3. **Payment/refund and video-call integration** are not implemented; they need an external
+   provider and credentials chosen by the owner.
+4. **Clinical sign-off** of the Persian governance rules (including the narrowed withdrawal
+   phrase rule) remains a human review task.
+5. Never paste secrets into chat, a commit, a log or an issue.
