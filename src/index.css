@@ -249,6 +249,11 @@
 
 /* Printing: the open profile alone, or the directory with its current search and
    filters when no profile is open. The screen's dark glass never reaches paper. */
+/* Weekday labels: a single letter on screen, the short weekday name on paper. */
+.weekly-weekday-short {
+  display: none;
+}
+
 @media print {
   html,
   body {
@@ -262,8 +267,10 @@
 
   body.printing-profile [data-print-root='profile'],
   body.printing-profile [data-print-root='profile'] *,
-  body:not(.printing-profile) [data-print-root='directory'],
-  body:not(.printing-profile) [data-print-root='directory'] * {
+  body.printing-weekly [data-print-root='weekly'],
+  body.printing-weekly [data-print-root='weekly'] *,
+  body:not(.printing-profile):not(.printing-weekly) [data-print-root='directory'],
+  body:not(.printing-profile):not(.printing-weekly) [data-print-root='directory'] * {
     visibility: visible !important;
   }
 
@@ -304,7 +311,7 @@
     display: none !important;
   }
 
-  body:not(.printing-profile) [data-print-root='directory'] {
+  body:not(.printing-profile):not(.printing-weekly) [data-print-root='directory'] {
     position: absolute !important;
     top: 0 !important;
     left: 0 !important;
@@ -313,7 +320,7 @@
     color: #111827 !important;
   }
 
-  body:not(.printing-profile) [data-print-root='directory'] * {
+  body:not(.printing-profile):not(.printing-weekly) [data-print-root='directory'] * {
     color: #111827 !important;
     background-color: transparent !important;
     border-color: #cbd5e1 !important;
@@ -321,7 +328,7 @@
     text-shadow: none !important;
   }
 
-  body:not(.printing-profile) [data-print-root='directory'] .spatial-glass {
+  body:not(.printing-profile):not(.printing-weekly) [data-print-root='directory'] .spatial-glass {
     background: #fff !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -329,6 +336,54 @@
 
   [data-print-root='profile'] img {
     max-width: 100% !important;
+  }
+
+  /* The weekly review prints alone, on white paper: the title, the seven-day
+     row, the summary strip, the week's gratitude notes and the reflection
+     prompt. Buttons, inputs and the dark glass never reach the page. */
+  body.printing-weekly [data-print-root='weekly'] {
+    position: absolute !important;
+    inset: 0 !important;
+    display: block !important;
+    padding: 0 !important;
+    background: #fff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  body.printing-weekly [data-print-root='weekly'] [data-print-sheet='weekly'] {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    color: #111827 !important;
+  }
+
+  body.printing-weekly [data-print-root='weekly'] * {
+    color: #111827 !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  body.printing-weekly [data-print-root='weekly'] button,
+  body.printing-weekly [data-print-root='weekly'] [data-print-hide='true'] {
+    display: none !important;
+  }
+
+  body.printing-weekly .weekly-weekday-short {
+    display: inline !important;
+  }
+
+  body.printing-weekly .weekly-weekday-narrow {
+    display: none !important;
   }
 }
 

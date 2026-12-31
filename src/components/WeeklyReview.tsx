@@ -1,5 +1,5 @@
-import { CalendarCheck, Quote, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { CalendarCheck, Printer, Quote, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MOOD_PRESETS } from '../data/platformsData';
 import { localizeMood } from '../i18n/translations';
@@ -54,6 +54,24 @@ export function WeeklyReview({ lang, entries, locked, onStartCheckIn, onClose }:
 
   const moods = Array.from(new Set(data.days.flatMap((day) => (day.mood ? [day.mood] : []))));
 
+  // The week alone is printed, whether the button or the browser's own menu asks.
+  useEffect(() => {
+    const before = () => document.body.classList.add('printing-weekly');
+    const after = () => document.body.classList.remove('printing-weekly');
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+      document.body.classList.remove('printing-weekly');
+    };
+  }, []);
+
+  const printReview = () => {
+    document.body.classList.add('printing-weekly');
+    window.print();
+  };
+
   const saveGratitude = () => {
     const trimmed = note.trim();
     if (trimmed.length < 2) return;
@@ -70,9 +88,11 @@ export function WeeklyReview({ lang, entries, locked, onStartCheckIn, onClose }:
       aria-modal="true"
       aria-labelledby="weekly-review-title"
       data-testid="weekly-review"
+      data-print-root="weekly"
     >
       <div
         dir={fa ? 'rtl' : 'ltr'}
+        data-print-sheet="weekly"
         className="spatial-glass relative max-h-[92vh] max-h-[92dvh] w-full max-w-xl touch-pan-y overflow-y-auto overscroll-contain rounded-t-3xl p-4 focus:outline-none sm:rounded-3xl sm:p-5"
       >
         <button
@@ -86,12 +106,26 @@ export function WeeklyReview({ lang, entries, locked, onStartCheckIn, onClose }:
         >
           <X aria-hidden="true" className="h-4 w-4" />
         </button>
+        {!locked && (
+          <button
+            type="button"
+            onClick={printReview}
+            aria-label={fa ? 'چاپ مرور هفتگی' : 'Print the weekly review'}
+            data-testid="weekly-review-print"
+            className={`liquid-pill absolute top-3 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-medium text-slate-100 hover:bg-white/15 ${
+              fa ? 'left-3' : 'right-3'
+            }`}
+          >
+            <Printer aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+            <span>{fa ? 'چاپ' : 'Print'}</span>
+          </button>
+        )}
 
         <div className="space-y-1 px-12 text-center">
           <h2 id="weekly-review-title" className="font-display text-base font-semibold text-slate-50">
             {fa ? 'مرور هفتگی خصوصی' : 'My private week'}
           </h2>
-          <p className="text-[11px] leading-relaxed text-slate-400">
+          <p className="text-[11px] leading-relaxed text-slate-400" data-print-hide="true">
             {fa
               ? 'فقط از داده‌های همین مرورگر؛ چیزی جایی فرستاده نمی‌شود.'
               : 'From this browser’s own data only; nothing is sent anywhere.'}
@@ -153,7 +187,10 @@ export function WeeklyReview({ lang, entries, locked, onStartCheckIn, onClose }:
                     data-testid="weekly-day"
                     className="flex min-w-0 flex-col items-center gap-1 rounded-xl border border-white/10 bg-white/[0.03] px-0.5 py-2"
                   >
-                    <span aria-hidden="true" className="text-[10px] text-slate-400">
+                    <span aria-hidden="true" className="weekly-weekday-short text-[10px] text-slate-400">
+                      {date.toLocaleDateString(locale, { weekday: 'short' })}
+                    </span>
+                    <span aria-hidden="true" className="weekly-weekday-narrow text-[10px] text-slate-400">
                       {weekday}
                     </span>
                     <span
@@ -196,7 +233,11 @@ export function WeeklyReview({ lang, entries, locked, onStartCheckIn, onClose }:
             </div>
 
             {moods.length > 0 && (
-              <p className="text-xs leading-relaxed text-slate-300" data-testid="weekly-moods">
+              <p
+                className="text-xs leading-relaxed text-slate-300"
+                data-testid="weekly-moods"
+                data-print-hide="true"
+              >
                 <span className="text-slate-400">{fa ? 'حال‌های این هفته: ' : 'Moods this week: '}</span>
                 {moods.map((mood) => moodLabel(mood)).join(fa ? '، ' : ', ')}
               </p>
@@ -229,7 +270,7 @@ export function WeeklyReview({ lang, entries, locked, onStartCheckIn, onClose }:
                     : 'No gratitude note is written this week yet.'}
                 </p>
               )}
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex flex-col gap-2 sm:flex-row" data-print-hide="true">
                 <label htmlFor="weekly-gratitude-input" className="sr-only">
                   {fa ? 'یک سپاسگزاری کوتاه برای امروز' : 'A short gratitude for today'}
                 </label>
@@ -257,7 +298,7 @@ export function WeeklyReview({ lang, entries, locked, onStartCheckIn, onClose }:
                 </button>
               </div>
               {saved && (
-                <p role="status" className="text-[11px] text-emerald-200">
+                <p role="status" className="text-[11px] text-emerald-200" data-print-hide="true">
                   {fa ? 'سپاسگزاری امروز ذخیره شد.' : 'Today’s gratitude was saved.'}
                 </p>
               )}
