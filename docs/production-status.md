@@ -1,6 +1,6 @@
 # RavanPlus production status
 
-Last updated: 2026-12-31 (D1 binding live since `b17096d`; booking status lookup and calendar export on `0af1693`; Noor master mission on `e557199`; Noor phase 2 on `e64e341`; Noor phase 3 clinical continuity, voice ranking/pauses and validation package on `419540a`). Production persistence report: `docs/production-persistence-report.md`. Noor master mission report: `docs/noor-master-mission-report.md`. Noor phase 2 report: `docs/noor-phase2-report.md`. Noor phase 3 report: `docs/noor-phase3-report.md`.
+Last updated: 2026-12-31 (D1 binding live since `b17096d`; booking status lookup and calendar export on `0af1693`; Noor master mission on `e557199`; Noor phase 2 on `e64e341`; Noor phase 3 on `419540a`; Persian TTS fix and server voice adapter on `a1dc18f`). Production persistence report: `docs/production-persistence-report.md`. Noor master mission report: `docs/noor-master-mission-report.md`. Noor phase 2 report: `docs/noor-phase2-report.md`. Noor phase 3 report: `docs/noor-phase3-report.md`. Persian TTS report: `docs/noor-persian-tts-report.md`.
 
 ## Deployment URLs
 

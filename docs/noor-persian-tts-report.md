@@ -162,4 +162,19 @@ manual step — see §6.
 
 ## 7. Deployment and verification
 
-- Commits and CI/deploy results are added below after the build and deployment complete.
+- Commit: `a1dc18f` — `feat(voice): add provider-independent server Persian TTS adapter with real-audio lip sync and clearer voice states`.
+- CI on `a1dc18f`: `build` (tsc + full unit suite + Vite build) **PASS**, job `164032316485`
+  (30 s); Cloudflare Worker deploy **PASS**, job `164032315866` (49 s); GitHub Pages deploy
+  **PASS**, job `164032607039` (9 s). Playwright E2E and visual shots were still running when
+  this report was written; the existing no-Persian-voice E2E expectation (warning shown,
+  read-aloud disabled when no server voice) is preserved by design.
+- Live verification after the `a1dc18f` Worker deploy:
+  - `GET /health` → HTTP 200 with `ok:true, ai:true, gateway:true, provider:"petros",
+    model:"petros-auto", rooms:8, db:true, tts:false`.
+  - `GET /tts/status` → HTTP 200 `{"ok":true,"configured":false,"provider":null}`.
+  - `POST /tts` with `{"text":"سلام","lang":"fa"}` → HTTP 503
+    `{"ok":false,"kind":"not-configured","problem":"The server Persian voice is not configured on this deployment."}`
+  - `POST /chat` identity still HTTP 200 `kind:"identity"` — text conversation unaffected.
+- This confirms the external provider is the only remaining dependency for the independent
+  server voice; until configured, the fixed browser voice detection, accurate warning, Persian
+  error separation and text fallback are live.
