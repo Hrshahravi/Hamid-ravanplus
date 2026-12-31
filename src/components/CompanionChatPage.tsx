@@ -110,11 +110,17 @@ export function CompanionChatPage({
   const { speak, synthesisSupported, stopSpeaking, stopListening, startListening, clearProblem } =
     voice;
   const [voiceOut, setVoiceOut] = useState(false);
+  const [handsFree, setHandsFree] = useState(false);
   /** The answer already read aloud, so one answer is never read twice. */
   const spokenId = useRef<string | null>(null);
   /** The pending state seen by the microphone's callback, not a stale render. */
   const pendingRef = useRef(chatPending);
   pendingRef.current = chatPending;
+  const handsFreeRef = useRef(handsFree);
+  handsFreeRef.current = handsFree;
+  const voiceOutRef = useRef(voiceOut);
+  voiceOutRef.current = voiceOut;
+  const autoListenRef = useRef<() => void>(() => {});
 
   const visible = useMemo(() => {
     const here = messages.filter((message) => (message.room ?? null) === room);
@@ -171,7 +177,9 @@ export function CompanionChatPage({
     if (!voiceOut || !lastAnswerId) return;
     if (spokenId.current === lastAnswerId) return;
     spokenId.current = lastAnswerId;
-    if (synthesisSupported && lastAnswerText) speak(lastAnswerText);
+    if (synthesisSupported && lastAnswerText) {
+      speak(lastAnswerText, { onEnd: () => autoListenRef.current() });
+    }
   }, [voiceOut, lastAnswerId, lastAnswerText, synthesisSupported, speak]);
 
   // While the answer is in flight the speaker and the microphone are closed.
@@ -223,12 +231,7 @@ export function CompanionChatPage({
     setDraft('');
   };
 
-  const handleMic = () => {
-    if (chatPending) return;
-    if (voice.listening) {
-      stopListening();
-      return;
-    }
+  const beginListening = () => {
     clearProblem();
     startListening((heard) => {
       const text = heard.trim();
@@ -236,6 +239,35 @@ export function CompanionChatPage({
       setDraft('');
       send(text);
     });
+  };
+
+  const handleMic = () => {
+    if (chatPending) return;
+    if (voice.listening) {
+      stopListening();
+      return;
+    }
+    beginListening();
+  };
+
+  /*
+   * Hands-free: after Noor finishes speaking her answer, the microphone opens
+   * again for the next reply. It is opt-in and only runs while reading aloud is
+   * on; a manual stop or a new message closes it.
+   */
+  autoListenRef.current = () => {
+    if (!handsFreeRef.current || !voiceOutRef.current || pendingRef.current) return;
+    if (!voice.recognitionSupported || voice.listening) return;
+    beginListening();
+  };
+
+  const handleToggleHandsFree = () => {
+    const next = !handsFree;
+    setHandsFree(next);
+    if (next && !voiceOut && synthesisSupported && !voice.missingVoice) {
+      spokenId.current = null;
+      setVoiceOut(true);
+    }
   };
 
   const handleToggleVoiceOut = () => {
@@ -481,6 +513,29 @@ export function CompanionChatPage({
                     : fa
                       ? 'خواندن پاسخ‌ها با صدا'
                       : 'Read answers aloud'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleHandsFree}
+                disabled={!voice.recognitionSupported || !synthesisSupported || voice.missingVoice}
+                aria-pressed={handsFree}
+                data-testid="voice-hands-free"
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium ${
+                  handsFree
+                    ? 'border border-sky-300/50 bg-sky-300/15 text-sky-100'
+                    : 'liquid-pill text-slate-200 hover:bg-white/15'
+                } disabled:cursor-not-allowed disabled:opacity-40`}
+              >
+                <Mic aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>
+                  {handsFree
+                    ? fa
+                      ? 'شنیدن خودکار پس از پاسخ: روشن'
+                      : 'Auto-listen after answers: on'
+                    : fa
+                      ? 'شنیدن خودکار پس از پاسخ'
+                      : 'Listen automatically after answers'}
                 </span>
               </button>
             </div>

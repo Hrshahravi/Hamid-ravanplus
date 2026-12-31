@@ -7,6 +7,7 @@ import {
   parseVoiceChoice,
   pickVoice,
   speechLocale,
+  splitForSpeech,
   voiceProblem,
   voicesFor,
 } from './persianVoice';
@@ -124,4 +125,27 @@ test('a stored voice name is trimmed and bounded', () => {
   assert.equal(parseVoiceChoice('  Persian A  '), 'Persian A');
   assert.equal(parseVoiceChoice('x'.repeat(121)), null);
   assert.equal(parseVoiceChoice('x'.repeat(120)), 'x'.repeat(120));
+});
+
+test('a long answer is read in calm pieces without losing or rewriting its words', () => {
+  assert.deepEqual(splitForSpeech('   '), []);
+  assert.deepEqual(splitForSpeech('یک پاسخ کوتاه.'), ['یک پاسخ کوتاه.']);
+  const answer = [
+    'می‌شنوم که این روزها سخت است.',
+    'بیا اول یک نفس آرام بکشیم و بعد با هم یک قدم کوچک انتخاب کنیم.',
+    'اگر دوست داشتی، از حال امروزت بیشتر بگو تا همان را با هم ببینیم.',
+  ].join(' ');
+  const pieces = splitForSpeech(answer, 90);
+  assert.ok(pieces.length >= 2);
+  for (const piece of pieces) {
+    assert.ok(piece.length <= 90, piece);
+    assert.ok(piece.trim().length > 0);
+  }
+  assert.equal(pieces.join(' ').replace(/\s+/g, ' '), answer);
+  // Even one very long unpunctuated sentence is split at spaces, never cut mid-word.
+  const long = Array.from({ length: 60 }, (_, index) => `واژه${index}`).join(' ');
+  const longPieces = splitForSpeech(long, 80);
+  assert.ok(longPieces.length > 2);
+  assert.equal(longPieces.join(' '), long);
+  for (const piece of longPieces) assert.ok(piece.length <= 80);
 });

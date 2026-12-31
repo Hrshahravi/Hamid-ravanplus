@@ -72,6 +72,12 @@ export function ConsultationPage({
   const roomDef = room ? ROOMS.find((entry) => entry.id === room) ?? null : null;
   const [draft, setDraft] = useState('');
   const [voiceOut, setVoiceOut] = useState(false);
+  const [handsFree, setHandsFree] = useState(false);
+  const handsFreeRef = useRef(handsFree);
+  handsFreeRef.current = handsFree;
+  const voiceOutRef = useRef(voiceOut);
+  voiceOutRef.current = voiceOut;
+  const autoListenRef = useRef<() => void>(() => {});
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [panel, setPanel] = useState<'none' | 'history' | 'case'>('none');
   const [account, setAccount] = useState<'checking' | 'ready' | 'unavailable'>('checking');
@@ -149,7 +155,9 @@ export function ConsultationPage({
     if (!voiceOut || !lastAnswerId) return;
     if (spokenId.current === lastAnswerId) return;
     spokenId.current = lastAnswerId;
-    if (synthesisSupported && lastAnswerText) speak(lastAnswerText);
+    if (synthesisSupported && lastAnswerText) {
+      speak(lastAnswerText, { onEnd: () => autoListenRef.current() });
+    }
   }, [voiceOut, lastAnswerId, lastAnswerText, synthesisSupported, speak]);
 
   useEffect(() => {
@@ -198,12 +206,7 @@ export function ConsultationPage({
     setDraft('');
   };
 
-  const handleMic = () => {
-    if (chatPending) return;
-    if (voice.listening) {
-      stopListening();
-      return;
-    }
+  const beginListening = () => {
     clearProblem();
     startListening((heard) => {
       const text = heard.trim();
@@ -211,6 +214,30 @@ export function ConsultationPage({
       setDraft('');
       send(text);
     });
+  };
+
+  const handleMic = () => {
+    if (chatPending) return;
+    if (voice.listening) {
+      stopListening();
+      return;
+    }
+    beginListening();
+  };
+
+  autoListenRef.current = () => {
+    if (!handsFreeRef.current || !voiceOutRef.current || pendingRef.current) return;
+    if (!voice.recognitionSupported || voice.listening) return;
+    beginListening();
+  };
+
+  const toggleHandsFree = () => {
+    const next = !handsFree;
+    setHandsFree(next);
+    if (next && !voiceOut && synthesisSupported && !voice.missingVoice) {
+      spokenId.current = null;
+      setVoiceOut(true);
+    }
   };
 
   const toggleVoiceOut = () => {
@@ -478,6 +505,27 @@ export function ConsultationPage({
                 ) : (
                   <VolumeX aria-hidden="true" className="h-4 w-4" />
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={toggleHandsFree}
+                disabled={!voice.recognitionSupported || !synthesisSupported || voice.missingVoice}
+                aria-pressed={handsFree}
+                aria-label={
+                  handsFree
+                    ? fa
+                      ? 'شنیدن خودکار پس از پاسخ روشن است'
+                      : 'Auto-listen after answers is on'
+                    : fa
+                      ? 'شنیدن خودکار پس از پاسخ'
+                      : 'Listen automatically after answers'
+                }
+                data-testid="consult-hands-free"
+                className={`inline-flex h-12 min-w-[44px] items-center justify-center rounded-2xl px-3 ${
+                  handsFree ? 'bg-sky-300/20 text-sky-100' : 'liquid-pill text-slate-200'
+                } disabled:cursor-not-allowed disabled:opacity-40`}
+              >
+                <Mic aria-hidden="true" className="h-4 w-4" />
               </button>
               <button
                 type="button"

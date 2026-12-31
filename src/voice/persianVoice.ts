@@ -115,6 +115,50 @@ export function writeVoiceChoice(lang: LocaleCode, name: string | null): void {
 }
 
 /**
+ * Splits a long answer into calm spoken pieces.
+ *
+ * Browser speech engines can cut a long utterance off silently, so an answer is
+ * read sentence by sentence, each piece bounded in length. Nothing is rewritten
+ * or shortened: the pieces join back to the same text.
+ */
+export function splitForSpeech(text: string, maxLen = 220): string[] {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return [];
+  const limit = Math.max(40, Math.floor(maxLen));
+  if (clean.length <= limit) return [clean];
+  const sentences = clean
+    .replace(/([.!؟?؛;:])\s+/g, '$1\u0001')
+    .split('\u0001')
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+  const chunks: string[] = [];
+  let current = '';
+  const flush = () => {
+    if (current.trim()) chunks.push(current.trim());
+    current = '';
+  };
+  for (const sentence of sentences) {
+    if (sentence.length > limit) {
+      flush();
+      let rest = sentence;
+      while (rest.length > limit) {
+        let cut = rest.lastIndexOf(' ', limit);
+        if (cut < Math.floor(limit * 0.5)) cut = limit;
+        const piece = rest.slice(0, cut).trim();
+        if (piece) chunks.push(piece);
+        rest = rest.slice(cut).trim();
+      }
+      current = rest;
+      continue;
+    }
+    if (current && `${current} ${sentence}`.length > limit) flush();
+    current = current ? `${current} ${sentence}` : sentence;
+  }
+  flush();
+  return chunks;
+}
+
+/**
  * A sentence a visitor can read when a speech engine refuses.
  *
  * Every engine error is shown in the visitor's own language and names what

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocaleCode } from '../types/mindsync';
-import { speechLocale, voiceProblem, missingVoiceNote, chosenVoice, voicesFor, readVoiceChoice, writeVoiceChoice } from './persianVoice';
+import { speechLocale, voiceProblem, missingVoiceNote, chosenVoice, voicesFor, readVoiceChoice, writeVoiceChoice, splitForSpeech } from './persianVoice';
 import { visemeAtTime, visemeForBoundary, type AvatarViseme } from './avatarVisemes';
 
 /*
@@ -89,7 +89,8 @@ export interface SpeechVoiceApi {
   missingVoice: boolean;
   startListening: (onFinal: (text: string) => void) => void;
   stopListening: () => void;
-  speak: (text: string) => void;
+  /** Reads the text aloud; onEnd runs only when the whole answer finished (not on a stop). */
+  speak: (text: string, options?: { onEnd?: () => void }) => void;
   stopSpeaking: () => void;
   clearProblem: () => void;
 }
@@ -110,6 +111,8 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   const onFinalRef = useRef<((text: string) => void) | null>(null);
   const visemeTimer = useRef<number | null>(null);
   const speechToken = useRef(0);
+  /** Called once when all spoken pieces finished; cleared on any cancel or stop. */
+  const speechEnd = useRef<(() => void) | null>(null);
   /** The visitor's stored voice name for this language, read from this device only. */
   const preferredVoice = useRef<string | null>(readVoiceChoice(lang));
 
@@ -174,6 +177,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   useEffect(
     () => () => {
       speechToken.current += 1;
+      speechEnd.current = null;
       if (visemeTimer.current !== null) window.clearInterval(visemeTimer.current);
       visemeTimer.current = null;
       recognitionRef.current?.abort();
@@ -185,6 +189,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
 
   const stopSpeaking = useCallback(() => {
     speechToken.current += 1;
+    speechEnd.current = null;
     clearVisemeTimer();
     if (synthesisAvailable()) window.speechSynthesis.cancel();
     setSpeaking(false);
@@ -199,7 +204,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   }, []);
 
   const speak = useCallback(
-    (text: string) => {
+    (text: string, options?: { onEnd?: () => void }) => {
       if (!synthesisAvailable()) return;
       const clean = text.trim();
       if (!clean) return;
@@ -216,6 +221,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       clearVisemeTimer();
       speechToken.current += 1;
       const token = speechToken.current;
+      speechEnd.current = options?.onEnd ?? null;
 
       /*
        * A device with voices but none for this language does not get its
@@ -231,27 +237,35 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       if (!picked && voices.length > 0) {
         setSpeaking(false);
         setViseme('rest');
+        speechEnd.current = null;
         setProblem(missingVoiceNote(lang));
         return;
       }
 
-      const spokenText = clean.slice(0, 1200);
-      const utterance = new window.SpeechSynthesisUtterance(spokenText);
-      utterance.lang = locale;
-      if (picked) utterance.voice = picked;
-      utterance.rate = 0.95;
-      let sawBoundary = false;
-      utterance.onboundary = (event) => {
+      // Long answers are spoken sentence by sentence, so no engine cuts them off.
+      const chunks = splitForSpeech(clean.slice(0, 6000));
+      if (chunks.length === 0) return;
+
+      const speakChunk = (index: number) => {
         if (speechToken.current !== token) return;
-        sawBoundary = true;
-        setViseme(visemeForBoundary(spokenText, event.charIndex));
-      };
-      utterance.onstart = () => {
-        if (speechToken.current !== token) return;
-        setSpeaking(true);
-        setProblem(null);
-        setViseme(visemeForBoundary(spokenText, 0));
-        if (visemeTimer.current === null) {
+        const spokenText = chunks[index];
+        if (spokenText === undefined) return;
+        const utterance = new window.SpeechSynthesisUtterance(spokenText);
+        utterance.lang = locale;
+        if (picked) utterance.voice = picked;
+        utterance.rate = 0.95;
+        let sawBoundary = false;
+        utterance.onboundary = (event) => {
+          if (speechToken.current !== token) return;
+          sawBoundary = true;
+          setViseme(visemeForBoundary(spokenText, event.charIndex));
+        };
+        utterance.onstart = () => {
+          if (speechToken.current !== token) return;
+          setSpeaking(true);
+          setProblem(null);
+          setViseme(visemeForBoundary(spokenText, 0));
+          clearVisemeTimer();
           const startedAt = Date.now();
           visemeTimer.current = window.setInterval(() => {
             if (speechToken.current !== token || sawBoundary) {
@@ -260,26 +274,39 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
             }
             setViseme(visemeAtTime(spokenText, (Date.now() - startedAt) / 1000));
           }, 90);
-        }
+        };
+        utterance.onend = () => {
+          if (speechToken.current !== token) return;
+          clearVisemeTimer();
+          if (index + 1 < chunks.length) {
+            speakChunk(index + 1);
+            return;
+          }
+          setSpeaking(false);
+          setViseme('rest');
+          const done = speechEnd.current;
+          speechEnd.current = null;
+          if (done) {
+            window.setTimeout(() => {
+              if (speechToken.current === token) done();
+            }, 180);
+          }
+        };
+        utterance.onerror = (event) => {
+          if (speechToken.current !== token) return;
+          clearVisemeTimer();
+          speechEnd.current = null;
+          setSpeaking(false);
+          setViseme('rest');
+          const reason = (event as SpeechSynthesisErrorEvent).error;
+          // A cancel is this code interrupting itself, not a device failure.
+          if (reason !== 'interrupted' && reason !== 'canceled') {
+            setProblem(voiceProblem('synthesis', lang));
+          }
+        };
+        synth.speak(utterance);
       };
-      utterance.onend = () => {
-        if (speechToken.current !== token) return;
-        clearVisemeTimer();
-        setSpeaking(false);
-        setViseme('rest');
-      };
-      utterance.onerror = (event) => {
-        if (speechToken.current !== token) return;
-        clearVisemeTimer();
-        setSpeaking(false);
-        setViseme('rest');
-        const reason = (event as SpeechSynthesisErrorEvent).error;
-        // A cancel is this code interrupting itself, not a device failure.
-        if (reason !== 'interrupted' && reason !== 'canceled') {
-          setProblem(voiceProblem('synthesis', lang));
-        }
-      };
-      synth.speak(utterance);
+      speakChunk(0);
     },
     [lang, locale, clearVisemeTimer],
   );
@@ -294,6 +321,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       setVoiceName(picked ? picked.name : null);
       setProblem(null);
       speechToken.current += 1;
+      speechEnd.current = null;
       clearVisemeTimer();
       window.speechSynthesis.cancel();
       setSpeaking(false);
@@ -312,6 +340,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       synth.cancel();
       speechToken.current += 1;
       const token = speechToken.current;
+      speechEnd.current = null;
       clearVisemeTimer();
       setSpeaking(false);
       setViseme('rest');

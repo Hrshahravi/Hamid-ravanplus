@@ -68,10 +68,13 @@ export function caseSummaryMessages(
       role: 'system',
       content:
         'You summarise, in Persian, only the visitor’s own words given to you below. ' +
-        'Write at most 180 words, in short sections: main concerns, recurring themes, ' +
-        'stated goals, and topics to raise with a professional. Do not diagnose, do not ' +
-        'name an illness, do not prescribe, and do not add any fact that is not in the ' +
-        'quoted words. This text is an AI interpretation, not a clinical record.',
+        'Write at most 220 words, in short labelled sections: main concerns; what the ' +
+        'visitor reports as difficulties or symptoms, in their words; interventions or ' +
+        'exercises discussed, if mentioned; progress or change, if mentioned; and ' +
+        'unresolved concerns or topics to raise with a professional. Keep what the ' +
+        'visitor wrote apart from your own interpretation and label it clearly. ' +
+        'Do not diagnose, do not name an illness, do not prescribe, and do not add any ' +
+        'fact that is not in the quoted words. This text is an AI interpretation, not a clinical record.',
     },
     {
       role: 'user',
