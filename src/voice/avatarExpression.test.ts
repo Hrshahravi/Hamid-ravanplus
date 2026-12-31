@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   EXPRESSION_TARGETS,
+  approachExpressionTargets,
+  blinkIntervalFor,
   expressionForTurn,
   expressionTargets,
+  gazeSteadinessFor,
   type AvatarExpression,
 } from './avatarExpression.ts';
 
@@ -49,4 +52,44 @@ test('every expression stays subtle, bounded and distinct', () => {
   }
   assert.equal(serialised.size, names.length);
   assert.equal(expressionTargets('not-an-expression' as AvatarExpression).smile, EXPRESSION_TARGETS.neutral.smile);
+});
+
+test('expression transitions are smooth, monotonic, bounded and never overshoot', () => {
+  let current = expressionTargets('neutral');
+  const goal = expressionTargets('empathetic');
+  const start = current;
+  for (let frame = 0; frame < 120; frame += 1) {
+    const next = approachExpressionTargets(current, goal, 1 / 60);
+    // Each field moves toward its goal without jumping past it or overshooting.
+    for (const key of Object.keys(goal) as (keyof typeof goal)[]) {
+      if (goal[key] >= start[key]) {
+        assert.ok(next[key] >= current[key] - 1e-9, `${key} went backwards`);
+        assert.ok(next[key] <= goal[key] + 1e-9, `${key} overshot`);
+      } else {
+        assert.ok(next[key] <= current[key] + 1e-9, `${key} went backwards`);
+        assert.ok(next[key] >= goal[key] - 1e-9, `${key} overshot`);
+      }
+      assert.ok(next[key] >= 0 && next[key] <= 0.35);
+    }
+    current = next;
+  }
+  // After two seconds the face has essentially arrived, calmly.
+  for (const key of Object.keys(goal) as (keyof typeof goal)[]) {
+    assert.ok(Math.abs(current[key] - goal[key]) < 0.01, `${key} did not settle`);
+  }
+  // A zero or invalid delta changes nothing.
+  assert.deepEqual(approachExpressionTargets(goal, start, 0), goal);
+  assert.deepEqual(approachExpressionTargets(goal, start, Number.NaN), goal);
+});
+
+test('blinking and eye contact adapt softly to the expression', () => {
+  for (const name of Object.keys(EXPRESSION_TARGETS) as AvatarExpression[]) {
+    const blink = blinkIntervalFor(name);
+    assert.ok(blink.base >= 2.8 && blink.base <= 4.5, name);
+    assert.ok(blink.jitter >= 1.2 && blink.jitter <= 2.6, name);
+    const steady = gazeSteadinessFor(name);
+    assert.ok(steady >= 0.5 && steady <= 0.95, name);
+  }
+  assert.ok(blinkIntervalFor('serious').base > blinkIntervalFor('attentive').base);
+  assert.ok(gazeSteadinessFor('attentive') > gazeSteadinessFor('neutral'));
 });

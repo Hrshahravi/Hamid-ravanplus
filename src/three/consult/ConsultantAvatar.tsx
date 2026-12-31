@@ -5,7 +5,15 @@ import * as THREE from 'three';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { LocaleCode } from '../../types/mindsync';
 import type { AvatarViseme } from '../../voice/avatarVisemes';
-import { expressionForTurn, expressionTargets, type AvatarExpression } from '../../voice/avatarExpression';
+import {
+  approachExpressionTargets,
+  blinkIntervalFor,
+  expressionForTurn,
+  expressionTargets,
+  gazeSteadinessFor,
+  type AvatarExpression,
+  type ExpressionTargets,
+} from '../../voice/avatarExpression';
 import { detectQualityProfile, isWebGLAvailable, renderPixelRatio } from '../quality';
 import type { QualityProfile } from '../quality';
 import { QualityWatcher, RenderScaleSync } from '../QualitySync';
@@ -152,6 +160,8 @@ function HumanFigure({
   const handLeftBase = useRef(new THREE.Euler());
   const handRightBase = useRef(new THREE.Euler());
   const gaze = useRef({ yaw: 0, pitch: 0, next: 0 });
+  /** The expression targets actually applied, smoothed frame by frame. */
+  const faceNow = useRef<ExpressionTargets>(expressionTargets('neutral'));
 
   useEffect(() => {
     let alive = true;
@@ -365,6 +375,7 @@ function HumanFigure({
       jawOpen.current = [];
       mouthFunnel.current = [];
       mouthPucker.current = [];
+      faceNow.current = expressionTargets('neutral');
     },
     [figure],
   );
@@ -381,7 +392,12 @@ function HumanFigure({
      */
     const expressionNow =
       expressionRef.current === 'neutral' ? expressionForTurn({ state }) : expressionRef.current;
-    const face = expressionTargets(expressionNow);
+    faceNow.current = approachExpressionTargets(
+      faceNow.current,
+      expressionTargets(expressionNow),
+      delta,
+    );
+    const face = faceNow.current;
 
     // Breathing and weight: a still frame should still look alive.
     if (body.current) body.current.position.y = breath * 0.0022;
@@ -422,6 +438,8 @@ function HumanFigure({
       // A small, expression-aware head tilt keeps the face engaged without swaying.
       roll += face.headTilt * 0.8;
       yaw += face.headTilt * 0.15;
+      // Attentive listening carries a barely-there nod, never a bob.
+      if (expressionNow === 'attentive') pitch += Math.sin(time * 1.15) * 0.011;
       head.current.rotation.y += (headBase.current.y + yaw - head.current.rotation.y) * ease;
       head.current.rotation.x += (headBase.current.x + pitch - head.current.rotation.x) * ease;
       head.current.rotation.z += (headBase.current.z + roll - head.current.rotation.z) * ease;
@@ -448,11 +466,12 @@ function HumanFigure({
         blinkState.t = 0;
       } else {
         blinkState.t = -1;
+        const blinkPace = blinkIntervalFor(expressionNow);
         blinkState.next =
           time +
-          2.8 +
-          Math.abs(Math.sin(time * 0.7)) * 2.0 +
-          Math.abs(Math.sin(time * 2.3)) * 0.9;
+          blinkPace.base +
+          Math.abs(Math.sin(time * 0.7)) * blinkPace.jitter +
+          Math.abs(Math.sin(time * 2.3)) * 0.7;
       }
     }
 
@@ -513,8 +532,11 @@ function HumanFigure({
         gazeState.pitch = Math.sin(time * 0.31) * 0.035;
       }
     }
-    const gazeYaw = gazeState.yaw;
-    const gazePitch = gazeState.pitch;
+    // Steadier eye contact for attentive, serious and empathetic expressions.
+    const gazeSteady = gazeSteadinessFor(expressionNow);
+    const gazeDamp = state === 'thinking' ? 0.85 : 1 - gazeSteady * 0.35;
+    const gazeYaw = gazeState.yaw * gazeDamp;
+    const gazePitch = gazeState.pitch * gazeDamp;
     const lookRight = Math.max(0, gazeYaw) * 0.45;
     const lookLeft = Math.max(0, -gazeYaw) * 0.45;
     easeFace(gazeInLeft.current, lookRight, shapeEase);
@@ -524,9 +546,10 @@ function HumanFigure({
     easeFace(gazeUp.current, Math.max(0, gazePitch) * 0.5, shapeEase);
     easeFace(gazeDown.current, Math.max(0, -gazePitch) * 0.5, shapeEase);
 
-    // Brows, cheeks, eyes and lips follow the turn's expression, always soft.
-    const expressionEase = Math.min(1, delta * 4.5);
-    easeFace(browInnerUp.current, face.browInnerUp, expressionEase);
+    // Brows, cheeks, eyes and lips follow the turn's ExpressionTargets, always soft.
+    const expressionEase = Math.min(1, delta * 10);
+    const browMicro = Math.sin(time * 0.55) * 0.008;
+    easeFace(browInnerUp.current, Math.max(0, face.browInnerUp + browMicro), expressionEase);
     easeFace(browDown.current, face.browDown, expressionEase);
     easeFace(browOuterUp.current, face.browOuterUp, expressionEase);
     easeFace(cheekSquint.current, face.cheekSquint, expressionEase);

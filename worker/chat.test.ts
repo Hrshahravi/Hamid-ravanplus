@@ -401,3 +401,62 @@ test('/health and /health?deep=1 monitor the Petros gateway, and /models discove
   assert.equal(discoveryBody.ok, true);
   assert.deepEqual(discoveryBody.models, ['petros-auto']);
 });
+
+test('voice and text (JSON and SSE) receive the same specialty clinical prompt', async (t) => {
+  const calls = stubGateway(t, (call) => {
+    if (call.body.stream === true) {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const encoder = new TextEncoder();
+          controller.enqueue(
+            encoder.encode('data: {"choices":[{"delta":{"content":"یک پاسخ کوتاه."}}]}\n\n'),
+          );
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+      });
+    }
+    return jsonAnswer('یک پاسخ کوتاه.');
+  });
+
+  const body = {
+    message: 'پسرم هشت ساله است و مادرش را از دست داده؛ شب‌ها نمی‌خوابد.',
+    lang: 'fa',
+    room: 'child-adolescent',
+  };
+  const textReply = await worker.fetch(
+    new Request('https://worker.test/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.71' },
+      body: JSON.stringify(body),
+    }),
+    envWith(),
+  );
+  assert.equal(textReply.status, 200);
+  const streamReply = await worker.fetch(
+    new Request('https://worker.test/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.72' },
+      body: JSON.stringify({ ...body, stream: true }),
+    }),
+    envWith(),
+  );
+  assert.equal(streamReply.status, 200);
+  assert.match(streamReply.headers.get('content-type') ?? '', /text\/event-stream/);
+  await streamReply.text();
+
+  assert.equal(calls.length, 2);
+  const textMessages = calls[0].body.messages as { role: string; content: string }[];
+  const streamMessages = calls[1].body.messages as { role: string; content: string }[];
+  assert.deepEqual(textMessages, streamMessages);
+  const system = textMessages[0].content;
+  assert.ok(system.includes('You are Noor'));
+  assert.ok(system.includes('سوگ کودک و نوجوان'));
+  assert.ok(system.includes('راهنمای متناسب با مرحلهٔ رشدی'));
+  assert.ok(system.includes('دانش زمینه‌ای تخصصی'));
+  assert.equal(system.includes('“'), true);
+});

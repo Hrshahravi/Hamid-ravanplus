@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocaleCode } from '../types/mindsync';
 import { speechLocale, voiceProblem, missingVoiceNote, chosenVoice, voicesFor, readVoiceChoice, writeVoiceChoice, splitForSpeech } from './persianVoice';
 import { visemeAtTime, visemeForBoundary, type AvatarViseme } from './avatarVisemes';
+import { SpeechActivityTracker } from './audioLipSync';
 
 /*
  * The visitor's voice, on the device alone.
@@ -246,10 +247,20 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       const chunks = splitForSpeech(clean.slice(0, 6000));
       if (chunks.length === 0) return;
 
+      /*
+       * Actual speech timing: browser speech engines expose no audio samples, so
+       * the speech-activity gate follows real boundary/start events and closes
+       * the mouth during a pause, buffering gap or silence instead of running a
+       * blind animation. When an engine fires no boundaries at all, the weighted
+       * text clock takes over for that utterance only.
+       */
+      const activity = new SpeechActivityTracker(620);
+
       const speakChunk = (index: number) => {
         if (speechToken.current !== token) return;
         const spokenText = chunks[index];
         if (spokenText === undefined) return;
+        activity.stop();
         const utterance = new window.SpeechSynthesisUtterance(spokenText);
         utterance.lang = locale;
         if (picked) utterance.voice = picked;
@@ -258,32 +269,46 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
         utterance.onboundary = (event) => {
           if (speechToken.current !== token) return;
           sawBoundary = true;
+          activity.onSpeech(Date.now());
           setViseme(visemeForBoundary(spokenText, event.charIndex));
         };
         utterance.onstart = () => {
           if (speechToken.current !== token) return;
           setSpeaking(true);
           setProblem(null);
+          activity.onSpeech(Date.now());
           setViseme(visemeForBoundary(spokenText, 0));
           clearVisemeTimer();
           const startedAt = Date.now();
           visemeTimer.current = window.setInterval(() => {
-            if (speechToken.current !== token || sawBoundary) {
+            if (speechToken.current !== token) {
               clearVisemeTimer();
               return;
             }
-            setViseme(visemeAtTime(spokenText, (Date.now() - startedAt) / 1000));
-          }, 90);
+            const now = Date.now();
+            if (!activity.isSpeaking(now)) {
+              // Silence, pause or engine buffering: the mouth closes.
+              setViseme('rest');
+              return;
+            }
+            if (!sawBoundary) {
+              setViseme(visemeAtTime(spokenText, (now - startedAt) / 1000));
+            }
+          }, 60);
         };
         utterance.onend = () => {
           if (speechToken.current !== token) return;
           clearVisemeTimer();
+          activity.onEnd();
+          setViseme('rest');
           if (index + 1 < chunks.length) {
-            speakChunk(index + 1);
+            // A short natural pause between spoken sentences.
+            window.setTimeout(() => {
+              if (speechToken.current === token) speakChunk(index + 1);
+            }, 120);
             return;
           }
           setSpeaking(false);
-          setViseme('rest');
           const done = speechEnd.current;
           speechEnd.current = null;
           if (done) {
@@ -295,6 +320,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
         utterance.onerror = (event) => {
           if (speechToken.current !== token) return;
           clearVisemeTimer();
+          activity.stop();
           speechEnd.current = null;
           setSpeaking(false);
           setViseme('rest');
@@ -393,6 +419,8 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       recognition.continuous = false;
       recognition.maxAlternatives = 1;
       onFinalRef.current = onFinal;
+      /** One final transcript per microphone session; never submit a sentence twice. */
+      let delivered = false;
 
       recognition.onstart = () => {
         if (recognitionRef.current !== recognition) return;
@@ -413,7 +441,8 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
         }
         if (heard) setInterim(heard);
         const text = finals.join(' ').trim();
-        if (text) {
+        if (text && !delivered) {
+          delivered = true;
           setInterim('');
           onFinalRef.current?.(text);
         }

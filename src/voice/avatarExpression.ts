@@ -142,3 +142,73 @@ export function expressionForTurn(input: {
 export function expressionTargets(expression: AvatarExpression): ExpressionTargets {
   return EXPRESSION_TARGETS[expression] ?? EXPRESSION_TARGETS.neutral;
 }
+
+/**
+ * Moves the face smoothly toward the next expression without a jump.
+ * Each muscle group follows at its own calm speed; nothing overshoots.
+ */
+export function approachExpressionTargets(
+  current: ExpressionTargets,
+  goal: ExpressionTargets,
+  deltaSeconds: number,
+): ExpressionTargets {
+  const dt = Number.isFinite(deltaSeconds) && deltaSeconds > 0 ? Math.min(deltaSeconds, 0.25) : 0;
+  const step = (from: number, to: number, speed: number): number => {
+    const a = 1 - Math.exp(-dt * speed);
+    const value = from + (to - from) * a;
+    return Math.max(0, Math.min(0.35, value));
+  };
+  return {
+    smile: step(current.smile, goal.smile, 4),
+    browInnerUp: step(current.browInnerUp, goal.browInnerUp, 3),
+    browDown: step(current.browDown, goal.browDown, 3.2),
+    browOuterUp: step(current.browOuterUp, goal.browOuterUp, 3),
+    cheekSquint: step(current.cheekSquint, goal.cheekSquint, 3.6),
+    eyeWide: step(current.eyeWide, goal.eyeWide, 4),
+    mouthPress: step(current.mouthPress, goal.mouthPress, 4),
+    headTilt: step(current.headTilt, goal.headTilt, 2.4),
+  };
+}
+
+/** Blinking keeps a natural pace per expression, never a mechanical metronome. */
+export function blinkIntervalFor(expression: AvatarExpression): { base: number; jitter: number } {
+  switch (expression) {
+    case 'serious':
+      return { base: 4.1, jitter: 2.2 };
+    case 'empathetic':
+      return { base: 4.0, jitter: 2.3 };
+    case 'calm':
+      return { base: 3.7, jitter: 2.1 };
+    case 'focused':
+      return { base: 3.2, jitter: 1.8 };
+    case 'attentive':
+      return { base: 3.0, jitter: 1.6 };
+    case 'warm':
+      return { base: 3.4, jitter: 1.9 };
+    default:
+      return { base: 3.0, jitter: 2.0 };
+  }
+}
+
+/**
+ * How steady the eye contact is, from 0 to 1. Attentive listening and serious
+ * conversation hold the gaze most; thinking looks aside in the avatar itself.
+ */
+export function gazeSteadinessFor(expression: AvatarExpression): number {
+  switch (expression) {
+    case 'attentive':
+      return 0.9;
+    case 'serious':
+      return 0.82;
+    case 'empathetic':
+      return 0.75;
+    case 'focused':
+      return 0.72;
+    case 'calm':
+      return 0.66;
+    case 'warm':
+      return 0.64;
+    default:
+      return 0.55;
+  }
+}
