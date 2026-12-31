@@ -189,7 +189,7 @@ async function main() {
 
         const chat = await request('/chat', {
           method: 'POST',
-          headers: { cookie, 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.201' },
+          headers: { cookie, 'content-type': 'application/json' },
           body: JSON.stringify({
             message: 'برای بررسی پایداری: امروز کمی نگران خوابم هستم.',
             lang: 'fa',

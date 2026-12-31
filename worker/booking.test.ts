@@ -187,6 +187,90 @@ test('a visitor posts a sealed request and the clinic list carries no contact de
   assert.equal(((await changed.json()) as { request?: { status?: string } }).request?.status, 'confirmed');
 });
 
+test('a visitor reads a request status only with the matching mobile', async () => {
+  const db = new StubDb();
+  const env = environment(db);
+  const created = await worker.fetch(
+    new Request('https://worker.test/api/requests', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.20' },
+      body: JSON.stringify(payload),
+    }),
+    env,
+  );
+  const reference = ((await created.json()) as { request?: { reference?: string } }).request?.reference ?? '';
+  assert.ok(reference);
+
+  const lookup = (mobile: string, ip: string, ref = reference) =>
+    worker.fetch(
+      new Request('https://worker.test/api/requests/status', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
+        body: JSON.stringify({ reference: ref, mobile }),
+      }),
+      env,
+    );
+
+  const pending = await lookup('09123456789', '198.51.100.21');
+  assert.equal(pending.status, 200);
+  const pendingText = await pending.text();
+  assert.doesNotMatch(pendingText, /کاربر آزمایشی|09123456789/);
+  const pendingBody = JSON.parse(pendingText) as { request?: { status?: string; reference?: string } };
+  assert.equal(pendingBody.request?.reference, reference);
+  assert.equal(pendingBody.request?.status, 'pending-confirmation');
+
+  const withoutLeadingZero = await lookup('9123456789', '198.51.100.22');
+  assert.equal(withoutLeadingZero.status, 200);
+
+  const wrongMobile = await lookup('09120000000', '198.51.100.23');
+  assert.equal(wrongMobile.status, 404);
+
+  const unknown = await lookup('09123456789', '198.51.100.24', 'RP-2000-0000');
+  assert.equal(unknown.status, 404);
+
+  const empty = await worker.fetch(
+    new Request('https://worker.test/api/requests/status', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.25' },
+      body: JSON.stringify({ reference, mobile: '' }),
+    }),
+    env,
+  );
+  assert.equal(empty.status, 422);
+
+  const changed = await worker.fetch(
+    new Request(`https://worker.test/api/requests/${reference}`, {
+      method: 'PATCH',
+      headers: {
+        authorization: 'Bearer clinic-token-value',
+        'content-type': 'application/json',
+        'cf-connecting-ip': '198.51.100.26',
+      },
+      body: JSON.stringify({ status: 'confirmed' }),
+    }),
+    env,
+  );
+  assert.equal(changed.status, 200);
+
+  const confirmed = await lookup('09123456789', '198.51.100.27');
+  assert.equal(confirmed.status, 200);
+  const confirmedBody = (await confirmed.json()) as { request?: { status?: string } };
+  assert.equal(confirmedBody.request?.status, 'confirmed');
+});
+
+test('without a database the booking status endpoint answers 503 honestly', async () => {
+  const response = await worker.fetch(
+    new Request('https://worker.test/api/requests/status', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.28' },
+      body: JSON.stringify({ reference: 'RP-2026-1234', mobile: '09123456789' }),
+    }),
+    environment(undefined),
+  );
+  assert.equal(response.status, 503);
+  assert.match(JSON.stringify(await response.json()), /database is not configured/);
+});
+
 test('without a database the booking endpoint answers 503 honestly', async () => {
   const response = await worker.fetch(
     new Request('https://worker.test/api/requests', {

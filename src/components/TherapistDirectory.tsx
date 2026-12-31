@@ -10,6 +10,7 @@ import {
   Clock,
   CloudOff,
   ExternalLink,
+  Loader2,
   MapPin,
   Printer,
   Search,
@@ -21,7 +22,8 @@ import {
   X,
 } from 'lucide-react';
 import { LocaleCode } from '../types/mindsync';
-import { deliverRequest } from '../api/bookingTransport';
+import { checkRequestStatus, deliverRequest } from '../api/bookingTransport';
+import { bookingIcsFilename, buildBookingIcs } from '../utils/bookingCalendar';
 import {
   CREDENTIAL_FA,
   DEGREE_FA,
@@ -91,7 +93,7 @@ export interface BookingRequest {
   fullName?: string;
   /** The visitor's mobile. Held for this visit only, never written to storage. */
   mobile?: string;
-  status: 'pending-confirmation' | 'cancelled';
+  status: 'pending-confirmation' | 'confirmed' | 'cancelled';
   createdAt: string;
   /** Whether the clinic service accepted it; local-only never claims delivery. */
   delivery?: 'local-only' | 'sent-to-clinic';
@@ -151,7 +153,9 @@ function isRequest(value: unknown): value is BookingRequest {
     (record.mode === 'online' || record.mode === 'in-person') &&
     typeof record.date === 'string' &&
     typeof record.window === 'string' &&
-    (record.status === 'pending-confirmation' || record.status === 'cancelled') &&
+    (record.status === 'pending-confirmation' ||
+      record.status === 'confirmed' ||
+      record.status === 'cancelled') &&
     typeof record.createdAt === 'string'
   );
 }
@@ -437,6 +441,8 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
   const [mobile, setMobile] = useState('');
   const [problem, setProblem] = useState('');
   const [receipt, setReceipt] = useState<BookingRequest | null>(null);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
 
   useEffect(() => {
     const loaded = readRequests();
@@ -635,6 +641,8 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     setMobile('');
     setProblem('');
     setReceipt(null);
+    setStatusNote(null);
+    setStatusBusy(false);
     setShareStatus('idle');
   };
 
@@ -850,6 +858,85 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
     );
     setRequests(next);
     writeRequests(next);
+  };
+
+  const refreshReceiptStatus = () => {
+    if (!receipt || statusBusy) return;
+    const mobile = receipt.mobile;
+    if (!mobile) {
+      setStatusNote(
+        fa
+          ? 'برای بررسی وضعیت، شمارهٔ موبایلی که با آن درخواست ثبت شد لازم است.'
+          : 'The mobile number used for the request is needed to check its status.',
+      );
+      return;
+    }
+    setStatusBusy(true);
+    setStatusNote(null);
+    void (async () => {
+      const result = await checkRequestStatus(
+        { reference: receipt.reference, mobile },
+        { baseUrl: import.meta.env?.VITE_BOOKING_API_URL },
+      );
+      setStatusBusy(false);
+      if (!result.ok || !result.request) {
+        setStatusNote(
+          fa
+            ? 'وضعیت از کلینیک خوانده نشد؛ ممکن است درخواست هنوز به سرویس کلینیک نرسیده باشد یا اطلاعات مطابقت نداشته باشد.'
+            : 'The status could not be read from the clinic; the request may not have reached the service or the details did not match.',
+        );
+        return;
+      }
+      const nextStatus = result.request.status;
+      setReceipt((prev) => (prev ? { ...prev, status: nextStatus } : prev));
+      setRequests((prev) => {
+        const next = prev.map((item) =>
+          item.reference === receipt.reference ? { ...item, status: nextStatus } : item,
+        );
+        writeRequests(next);
+        return next;
+      });
+      setStatusNote(
+        nextStatus === 'confirmed'
+          ? fa
+            ? 'وضعیت: تأییدشده توسط کلینیک.'
+            : 'Status: confirmed by the clinic.'
+          : nextStatus === 'cancelled'
+            ? fa
+              ? 'وضعیت: لغوشده.'
+              : 'Status: cancelled.'
+            : fa
+              ? 'وضعیت: هنوز در انتظار تأیید کلینیک.'
+              : 'Status: still awaiting clinic confirmation.',
+      );
+    })();
+  };
+
+  const addReceiptToCalendar = () => {
+    if (!receipt) return;
+    try {
+      const ics = buildBookingIcs(receipt, fa ? 'fa' : 'en');
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = bookingIcsFilename(receipt);
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      setStatusNote(
+        fa
+          ? receipt.status === 'confirmed'
+            ? 'فایل تقویم ساخته شد.'
+            : 'فایل تقویم با برچسب «در انتظار تأیید» ساخته شد.'
+          : receipt.status === 'confirmed'
+            ? 'Calendar file created.'
+            : 'Calendar file created with an “awaiting confirmation” label.',
+      );
+    } catch {
+      setStatusNote(fa ? 'ساخت فایل تقویم ممکن نشد.' : 'The calendar file could not be created.');
+    }
   };
 
   const renderCompareColumn = (side: 0 | 1) => {
@@ -1320,14 +1407,20 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                 </span>
                 <span
                   className={
-                    request.status === 'cancelled' ? 'text-rose-200' : 'text-amber-200'
+                    request.status === 'cancelled'
+                      ? 'text-rose-200'
+                      : request.status === 'confirmed'
+                        ? 'text-emerald-200'
+                        : 'text-amber-200'
                   }
                 >
                   {request.status === 'cancelled'
                     ? fa ? 'لغو شده' : 'Cancelled'
-                    : request.delivery === 'sent-to-clinic'
-                      ? fa ? 'ارسال‌شده؛ در انتظار تأیید کلینیک' : 'Sent; awaiting clinic confirmation'
-                      : fa ? 'فقط در همین مرورگر؛ به کلینیک نرسیده' : 'Stored here only; not sent to clinic'}
+                    : request.status === 'confirmed'
+                      ? fa ? 'تأییدشده توسط کلینیک' : 'Confirmed by the clinic'
+                      : request.delivery === 'sent-to-clinic'
+                        ? fa ? 'ارسال‌شده؛ در انتظار تأیید کلینیک' : 'Sent; awaiting clinic confirmation'
+                        : fa ? 'فقط در همین مرورگر؛ به کلینیک نرسیده' : 'Stored here only; not sent to clinic'}
                 </span>
                 {request.status === 'pending-confirmation' && (
                   <button
@@ -1670,6 +1763,28 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   {fa ? 'درخواست شما ثبت شد' : 'Your request was recorded'}
                 </p>
                 <p className="font-mono text-sm text-sky-100">{receipt.reference}</p>
+                <p
+                  data-testid="booking-receipt-status"
+                  className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                    receipt.status === 'confirmed'
+                      ? 'bg-emerald-300/20 text-emerald-100'
+                      : receipt.status === 'cancelled'
+                        ? 'bg-rose-300/20 text-rose-100'
+                        : 'bg-amber-300/15 text-amber-100'
+                  }`}
+                >
+                  {receipt.status === 'confirmed'
+                    ? fa
+                      ? 'تأییدشده'
+                      : 'Confirmed'
+                    : receipt.status === 'cancelled'
+                      ? fa
+                        ? 'لغوشده'
+                        : 'Cancelled'
+                      : fa
+                        ? 'در انتظار تأیید'
+                        : 'Awaiting confirmation'}
+                </p>
                 <p className="rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3 text-xs leading-relaxed text-amber-100">
                   {receipt.delivery === 'sent-to-clinic'
                     ? fa
@@ -1679,6 +1794,42 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                       ? 'این یک «درخواست» است، نه وقت تأییدشده. سرویس کلینیک در دسترس نبود؛ این درخواست فقط در همین مرورگر ذخیره شده و به کلینیک نرسیده است.'
                       : 'This is a request, not a confirmed appointment. The clinic service was not available, so this request is stored only in this browser and has not reached the clinic.'}
                 </p>
+                {receipt.delivery === 'sent-to-clinic' && (
+                  <button
+                    type="button"
+                    onClick={refreshReceiptStatus}
+                    disabled={statusBusy}
+                    data-testid="booking-check-status"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-sky-200/15 text-xs font-semibold text-sky-100 hover:bg-sky-200/25 disabled:opacity-40"
+                  >
+                    {statusBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : null}
+                    <span>{fa ? 'بررسی وضعیت با کلینیک' : 'Check status with the clinic'}</span>
+                  </button>
+                )}
+                {statusNote && (
+                  <p role="status" data-testid="booking-status-note" className="text-xs text-amber-200">
+                    {statusNote}
+                  </p>
+                )}
+                {receipt.status !== 'cancelled' && (
+                  <button
+                    type="button"
+                    onClick={addReceiptToCalendar}
+                    data-testid="booking-add-calendar"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-300/20 text-xs font-semibold text-emerald-100 hover:bg-emerald-300/30"
+                  >
+                    <CalendarDays aria-hidden="true" className="h-3.5 w-3.5" />
+                    <span>
+                      {receipt.status === 'confirmed'
+                        ? fa
+                          ? 'افزودن نوبت به تقویم'
+                          : 'Add appointment to calendar'
+                        : fa
+                          ? 'افزودن به تقویم (در انتظار تأیید)'
+                          : 'Add to calendar (awaiting confirmation)'}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {

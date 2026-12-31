@@ -79,6 +79,7 @@ import {
 } from '../server/caseRecord.ts';
 import {
   contactKeyBytes,
+  normalizeMobile,
   openContact,
   publicBooking,
   sealContact,
@@ -441,6 +442,38 @@ async function handleBooking(
       },
       origin,
     );
+  }
+
+  if (method === 'POST' && path === '/api/requests/status') {
+    if (!allow(`booking-status:${ip}`, 20)) {
+      return respond(429, { problem: 'Too many requests from this address. Try again later.' }, origin);
+    }
+    if (!env.DB) {
+      return respond(503, { problem: 'The account database is not configured on this deployment.' }, origin);
+    }
+    const contactKey = contactKeyBytes(env.CLINIC_CONTACT_KEY);
+    if (!contactKey) {
+      return respond(503, { problem: 'The clinic contact key is not configured on this deployment.' }, origin);
+    }
+    const body = await readJson(request);
+    if (!body.ok) return respond(body.status, { problem: body.problem }, origin);
+    const reference = textOf(body.record.reference, 40);
+    const mobile =
+      typeof body.record.mobile === 'string' ? normalizeMobile(body.record.mobile) : null;
+    if (!reference || !mobile) {
+      return respond(422, { problem: 'A reference and mobile number are required.' }, origin);
+    }
+    const row = await env.DB.prepare(
+      'SELECT reference, therapist_id, therapist_name_fa, mode, date, window, status, created_at, updated_at, contact FROM booking_requests WHERE reference = ?',
+    )
+      .bind(reference)
+      .first<Record<string, unknown>>();
+    if (!row) return respond(404, { problem: 'No such request.' }, origin);
+    const contact = await openContact(contactKey, reference, String(row.contact ?? ''));
+    if (!contact || normalizeMobile(contact.mobile) !== mobile) {
+      return respond(404, { problem: 'No such request.' }, origin);
+    }
+    return respond(200, { request: publicBooking(row) }, origin);
   }
 
   if (!env.DB) {
