@@ -24,6 +24,7 @@ import { ROOMS } from '../three/rooms/roomsData';
 import { ConsultantAvatar, type ConsultState } from '../three/consult/ConsultantAvatar';
 import type { ChatMessage, LocaleCode } from '../types/mindsync';
 import { useSpeechVoice } from '../voice/useSpeechVoice';
+import { expressionForTurn } from '../voice/avatarExpression';
 import { PrivateCasePanel } from './PrivateCasePanel';
 import { VoicePicker } from './VoicePicker';
 
@@ -110,6 +111,12 @@ export function ConsultationPage({
         : !hasLiveChat || lastWasError
           ? 'error'
           : 'idle';
+
+  // The face follows the same turn as the chat page: one Noor everywhere.
+  const avatarExpression = useMemo(
+    () => expressionForTurn({ text: lastAnswerText, room, state: avatarState }),
+    [lastAnswerText, room, avatarState],
+  );
 
   const connection = !hasLiveChat
     ? fa
@@ -319,7 +326,12 @@ export function ConsultationPage({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="space-y-3 lg:col-span-7">
-          <ConsultantAvatar lang={lang} state={avatarState} viseme={voice.viseme} />
+          <ConsultantAvatar
+            lang={lang}
+            state={avatarState}
+            viseme={voice.viseme}
+            expression={avatarExpression}
+          />
 
           <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
             <span className="text-[11px] text-slate-400">{fa ? 'اتاق گفت‌وگو:' : 'Room:'}</span>

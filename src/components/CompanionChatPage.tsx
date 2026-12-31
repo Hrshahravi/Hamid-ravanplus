@@ -27,6 +27,7 @@ import type { ChatMessage, LocaleCode } from '../types/mindsync';
 import { DoctorHologram, type HologramState } from '../three/doctor/DoctorHologram';
 import { useSpeechVoice } from '../voice/useSpeechVoice';
 import { missingVoiceNote, voiceProblem } from '../voice/persianVoice';
+import { expressionForTurn } from '../voice/avatarExpression';
 import { VoicePicker } from './VoicePicker';
 
 /*
@@ -157,6 +158,13 @@ export function CompanionChatPage({
       : voice.speaking
         ? 'speaking'
         : 'idle';
+
+  // The face follows the turn: empathetic in grief, calm in anxiety, focused
+  // for an exercise, a quiet smile for progress and attentive while listening.
+  const avatarExpression = useMemo(
+    () => expressionForTurn({ text: lastAnswerText, room, state: hologramState }),
+    [lastAnswerText, room, hologramState],
+  );
 
   // The newest answer is the one read aloud, once, when it arrives.
   useEffect(() => {
@@ -395,6 +403,7 @@ export function CompanionChatPage({
             lang={lang}
             state={hologramState}
             viseme={voice.viseme}
+            expression={avatarExpression}
             accentHex={roomDef?.accentHex ?? '#8ee7e1'}
             name={aiName}
           />

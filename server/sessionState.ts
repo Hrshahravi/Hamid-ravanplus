@@ -36,7 +36,7 @@ const THEME_PATTERNS: Record<keyof SessionState['themes'], RegExp> = {
   trauma: /تروما|تصادف|تجاوز|خشونت|کابوس|فلش ?بک|\b(trauma|ptsd|assault|accident|nightmare|flashback|abuse)\b/i,
   anxiety: /اضطراب|استرس|پنیک|هراس|نگران|\b(anxiety|panic|stress|worry|nervous)\b/i,
   sleep: /خواب|بی.?خوابی|بی.?خواب|\b(sleep|insomnia)\b/i,
-  school: /مدرسه|درس|امتحان|کنکور|دانشگاه|املا|\b(school|exam|study|homework|college)\b/i,
+  school: /مدرسه|درس|امتحان|کنکور|دانشگاه|املا|معلم|کلاس|تکلیف|\b(school|exam|study|homework|college|teacher)\b/i,
   relationship: /همسر|زوج|رابطه|خانواده|دوست|والد|مادر|پدر|\b(partner|spouse|relationship|family|parent|friend)\b/i,
   medication: /دارو|قرص|دوز|medicat|pill|dose/i,
 };

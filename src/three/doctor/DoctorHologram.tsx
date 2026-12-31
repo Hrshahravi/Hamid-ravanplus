@@ -1,5 +1,6 @@
 import type { LocaleCode } from '../../types/mindsync';
 import type { AvatarViseme } from '../../voice/avatarVisemes';
+import type { AvatarExpression } from '../../voice/avatarExpression';
 import { ConsultantAvatar } from '../consult/ConsultantAvatar';
 
 /*
@@ -24,18 +25,21 @@ export function DoctorHologram({
   accentHex,
   name,
   viseme = 'rest',
+  expression = 'neutral',
 }: {
   lang: LocaleCode;
   state: HologramState;
   accentHex: string;
   name: string;
   viseme?: AvatarViseme;
+  expression?: AvatarExpression;
 }) {
   return (
     <ConsultantAvatar
       lang={lang}
       state={state}
       viseme={viseme}
+      expression={expression}
       variant="chat"
       accentHex={accentHex}
       name={name}

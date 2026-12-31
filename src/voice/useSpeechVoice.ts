@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocaleCode } from '../types/mindsync';
 import { speechLocale, voiceProblem, missingVoiceNote, chosenVoice, voicesFor, readVoiceChoice, writeVoiceChoice } from './persianVoice';
-import { visemeAt, visemeAtElapsed, type AvatarViseme } from './avatarVisemes';
+import { visemeAtTime, visemeForBoundary, type AvatarViseme } from './avatarVisemes';
 
 /*
  * The visitor's voice, on the device alone.
@@ -244,13 +244,13 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       utterance.onboundary = (event) => {
         if (speechToken.current !== token) return;
         sawBoundary = true;
-        setViseme(visemeAt(spokenText, event.charIndex));
+        setViseme(visemeForBoundary(spokenText, event.charIndex));
       };
       utterance.onstart = () => {
         if (speechToken.current !== token) return;
         setSpeaking(true);
         setProblem(null);
-        setViseme(visemeAt(spokenText, 0));
+        setViseme(visemeForBoundary(spokenText, 0));
         if (visemeTimer.current === null) {
           const startedAt = Date.now();
           visemeTimer.current = window.setInterval(() => {
@@ -258,7 +258,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               clearVisemeTimer();
               return;
             }
-            setViseme(visemeAtElapsed(spokenText, (Date.now() - startedAt) / 1000));
+            setViseme(visemeAtTime(spokenText, (Date.now() - startedAt) / 1000));
           }, 90);
         }
       };

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { LocaleCode } from '../../types/mindsync';
 import type { AvatarViseme } from '../../voice/avatarVisemes';
+import { expressionForTurn, expressionTargets, type AvatarExpression } from '../../voice/avatarExpression';
 import { detectQualityProfile, isWebGLAvailable, renderPixelRatio } from '../quality';
 import type { QualityProfile } from '../quality';
 import { QualityWatcher, RenderScaleSync } from '../QualitySync';
@@ -89,6 +90,7 @@ class SceneBoundaryInner extends Component<
 function HumanFigure({
   stateRef,
   visemeRef,
+  expressionRef,
   onAssetFailure,
   onAssetReady,
   loadDelay = 0,
@@ -96,6 +98,7 @@ function HumanFigure({
 }: {
   stateRef: { current: ConsultState };
   visemeRef: { current: AvatarViseme };
+  expressionRef: { current: AvatarExpression };
   onAssetFailure: () => void;
   onAssetReady: () => void;
   loadDelay?: number;
@@ -371,6 +374,14 @@ function HumanFigure({
     const state = stateRef.current;
     const ease = 1 - Math.exp(-delta * 3.4);
     const breath = Math.sin(time * 1.12);
+    /*
+     * The turn's expression shapes the face through the real blendshapes. A
+     * caller that leaves the default neutral still gets an attentive face while
+     * listening and a focused one while thinking.
+     */
+    const expressionNow =
+      expressionRef.current === 'neutral' ? expressionForTurn({ state }) : expressionRef.current;
+    const face = expressionTargets(expressionNow);
 
     // Breathing and weight: a still frame should still look alive.
     if (body.current) body.current.position.y = breath * 0.0022;
@@ -408,6 +419,9 @@ function HumanFigure({
       } else if (state === 'error') {
         pitch = 0.03;
       }
+      // A small, expression-aware head tilt keeps the face engaged without swaying.
+      roll += face.headTilt * 0.8;
+      yaw += face.headTilt * 0.15;
       head.current.rotation.y += (headBase.current.y + yaw - head.current.rotation.y) * ease;
       head.current.rotation.x += (headBase.current.x + pitch - head.current.rotation.x) * ease;
       head.current.rotation.z += (headBase.current.z + roll - head.current.rotation.z) * ease;
@@ -476,9 +490,8 @@ function HumanFigure({
         : 0;
     easeFace(fallbackMouthControls.current, fallbackOpen, shapeEase);
 
-    // A calm smile when idle/listening, softer while reading the answer.
-    const smileTarget =
-      state === 'listening' ? 0.2 : state === 'idle' ? 0.15 : state === 'speaking' ? 0.09 : 0;
+    // The turn's expression sets a calm, subtle smile, softer while reading.
+    const smileTarget = state === 'speaking' ? face.smile * 0.75 : face.smile;
     easeFace(smileControls.current, smileTarget, Math.min(1, delta * 6));
 
     // Eye contact with small saccades: mostly on the speaker, up and aside
@@ -511,27 +524,14 @@ function HumanFigure({
     easeFace(gazeUp.current, Math.max(0, gazePitch) * 0.5, shapeEase);
     easeFace(gazeDown.current, Math.max(0, -gazePitch) * 0.5, shapeEase);
 
-    // Listening lifts the brows and widens the eyes a little; thinking softens
-    // the brows and presses the lips; a smile lifts the cheeks.
-    const expressionEase = Math.min(1, delta * 6);
-    easeFace(
-      browInnerUp.current,
-      state === 'listening' ? 0.22 : state === 'idle' ? 0.08 : 0.02,
-      expressionEase,
-    );
-    easeFace(browDown.current, state === 'thinking' ? 0.18 : 0, expressionEase);
-    easeFace(
-      browOuterUp.current,
-      state === 'listening' ? 0.12 : state === 'idle' ? 0.04 : 0,
-      expressionEase,
-    );
-    easeFace(
-      cheekSquint.current,
-      state === 'speaking' ? 0.06 : state === 'idle' || state === 'listening' ? 0.12 : 0,
-      expressionEase,
-    );
-    easeFace(eyeWide.current, state === 'listening' ? 0.07 : 0, expressionEase);
-    easeFace(mouthPress.current, state === 'thinking' ? 0.12 : 0, expressionEase);
+    // Brows, cheeks, eyes and lips follow the turn's expression, always soft.
+    const expressionEase = Math.min(1, delta * 4.5);
+    easeFace(browInnerUp.current, face.browInnerUp, expressionEase);
+    easeFace(browDown.current, face.browDown, expressionEase);
+    easeFace(browOuterUp.current, face.browOuterUp, expressionEase);
+    easeFace(cheekSquint.current, face.cheekSquint, expressionEase);
+    easeFace(eyeWide.current, face.eyeWide, expressionEase);
+    easeFace(mouthPress.current, face.mouthPress, expressionEase);
 
     // A small jaw opening under the viseme shapes gives the speech its depth.
     const jawAmount =
@@ -676,6 +676,7 @@ function StageCamera({ view }: { view: StageView }) {
 function Scene({
   stateRef,
   visemeRef,
+  expressionRef,
   profile,
   onAssetFailure,
   onAssetReady,
@@ -686,6 +687,7 @@ function Scene({
 }: {
   stateRef: { current: ConsultState };
   visemeRef: { current: AvatarViseme };
+  expressionRef: { current: AvatarExpression };
   profile: Exclude<QualityProfile, 'accessible'>;
   onAssetFailure: () => void;
   onAssetReady: () => void;
@@ -714,6 +716,7 @@ function Scene({
       <HumanFigure
         stateRef={stateRef}
         visemeRef={visemeRef}
+        expressionRef={expressionRef}
         onAssetFailure={onAssetFailure}
         onAssetReady={onAssetReady}
         loadDelay={loadDelay}
@@ -762,6 +765,7 @@ export function ConsultantAvatar({
   lang,
   state,
   viseme = 'rest',
+  expression = 'neutral',
   variant = 'consult',
   accentHex = '#8ee7e1',
   name,
@@ -769,6 +773,7 @@ export function ConsultantAvatar({
   lang: LocaleCode;
   state: ConsultState;
   viseme?: AvatarViseme;
+  expression?: AvatarExpression;
   /** The chat page keeps its own doctor-hologram test ids and compact stage. */
   variant?: 'consult' | 'chat';
   accentHex?: string;
@@ -783,6 +788,8 @@ export function ConsultantAvatar({
   stateRef.current = state;
   const visemeRef = useRef<AvatarViseme>(viseme);
   visemeRef.current = viseme;
+  const expressionRef = useRef<AvatarExpression>(expression);
+  expressionRef.current = expression;
   const chat = variant === 'chat';
 
   useEffect(() => {
@@ -832,6 +839,7 @@ export function ConsultantAvatar({
     <section
       data-testid={chat ? 'doctor-hologram' : 'consult-avatar'}
       data-avatar-ready={avatarReady ? 'true' : 'false'}
+      data-expression={expression}
       aria-label={label}
       className={
         chat
@@ -862,6 +870,7 @@ export function ConsultantAvatar({
               <Scene
                 stateRef={stateRef}
                 visemeRef={visemeRef}
+                expressionRef={expressionRef}
                 profile={profile}
                 onAssetFailure={onAssetFailure}
                 onAssetReady={onAssetReady}

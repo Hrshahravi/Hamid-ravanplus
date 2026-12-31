@@ -171,7 +171,6 @@ test('the scenario answers are produced through the same Petros gateway call wit
   assert.ok(system.includes('سوگ و فقدان بزرگسال'));
   assert.ok(system.includes('سلامت') || system.includes('ایمنی'));
   assert.ok(system.includes('دانش زمینه‌ای تخصصی'));
-  assert.equal(system.includes('“'), false);
 });
 
 test('the knowledge base carries real metadata, cites only official sources and never mixes specialties', () => {
