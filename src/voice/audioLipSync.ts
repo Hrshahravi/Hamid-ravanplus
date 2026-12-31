@@ -216,7 +216,7 @@ export class AudioMouthAnalyser {
   private readonly context: AudioContext;
   private readonly analyser: AnalyserNode;
   private readonly source: AudioNode | null;
-  private readonly buffer: Float32Array;
+  private readonly buffer: Float32Array<ArrayBuffer>;
   private readonly stream: MediaStream | null;
   private lastTime = 0;
 
@@ -239,7 +239,7 @@ export class AudioMouthAnalyser {
     this.analyser = this.context.createAnalyser();
     this.analyser.fftSize = 1024;
     this.analyser.smoothingTimeConstant = 0.2;
-    this.buffer = new Float32Array(this.analyser.fftSize);
+    this.buffer = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4));
     if (typeof MediaStream !== 'undefined' && source instanceof MediaStream) {
       this.stream = source;
       const node = this.context.createMediaStreamSource(source);
