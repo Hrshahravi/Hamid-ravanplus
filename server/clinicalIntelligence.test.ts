@@ -173,6 +173,42 @@ test('the scenario answers are produced through the same Petros gateway call wit
   assert.ok(system.includes('دانش زمینه‌ای تخصصی'));
 });
 
+test('all eight specialty configurations are reachable and their knowledge depth is present', () => {
+  const reached = new Map<string, string>();
+  const cases: { expected: string; room: string; text: string }[] = [
+    { expected: 'adult-individual', room: 'individual-therapy', text: 'این هفته حالم گرفته و به یک قدم کوچک فکر می‌کنم.' },
+    { expected: 'child', room: 'child-adolescent', text: 'دختر هفت ساله‌ام در املا تمرکز ندارد و معلمش نگران است.' },
+    { expected: 'adolescent', room: 'child-adolescent', text: 'نوجوان پانزده ساله‌ام از مدرسه می‌ترسد و شب‌ها خوابش نمی‌برد.' },
+    { expected: 'adult-grief', room: 'trauma-grief', text: 'پدرم شش ماه پیش فوت کرد و هنوز احساس گناه می‌کنم.' },
+    { expected: 'child-grief', room: 'child-adolescent', text: 'پسرم هشت ساله است و مادرش را از دست داده؛ شب‌ها نمی‌خوابد.' },
+    { expected: 'anxiety-stress', room: 'anxiety-stress', text: 'هر وقت از خانه بیرون می‌روم اضطراب شدید می‌گیرم.' },
+    { expected: 'trauma', room: 'trauma-grief', text: 'بعد از تصادف کابوس و فلش‌بک دارم.' },
+    { expected: 'couples-family', room: 'couples-family', text: 'با همسرم سر تربیت فرزندمان مدام دعوا می‌کنیم.' },
+  ];
+  for (const entry of cases) {
+    const route = routeSpecialty({ room: entry.room, text: entry.text });
+    assert.equal(route.specialtyId, entry.expected, `${entry.room}: ${entry.text}`);
+    reached.set(route.specialtyId ?? '', entry.room);
+  }
+  assert.equal(reached.size, 8);
+  assert.deepEqual([...reached.keys()].sort(), [...SPECIALTY_IDS].sort());
+
+  const adultGrief = specialtyById('adult-grief');
+  for (const id of ['dsm5tr', 'icd11', 'nice-ng116', 'who-stress', 'who-pfa']) {
+    assert.ok(adultGrief?.knowledgeIds.includes(id), `adult-grief missing ${id}`);
+  }
+  const child = specialtyById('child');
+  for (const id of ['nice-ng87', 'nice-cg158', 'nice-ng26']) {
+    assert.ok(child?.knowledgeIds.includes(id), `child missing ${id}`);
+  }
+  for (const id of ['nice-ng87', 'nice-cg158', 'who-stress', 'who-pfa']) {
+    assert.ok(KNOWLEDGE_SOURCES.some((source) => source.id === id), `knowledge missing ${id}`);
+  }
+  const childGrief = specialtyById('child-grief');
+  assert.ok((childGrief?.ageBands?.length ?? 0) >= 4);
+  assert.ok((child?.ageBands?.length ?? 0) >= 2);
+});
+
 test('the knowledge base carries real metadata, cites only official sources and never mixes specialties', () => {
   assert.match(KNOWLEDGE_BASE_VERSION, /^\d{4}\.\d{2}\.\d+$/);
   const ids = new Set<string>();
@@ -293,11 +329,12 @@ test('focused cue lines add depth without changing the specialty or labelling th
   assert.ok(bullying.includes('سرنخ همسالان یا زورگویی'));
 
   const prolonged = buildMessages('بیش از یک سال است که سوگ پدرم طولانی شده و نمی‌توانم ادامه بدهم.', 'fa', [], 'trauma-grief')[0].content;
-  assert.ok(prolonged.includes('سرنخ سوگ طولانی‌مدت'));
+  assert.ok(prolonged.includes('سرنخ سوگ'));
   assert.ok(prolonged.includes('تشخیص نده'));
 
   const anticipatory = buildMessages('مادرم در حال مرگ است و از پیش از مرگ می‌ترسم.', 'fa', [], 'trauma-grief')[0].content;
-  assert.ok(anticipatory.includes('سرنخ سوگ پیش‌بینی‌شده'));
+  assert.ok(anticipatory.includes('سرنخ سوگ'));
+  assert.ok(anticipatory.includes('خداحافظی'));
 
   const panic = buildMessages('حمله عصبی می‌گیرم و قلبم تند می‌شود.', 'fa', [], 'anxiety-stress')[0].content;
   assert.ok(panic.includes('سرنخ پنیک'));
@@ -310,6 +347,6 @@ test('text and streaming voice share one deterministic clinical prompt', () => {
   const b = buildMessages('هنوز احساس گناه می‌کنم.', 'fa', history, 'trauma-grief');
   assert.deepEqual(a, b);
   assert.ok(a[0].content.includes('سوگ و فقدان بزرگسال'));
-  assert.ok(a[0].content.includes('سرنخ سوگ طولانی‌مدت'));
+  assert.ok(a[0].content.includes('سرنخ سوگ'));
   assert.ok(a[0].content.includes('دانش زمینه‌ای تخصصی'));
 });

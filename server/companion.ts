@@ -342,8 +342,18 @@ export function buildMessages(
    */
   const state = sessionStateFor(input, history);
   const specialty = routeSpecialty({ room, text: input, history });
+  // Focus cues read the current message and the last user turns, so the
+  // conversation's context (prolonged grief, child loss, panic) is not lost on
+  // a short follow-up such as «چه کار کنم؟».
+  const focusContext = [
+    ...history
+      .filter((turn) => turn.role === 'user')
+      .slice(-2)
+      .map((turn) => turn.content),
+    input,
+  ].join(' ');
   const expertise = [
-    specialtyPrompt(specialty, lang, input),
+    specialtyPrompt(specialty, lang, focusContext),
     knowledgePrompt(specialty.specialtyId, input, lang),
     sessionStatePrompt(state, lang),
     clinicalSafetyFor(input, room, state, lang).prompt,
