@@ -46,6 +46,21 @@ async function request(path, init = {}) {
   return { status: response.status, headers: response.headers, text, body };
 }
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function healthWhenReady() {
+  let last = null;
+  for (let attempt = 1; attempt <= 20; attempt += 1) {
+    last = await request('/health');
+    if (last.status === 200 && last.body?.db === true) return last;
+    if (attempt === 1) {
+      console.log('Waiting for the newly deployed Worker to report db:true (up to 60s)…');
+    }
+    await wait(3000);
+  }
+  return last;
+}
+
 function cookieFrom(response) {
   const raw = response.headers.get('set-cookie') ?? '';
   const match = /rp_session=[a-f0-9]{64}/.exec(raw);
@@ -53,7 +68,7 @@ function cookieFrom(response) {
 }
 
 async function main() {
-  const health = await request('/health');
+  const health = await healthWhenReady();
   assert.equal(health.status, 200);
   assert.equal(health.body?.ok, true);
   const aiOk =
@@ -89,37 +104,58 @@ async function main() {
   record('Noor identity', identityOk, `${identity.status} ${String(identity.body?.text ?? '').slice(0, 80)}`);
 
   for (const room of ROOMS) {
-    const response = await request('/chat', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        message: 'یک تمرین کوتاه و آرام برای امروز پیشنهاد بده.',
-        lang: 'fa',
-        room,
-      }),
-    });
+    let response = null;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      response = await request('/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          message: 'یک تمرین کوتاه و آرام برای امروز پیشنهاد بده.',
+          lang: 'fa',
+          room,
+        }),
+      });
+      const passed =
+        response.status === 200 &&
+        response.body?.kind === 'answer' &&
+        response.body?.room === room &&
+        response.body?.model === 'petros-auto' &&
+        typeof response.body?.text === 'string' &&
+        response.body.text.trim().length > 0;
+      if (passed || attempt === 2) break;
+      await wait(1500);
+    }
     const ok =
-      response.status === 200 &&
+      response?.status === 200 &&
       response.body?.kind === 'answer' &&
       response.body?.room === room &&
       response.body?.model === 'petros-auto' &&
       typeof response.body?.text === 'string' &&
       response.body.text.trim().length > 0;
-    record(`room ${room}`, ok, `${response.status} kind=${response.body?.kind ?? 'none'}`);
+    record(`room ${room}`, ok, `${response?.status} kind=${response?.body?.kind ?? 'none'}`);
   }
 
-  const stream = await fetch(`${base}/chat`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ message: 'یک نفس آرام پیشنهاد بده.', lang: 'fa', stream: true }),
-  });
-  const streamText = stream.ok ? await stream.text() : '';
-  const streamOk =
-    stream.status === 200 &&
-    (stream.headers.get('content-type') ?? '').includes('text/event-stream') &&
-    /"type":"delta"/.test(streamText) &&
-    streamText.includes('data: [DONE]');
-  record('SSE streaming /chat', streamOk, `HTTP ${stream.status}, has delta=${/"type":"delta"/.test(streamText)}`);
+  let streamOk = false;
+  let streamStatus = 0;
+  let streamHasDelta = false;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const stream = await fetch(`${base}/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ message: 'یک نفس آرام پیشنهاد بده.', lang: 'fa', stream: true }),
+    });
+    streamStatus = stream.status;
+    const streamText = stream.ok ? await stream.text() : '';
+    streamHasDelta = /"type":"delta"/.test(streamText);
+    streamOk =
+      stream.status === 200 &&
+      (stream.headers.get('content-type') ?? '').includes('text/event-stream') &&
+      streamHasDelta &&
+      streamText.includes('data: [DONE]');
+    if (streamOk || attempt === 2) break;
+    await wait(1500);
+  }
+  record('SSE streaming /chat', streamOk, `HTTP ${streamStatus}, has delta=${streamHasDelta}`);
 
   if (health.body?.db !== true) {
     record(

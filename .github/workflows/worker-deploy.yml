@@ -237,8 +237,14 @@ jobs:
       - name: Verify the deployed Worker gateway and database bindings
         shell: bash
         run: |
-          sleep 2
-          health=$(curl -fsS https://ravanplus-chat.hrshahravi.workers.dev/health || true)
+          health=""
+          for attempt in $(seq 1 15); do
+            health=$(curl -fsS https://ravanplus-chat.hrshahravi.workers.dev/health || true)
+            if printf '%s' "$health" | grep -q '"ai":true' && printf '%s' "$health" | grep -q '"gateway":true' && printf '%s' "$health" | grep -q '"db":true'; then
+              break
+            fi
+            sleep 3
+          done
           echo "Worker health: ${health:-unreachable}"
           deep=$(curl -fsS 'https://ravanplus-chat.hrshahravi.workers.dev/health?deep=1' || true)
           echo "Worker deep health: ${deep:-unreachable}"

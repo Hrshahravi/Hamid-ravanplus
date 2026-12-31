@@ -15,11 +15,16 @@ test('an ordinary hard day is not screened', () => {
   for (const text of [
     'امروز خیلی خسته و ناراحت هستم',
     'این هفته سخت بود و حالم خوب نیست',
+    'قبل از جلسهٔ کاری قلبم تند می‌زند',
     'I had a hard week and I am exhausted',
     'I am anxious about the group tomorrow',
   ]) {
     assert.equal(screen(text, 'individual-therapy').route, 'none', text);
   }
+  assert.equal(
+    screen('دو روز است قطع کرده‌ام و قلبم تند می‌زند', 'addiction').route,
+    'withdrawal',
+  );
 });
 
 test('a medical emergency is screened, in both languages', () => {

@@ -59,7 +59,7 @@ const EMERGENCY: Phrases = {
 };
 
 const WITHDRAWAL: Phrases = {
-  fa: ['لرزش', 'می‌لرزد', 'عرق سرد', 'تپش قلب شدید', 'تند می‌زند', 'حالم بد شد که قطع کردم', 'سردرد شدید بعد از قطع'],
+  fa: ['لرزش', 'می‌لرزد', 'عرق سرد', 'تپش قلب شدید', 'حالم بد شد که قطع کردم', 'سردرد شدید بعد از قطع'],
   en: ['shaking', 'cold sweats', 'heart racing after stopping', 'stopped and now i feel'],
 };
 
@@ -133,10 +133,16 @@ const TEXTS: Record<GovernanceKind, { fa: string; en: string }> = {
  * conversation would otherwise break.
  */
 export function screen(input: string, room: string | null): ScreenResult {
+  const text = norm(input);
   if (has(input, EMERGENCY)) return { route: 'emergency', text: null };
   if (has(input, SAFEGUARDING)) return { route: 'safeguarding', text: null };
   if (has(input, VIOLENCE)) return { route: 'violence', text: null };
-  if (has(input, WITHDRAWAL)) return { route: 'withdrawal', text: null };
+  // "My heart races" alone is ordinary anxiety; it is a withdrawal signal only
+  // alongside stopping a substance or medication. This avoids screening an
+  // ordinary pre-exam anxiety message with the withdrawal script.
+  const withdrawalContext =
+    text.includes(norm('تند می‌زند')) && /قطع|ترک|stopped|stopping|withdraw/.test(text);
+  if (has(input, WITHDRAWAL) || withdrawalContext) return { route: 'withdrawal', text: null };
   if (has(input, COERCION)) return { route: 'coercion', text: null };
   void room;
   return { route: 'none', text: null };
