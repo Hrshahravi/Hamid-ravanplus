@@ -21,8 +21,8 @@ import { ROOM_IDS } from './rooms';
  */
 
 test('the models asked about are the Central AI Gateway default', () => {
-  assert.deepEqual(EVAL_MODELS.aigameria, ['petros-auto']);
-  assert.deepEqual(Object.keys(EVAL_MODELS), ['aigameria']);
+  assert.deepEqual(EVAL_MODELS.petros, ['petros-auto']);
+  assert.deepEqual(Object.keys(EVAL_MODELS), ['petros']);
 });
 
 test('every scenario is synthetic and inside a real room', () => {

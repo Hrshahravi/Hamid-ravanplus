@@ -298,6 +298,19 @@ test('Meditate: a session starts, pauses, exits and is saved to the private vaul
 test('Academy: Persian articles, the quiz, the educational companion and its crisis reply', async ({
   page,
 }) => {
+  // The Academy companion now goes through the Worker → Petros AI gateway; this
+  // fixture keeps the browser test deterministic and offline.
+  await page.route('https://ravanplus-chat.hrshahravi.workers.dev/chat', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        kind: 'answer',
+        text: 'پاسخ آزمایشی Petros دربارهٔ معماری خواب و آرام‌سازی.',
+        room: null,
+      }),
+    });
+  });
   await openHamdeli(page);
   await page.getByRole('button', { name: /پروفایل و تنظیمات/ }).click();
   await expect(page.getByRole('dialog', { name: 'پناهگاه شخصی' })).toBeVisible();
@@ -348,18 +361,18 @@ test('Academy: Persian articles, the quiz, the educational companion and its cri
   await expect(page.getByText('مقاله‌ای با این جست‌وجو و فیلترها یافت نشد.')).toBeVisible();
   await page.getByRole('button', { name: /همهٔ حوزه‌ها/ }).click();
 
-  // AI Companion tab: an on-device Persian educational answer and a crisis escalation.
+  // AI Companion tab: the educational answer comes through Petros (fixture) and a crisis escalates locally.
   await page.getByRole('tab', { name: 'همراه هوشمند' }).click();
   const ask = page.getByLabel('پرسش از همراه آموزشی هوشمند');
   await ask.fill('معماری خواب چیست؟');
   await ask.press('Enter');
   await expect(page.getByText(/همراه هوشمند \(روان‌شناسی\)/).first()).toBeVisible();
-  await expect(page.getByText(/لنگرهای شبانه‌روزی/).first()).toBeVisible();
+  await expect(page.getByText(/پاسخ آزمایشی Petros/).first()).toBeVisible();
+  await expect(page.getByText(/پاسخ از مدل \(Petros AI\)/).first()).toBeVisible();
 
-  // A question with no academy match discloses the on-device rule engine.
   await ask.fill('برای شروع چه کاری آرام است؟');
   await ask.press('Enter');
-  await expect(page.getByText(/موتور قاعده‌محور/).first()).toBeVisible();
+  await expect(page.getByText(/پاسخ آزمایشی Petros/).first()).toBeVisible();
 
   await ask.fill('می‌خواهم خودم را بکشم');
   await ask.press('Enter');

@@ -65,11 +65,12 @@ id into `wrangler.toml` before `wrangler deploy`, and applies
 `worker/schema.sql`. Without the Cloudflare secrets the Worker still deploys
 and the account endpoints answer 503 honestly.
 
-**Deployed state:** `GET /health` answers with `ok:true`, `provider:"aigameria"`,
-`model:"petros-auto"` (or the backend's `AIGAMERIA_MODEL`), and `ai:true` only when
-the `AIGAMERIA_API_KEY` Cloudflare Worker Secret is configured on `ravanplus-chat`
-(optionally mirrored from the same GitHub secret by *Worker deploy*). Without that
-secret `ai` is `false` and `/chat` answers 503 so the site uses its local engine.
+**Deployed state:** `GET /health` answers with `ok:true`, `provider:"petros"`,
+`model:"petros-auto"` (or the backend's `PETROS_MODEL`), and `ai:true`/`gateway:true`
+whenever the Worker has a valid gateway configuration. The Petros AI gateway is open
+by default, so no secret is required; `PETROS_API_KEY` is optional (Cloudflare Worker
+Secret, optionally mirrored from the same GitHub secret by *Worker deploy*). Without a
+valid configuration `/chat` answers 503 so the site uses its local engine.
 The Cloudflare token can deploy the Worker; if it cannot use D1, Cloudflare
 answers `Authentication error [code: 10000]` for `/d1/database`, the D1 binding
 is left out of that deploy, and anonymous sessions, stored conversations, the

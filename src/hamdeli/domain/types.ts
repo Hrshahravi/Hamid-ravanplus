@@ -299,6 +299,8 @@ export interface CompanionMessage {
   text: string;
   citations?: string[];
   crisisTriggered?: boolean;
+  /** Where the answer came from: the Petros model, the local rule fallback, or safety. */
+  source?: 'model' | 'local' | 'safety' | 'error';
   createdAt: string;
 }
 

@@ -114,27 +114,31 @@ reference implementation.
 - **Central AI Gateway (permanent architecture rule).** Every AI feature — companion chat,
   consultations, the Noor assistant's text and voice, case summaries, the eight clinic rooms,
   assessment, Academy and future smart features — goes through `server/aiGateway.ts` only:
-  base URL `https://aigameria.com/v1`, endpoint `/chat/completions`, default model `petros-auto`,
-  OpenAI-compatible Chat Completions. No module may call another AI service directly. The key is
-  `AIGAMERIA_API_KEY`, a backend secret only — a Cloudflare Worker Secret on the production Worker
-  `ravanplus-chat` (optionally mirrored from a GitHub secret by *Worker deploy*), or Node env; it
-  must never reach the browser bundle, a prompt, a log line, a test fixture or a commit.
-  `docs/owner-actions.md` is the owner runbook; `/health` must report `ai:true` and `gateway:true`
-  before the integration is called successful.
-  `AIGAMERIA_MODEL` (and optional `AIGAMERIA_BASE_URL`) are backend settings, so the default model
-  changes without code. Conversation history, system prompts and room prompts are preserved per
-  module; the transport handles Persian/UTF-8, JSON and SSE streaming, timeouts, bounded retries,
-  429 `Retry-After`, usage extraction and safe diagnostics. Removing an old provider from the
-  execution path is part of the rule: Gemini, GroqCloud and Workers AI are no longer called.
+  Petros AI API base URL `https://aipetros.xyz/v1` (documented alternative
+  `https://aigameria.com/v1`), endpoint `/chat/completions`, default model `petros-auto`,
+  OpenAI-compatible Chat Completions. No module may call another AI service directly. The
+  hosted gateway is open by default; an optional `PETROS_API_KEY` is a backend secret only —
+  a Cloudflare Worker Secret on the production Worker `ravanplus-chat` (optionally mirrored
+  from a GitHub secret by *Worker deploy*), or Node env. `PETROS_BASE_URL` and `PETROS_MODEL`
+  are backend settings. A key must never reach the browser bundle, a prompt, a log line, a
+  test fixture or a commit. `docs/owner-actions.md` is the owner runbook; `/health` must
+  report `ai:true` and `gateway:true` and `/health?deep=1` should report `upstream.ok:true`
+  with `/models` discovering the configured model before the integration is called
+  successful. Conversation history, system prompts, local Noor identity and room prompts are
+  preserved per module; the transport handles Persian/UTF-8, JSON and SSE streaming, timeouts,
+  bounded retries, cancellation, 429 `Retry-After`, usage extraction and safe diagnostics.
+  Removing an old provider from the execution path is part of the rule: Gemini, GroqCloud
+  and Workers AI are no longer called.
 - `server/companion.ts`: a risk to life is answered **before** the model is called, with fixed text
   naming the emergency number and a crisis line; an answer that reads like a diagnosis is replaced.
   These rules must not become model-dependent.
 - `server/rooms.ts` gives each of the clinic's eight rooms its behaviour line, from the same room
   data the 3D clinic is built from. `redactForModel` removes phone numbers, e-mail addresses, links
   and booking references before a request leaves the process.
-- `server/aiGateway.ts` is the gateway transport; `worker/index.ts` exposes `POST /chat` (existing
-  JSON contract) and `POST /chat/stream` (SSE: `delta`, `message`, `replace`, `error`, `done`,
-  `[DONE]`), and uses the same gateway for `POST /me/case/summary`. A missing key makes `/chat`
+- `server/aiGateway.ts` is the gateway transport; `worker/index.ts` exposes `POST /chat` (JSON, or SSE when
+  `stream:true`/`Accept: text/event-stream`) and `POST /chat/stream` (SSE: `delta`, `message`, `replace`,
+  `error`, `done`, `[DONE]`), and uses the same gateway for `POST /me/case/summary`. The keyless Petros
+  gateway is active whenever the configuration is valid; a missing/invalid configuration makes `/chat`
   answer 503 so the site falls back to its local engine — never an invented model answer.
 - `docs/ai-provider-setup.md` holds the gateway rule, settings, HTTP contracts and setup steps.
 - `docs/ai-provider-setup.md` also records that the gateway's own retention terms are not asserted;

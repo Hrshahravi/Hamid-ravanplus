@@ -7,12 +7,12 @@
 # CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 #
 # Every AI request leaves the Worker through RavanPlus's Central AI Gateway:
-# https://aigameria.com/v1/chat/completions, default model petros-auto.
-# AIGAMERIA_API_KEY is a Cloudflare Worker Secret on `ravanplus-chat` (Workers &
-# Pages → ravanplus-chat → Settings → Variables and Secrets → Secret); the deploy
-# workflow also accepts an optional GitHub secret of the same name. Never commit
-# the key or read it in the browser. Verify /health reports ai:true and
-# gateway:true. Owner steps: docs/owner-actions.md.
+# Petros AI API https://aipetros.xyz/v1/chat/completions, default model
+# petros-auto. The gateway is open by default; PETROS_API_KEY is an optional
+# Cloudflare Worker Secret for a strict-mode deployment (Workers & Pages →
+# ravanplus-chat → Settings → Variables and Secrets → Secret). Never commit the
+# key or read it in the browser. Verify /health reports ai:true, gateway:true and
+# /health?deep=1 reports upstream.ok:true. Owner steps: docs/owner-actions.md.
 #
 # This file does not affect the GitHub Pages site: Pages publishes `dist/`, and
 # this only tells wrangler what to upload.
@@ -33,6 +33,7 @@ database_id = "00000000-0000-0000-0000-000000000000"
 [vars]
 ALLOWED_ORIGIN = "https://hrshahravi.github.io"
 # Backend setting for the Central AI Gateway's default model. Change it here (or
-# as a Worker variable) to switch models without touching any code, or set
-# AIGAMERIA_BASE_URL to point at another https gateway origin.
-AIGAMERIA_MODEL = "petros-auto"
+# as a Worker variable) to switch models without touching any code.
+PETROS_MODEL = "petros-auto"
+# Optional: https://aigameria.com/v1 is the documented alternative host.
+PETROS_BASE_URL = "https://aipetros.xyz/v1"

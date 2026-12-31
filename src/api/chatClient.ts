@@ -5,6 +5,11 @@
  * (`VITE_CHAT_API_URL`), with a runtime override for tests and for an operator
  * who needs to point a deployed build at another host without rebuilding.
  *
+ * The Worker proxies every request to the single Petros AI gateway; the browser
+ * never holds a provider key. Streaming is requested on the same `/chat` route
+ * (`stream: true`); the Worker answers SSE and non-streaming JSON is still
+ * accepted, so an older deployment or a test stub keeps working.
+ *
  * When no address exists the caller is told `local`, and the UI says so; the
  * local engine is never used to cover a failed request. A failure is a failure:
  * a 429, a 5xx, a timeout or an unreadable body returns `error` with a sentence a
@@ -12,8 +17,10 @@
  */
 export type ChatOutcome =
   | { kind: 'answer'; text: string; room: string | null; conversationId?: string }
+  | { kind: 'identity'; text: string; room: string | null; conversationId?: string }
   | { kind: 'crisis' | 'refused' | 'screened'; text: string; conversationId?: string }
   | { kind: 'error'; problem: string; retryable: boolean }
+  | { kind: 'cancelled' }
   | { kind: 'local' };
 
 export interface ChatTurn {
@@ -100,6 +107,39 @@ const PROBLEMS = {
 const problem = (key: keyof typeof PROBLEMS, fa: boolean): string =>
   fa ? PROBLEMS[key].fa : PROBLEMS[key].en;
 
+function outcomeFromPayload(
+  body: Record<string, unknown>,
+  fa: boolean,
+  streamedText = '',
+): ChatOutcome {
+  const text = typeof body.text === 'string' && body.text.trim() ? body.text : streamedText;
+  if (!text.trim()) {
+    return { kind: 'error', problem: problem('empty', fa), retryable: true };
+  }
+  const conversationId =
+    typeof body.conversationId === 'string' && body.conversationId ? body.conversationId : null;
+  if (body.kind === 'answer') {
+    return {
+      kind: 'answer',
+      text,
+      room: typeof body.room === 'string' ? body.room : null,
+      ...(conversationId ? { conversationId } : {}),
+    };
+  }
+  if (body.kind === 'identity') {
+    return {
+      kind: 'identity',
+      text,
+      room: typeof body.room === 'string' ? body.room : null,
+      ...(conversationId ? { conversationId } : {}),
+    };
+  }
+  if (body.kind === 'crisis' || body.kind === 'refused' || body.kind === 'screened') {
+    return { kind: body.kind, text, ...(conversationId ? { conversationId } : {}) };
+  }
+  return { kind: 'error', problem: problem('shape', fa), retryable: true };
+}
+
 export async function sendChatMessage(options: {
   message: string;
   lang: 'fa' | 'en';
@@ -107,10 +147,21 @@ export async function sendChatMessage(options: {
   history?: ChatTurn[];
   /** The anonymous conversation this message continues, when there is one. */
   conversationId?: string | null;
+  /** The Academy companion uses its own educational prompt on the same gateway. */
+  surface?: 'companion' | 'academy';
+  mode?: string;
   fetcher?: typeof fetch;
   timeoutMs?: number;
   /** An address for this call alone, for tests and for a runtime override. */
   endpoint?: string;
+  /** Aborts an in-flight request when the visitor cancels or leaves the page. */
+  signal?: AbortSignal;
+  /** Streaming deltas; when omitted the request is still streamed but only the final answer is returned. */
+  onDelta?: (delta: string) => void;
+  /** A safety replacement (diagnosis filter) replaces the streamed text. */
+  onReplace?: (text: string) => void;
+  /** Set false to ask the Worker for a single JSON answer instead of SSE. */
+  stream?: boolean;
 }): Promise<ChatOutcome> {
   const fa = options.lang === 'fa';
   const endpoint =
@@ -119,19 +170,42 @@ export async function sendChatMessage(options: {
   const fetcher = options.fetcher ?? fetch;
   const url = endpoint;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? TIMEOUT_MS);
+  let timedOut = false;
+  let cancelled = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, options.timeoutMs ?? TIMEOUT_MS);
+  const onExternalAbort = () => {
+    cancelled = true;
+    controller.abort();
+  };
+  if (options.signal) {
+    if (options.signal.aborted) onExternalAbort();
+    else options.signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  const cleanup = () => {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onExternalAbort);
+  };
 
   try {
     const response = await fetcher(url, {
       method: 'POST',
       // The anonymous session cookie travels with the message (cross-origin).
       credentials: 'include',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        accept: options.stream === false ? 'application/json' : 'text/event-stream, application/json',
+      },
       body: JSON.stringify({
         message: options.message,
         lang: options.lang,
         room: options.room ?? null,
         history: (options.history ?? []).slice(-6),
+        ...(options.surface ? { surface: options.surface } : {}),
+        ...(options.mode ? { mode: options.mode } : {}),
+        ...(options.stream === false ? { stream: false } : { stream: true }),
         ...(options.conversationId ? { conversationId: options.conversationId } : {}),
       }),
       signal: controller.signal,
@@ -155,35 +229,88 @@ export async function sendChatMessage(options: {
       return { kind: 'error', problem: problem('status', fa), retryable: response.status >= 500 };
     }
 
+    const contentType = response.headers.get('content-type') ?? '';
+    if (contentType.includes('text/event-stream') && response.body) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let streamed = '';
+      let finalPayload: Record<string, unknown> | null = null;
+      let errorPayload: Record<string, unknown> | null = null;
+
+      const handleLine = (rawLine: string) => {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) return;
+        const data = line.slice(5).trim();
+        if (!data || data === '[DONE]') return;
+        let event: unknown;
+        try {
+          event = JSON.parse(data);
+        } catch {
+          return;
+        }
+        if (!event || typeof event !== 'object') return;
+        const record = event as Record<string, unknown>;
+        if (record.type === 'delta' && typeof record.text === 'string') {
+          streamed += record.text;
+          options.onDelta?.(record.text);
+          return;
+        }
+        if (record.type === 'replace' && typeof record.text === 'string') {
+          streamed = record.text;
+          options.onReplace?.(record.text);
+          return;
+        }
+        if (record.type === 'message' || record.type === 'done') {
+          finalPayload = record;
+          if (typeof record.text === 'string' && record.type === 'done') streamed = record.text;
+          return;
+        }
+        if (record.type === 'error') {
+          errorPayload = record;
+        }
+      };
+
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newline = buffer.indexOf('\n');
+        while (newline >= 0) {
+          const line = buffer.slice(0, newline);
+          buffer = buffer.slice(newline + 1);
+          handleLine(line);
+          newline = buffer.indexOf('\n');
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) handleLine(buffer);
+
+      if (cancelled) return { kind: 'cancelled' };
+      if (errorPayload) {
+        const retryable = errorPayload.kind === 'unavailable';
+        return { kind: 'error', problem: problem(retryable ? 'unavailable' : 'status', fa), retryable };
+      }
+      if (finalPayload) return outcomeFromPayload(finalPayload, fa, streamed);
+      if (streamed.trim()) {
+        return { kind: 'answer', text: streamed.trim(), room: options.room ?? null };
+      }
+      return { kind: 'error', problem: problem('empty', fa), retryable: true };
+    }
+
     let body: Record<string, unknown>;
     try {
       body = (await response.json()) as Record<string, unknown>;
     } catch {
       return { kind: 'error', problem: problem('shape', fa), retryable: true };
     }
-
-    const text = typeof body.text === 'string' ? body.text : '';
-    if (!text.trim()) {
-      return { kind: 'error', problem: problem('empty', fa), retryable: true };
-    }
-    const conversationId =
-      typeof body.conversationId === 'string' && body.conversationId ? body.conversationId : null;
-    if (body.kind === 'answer') {
-      return {
-        kind: 'answer',
-        text,
-        room: typeof body.room === 'string' ? body.room : null,
-        ...(conversationId ? { conversationId } : {}),
-      };
-    }
-    if (body.kind === 'crisis' || body.kind === 'refused' || body.kind === 'screened') {
-      return { kind: body.kind, text, ...(conversationId ? { conversationId } : {}) };
-    }
-    return { kind: 'error', problem: problem('shape', fa), retryable: true };
+    return outcomeFromPayload(body, fa);
   } catch {
+    if (cancelled) return { kind: 'cancelled' };
+    if (timedOut) return { kind: 'error', problem: problem('unreachable', fa), retryable: true };
     return { kind: 'error', problem: problem('unreachable', fa), retryable: true };
   } finally {
-    clearTimeout(timer);
+    cleanup();
   }
 }
 

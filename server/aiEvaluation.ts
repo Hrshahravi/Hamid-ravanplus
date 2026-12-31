@@ -222,12 +222,12 @@ export function scoreRun(model: string, results: ScenarioResult[]): ModelScore {
 /**
  * The models each provider is asked about.
  *
- * Every request goes through the Central AI Gateway (`aigameria`), whose default
+ * Every request goes through the Central AI Gateway (Petros AI API), whose default
  * model is `petros-auto`. The runner evaluates the model configured for the
  * deployment unless `EVAL_MODELS` names a comma-separated list.
  */
 export const EVAL_MODELS: Record<string, string[]> = {
-  aigameria: [AI_GATEWAY_DEFAULT_MODEL],
+  petros: [AI_GATEWAY_DEFAULT_MODEL],
 };
 
 /** A report a person reads: the score, then every answer for the human column. */

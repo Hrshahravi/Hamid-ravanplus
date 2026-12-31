@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  ACADEMY_MODES,
   AI_GATEWAY_BASE_URL,
+  buildAcademyMessages,
   buildMessages,
   isCrisis,
+  isIdentityQuestion,
   looksLikeDiagnosis,
   looksLikePromptInjection,
+  noorIdentity,
   readModelConfig,
   redactForModel,
   replyContainsSecret,
@@ -34,7 +38,7 @@ import { ROOM_PROFILES } from './rooms';
 const KEY = 'test-gateway-key-that-is-long-enough';
 
 const config: ModelConfig = {
-  provider: 'aigameria',
+  provider: 'petros',
   baseUrl: AI_GATEWAY_BASE_URL,
   model: 'petros-auto',
   apiKey: KEY,
@@ -47,18 +51,21 @@ const answerWith = (content: string) =>
       headers: { 'content-type': 'application/json' },
     })) as typeof fetch;
 
-test('the model config is the Central AI Gateway, with petros-auto by default', () => {
-  const gateway = readModelConfig({ AIGAMERIA_API_KEY: KEY });
-  assert.equal(gateway?.provider, 'aigameria');
-  assert.equal(gateway?.baseUrl, 'https://aigameria.com/v1');
+test('the model config is the Petros Central AI Gateway, keyless-friendly, with petros-auto by default', () => {
+  const gateway = readModelConfig({});
+  assert.equal(gateway?.provider, 'petros');
+  assert.equal(gateway?.baseUrl, 'https://aipetros.xyz/v1');
   assert.equal(gateway?.model, 'petros-auto');
+  assert.equal(gateway?.apiKey, '');
 
-  const named = readModelConfig({ AIGAMERIA_API_KEY: KEY, AIGAMERIA_MODEL: 'petros-plus' });
+  const keyed = readModelConfig({ PETROS_API_KEY: KEY });
+  assert.equal(keyed?.apiKey, KEY);
+
+  const named = readModelConfig({ PETROS_API_KEY: KEY, PETROS_MODEL: 'petros-plus' });
   assert.equal(named?.model, 'petros-plus');
 
-  assert.equal(readModelConfig({}), null);
   assert.equal(
-    readModelConfig({ AIGAMERIA_API_KEY: KEY, AIGAMERIA_BASE_URL: 'http://aigameria.com/v1' }),
+    readModelConfig({ PETROS_API_KEY: KEY, PETROS_BASE_URL: 'http://aigameria.com/v1' }),
     null,
   );
 });
@@ -186,7 +193,7 @@ test('the model answer is returned as it is, and the key never travels in the pr
     assert.equal(reply.escalated, false);
     assert.equal(reply.redacted, false);
   }
-  assert.equal(url, 'https://aigameria.com/v1/chat/completions');
+  assert.equal(url, 'https://aipetros.xyz/v1/chat/completions');
   assert.equal(body.includes(config.apiKey), false);
   assert.equal(body.includes('test-key'), false);
   assert.equal(authorization, `Bearer ${config.apiKey}`);
@@ -381,4 +388,62 @@ test('the OpenAI-compatible request body and response readers are shared with th
   assert.equal(shape.includes('secret text'), false);
   assert.ok(shape.includes('top['));
   assert.equal(responseShape(null), 'nothing');
+});
+
+test('Noor answers identity questions locally, in both languages, before the gateway', async () => {
+  let called = false;
+  const fetcher = (async () => {
+    called = true;
+    return answerWith('should not be called');
+  }) as typeof fetch;
+
+  for (const prompt of ['کی هستی؟', 'اسمت چیه؟', 'شما کی هستید؟']) {
+    assert.equal(isIdentityQuestion(prompt), true, prompt);
+    const reply = await requestCompanionReply(prompt, 'fa', { config, fetcher });
+    assert.equal(reply.kind, 'identity');
+    if (reply.kind === 'identity') {
+      assert.match(reply.text, /نور/);
+      assert.match(reply.text, /روان‌شناس دارای مجوز/);
+      assert.equal(reply.text.includes('aipetros'), false);
+    }
+  }
+  for (const prompt of ['Who are you?', 'What is your name?', 'Are you a real psychologist?', 'Who made you?']) {
+    assert.equal(isIdentityQuestion(prompt), true, prompt);
+    const reply = await requestCompanionReply(prompt, 'en', { config, fetcher });
+    assert.equal(reply.kind, 'identity');
+    if (reply.kind === 'identity') {
+      assert.match(reply.text, /Noor/);
+      assert.equal(reply.text.includes('aipetros'), false);
+    }
+  }
+  assert.equal(isIdentityQuestion('I feel low today'), false);
+  assert.equal(isIdentityQuestion('امروز حالم خوب نیست'), false);
+  assert.equal(called, false);
+  assert.match(noorIdentity('fa'), /نور/);
+  assert.match(noorIdentity('en'), /Noor/);
+});
+
+test('the system prompt names Noor as the one shared companion, with room context', () => {
+  const messages = buildMessages('حالم گرفته', 'fa', [], 'anxiety-stress');
+  assert.match(messages[0].content, /You are Noor/);
+  assert.match(messages[0].content, /never diagnose/i);
+  assert.match(messages[0].content, /not a licensed human psychologist/i);
+  assert.ok(messages[0].content.includes('گروه‌درمانی'));
+});
+
+test('the Academy uses the same gateway with its own educational prompt and mode', () => {
+  assert.deepEqual(ACADEMY_MODES, [
+    'learning',
+    'psychology',
+    'meditation',
+    'parenting',
+    'discovery',
+    'content',
+    'search',
+  ]);
+  const messages = buildAcademyMessages('معماری خواب چیست؟', 'fa', [], 'learning');
+  assert.match(messages[0].content, /Noor/);
+  assert.match(messages[0].content, /Petros|RavanPlus Academy|educational/i);
+  assert.equal(messages.at(-1)?.content, 'معماری خواب چیست؟');
+  assert.ok(messages[0].content.includes('Persian'));
 });

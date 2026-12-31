@@ -46,7 +46,7 @@ const store = createBookingStore({ key: KEY });
 const submitLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });
 const readLimiter = createRateLimiter({ limit: 120, windowMs: 60_000 });
 const companionLimiter = createRateLimiter({ limit: 20, windowMs: 60_000 });
-/* A model is optional: without the gateway key the site answers with its local engine. */
+/* A model is optional: Petros AI API is open by default; a deployment may set PETROS_API_KEY. */
 const modelConfig = readModelConfig(process.env);
 const MAX_BODY_BYTES = 8 * 1024;
 
@@ -255,7 +255,8 @@ const server = createServer(async (request, response) => {
     send(response, 200, {
       ok: true,
       ai: Boolean(modelConfig),
-      provider: 'aigameria',
+      gateway: Boolean(modelConfig),
+      provider: 'petros',
       model: modelConfig?.model ?? AI_GATEWAY_DEFAULT_MODEL,
     });
     return;
@@ -269,7 +270,7 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`clinic booking: listening on 0.0.0.0:${PORT}`);
   console.log(
     modelConfig
-      ? `clinic companion: ${modelConfig.model} through the Central AI Gateway (aigameria), ${ROOM_IDS.length} rooms`
+      ? `clinic companion: ${modelConfig.model} through the Central AI Gateway (Petros AI API), ${ROOM_IDS.length} rooms`
       : 'clinic companion: the AI gateway is not configured, the site answers with its local engine',
   );
 });

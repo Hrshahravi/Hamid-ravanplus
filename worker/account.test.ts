@@ -49,8 +49,8 @@ const envWith = (db: unknown, overrides: Partial<Env> = {}): Env =>
   ({
     DB: db,
     ALLOWED_ORIGIN: 'https://hrshahravi.github.io',
-    AIGAMERIA_API_KEY: 'test-gateway-key-that-is-long-enough',
-    AIGAMERIA_MODEL: 'petros-auto',
+    PETROS_API_KEY: 'test-gateway-key-that-is-long-enough',
+    PETROS_MODEL: 'petros-auto',
     GOOGLE_CLIENT_ID: '',
     GOOGLE_CLIENT_SECRET: '',
     CLINIC_API_TOKEN: 'clinic-token-value',
@@ -69,7 +69,7 @@ test('anonymous sessions, private case storage and therapist sharing use the sch
   let gatewayCalls = 0;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const address = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-    if (address === 'https://aigameria.com/v1/chat/completions') {
+    if (address === 'https://aipetros.xyz/v1/chat/completions') {
       gatewayCalls += 1;
       assert.equal(String((init?.headers as Record<string, string>).authorization), 'Bearer test-gateway-key-that-is-long-enough');
       assert.equal(String(init?.body ?? '').includes('test-gateway-key'), false);

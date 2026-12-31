@@ -38,6 +38,8 @@ import {
   toggleBookmark,
 } from '../../domain/articles';
 import type { CompanionMode, MindverseAppState, UserPersona } from '../../domain/types';
+import { hasLiveChat, sendChatMessage } from '../../../api/chatClient';
+import type { ChatOutcome } from '../../../api/chatClient';
 
 export const AcademyCareView: React.FC<{
   state: MindverseAppState;
@@ -54,6 +56,7 @@ export const AcademyCareView: React.FC<{
 
   const [aiMode, setAiMode] = useState<CompanionMode>('psychology');
   const [aiInput, setAiInput] = useState('');
+  const [aiPending, setAiPending] = useState(false);
 
   const [bookingConfirm, setBookingConfirm] = useState<string | null>(null);
 
@@ -88,37 +91,116 @@ export const AcademyCareView: React.FC<{
     }));
   };
 
-  const handleAskCompanion = () => {
+  const handleAskCompanion = async () => {
     const q = aiInput.trim();
-    if (!q) return;
+    if (!q || aiPending) return;
 
-    const reply = buildEducationalCompanionReply(aiMode, q, currentUser.ageTier, SEED_ARTICLES);
-    onUpdateState((prev) => ({
-      ...prev,
-      companionHistory: [
-        ...prev.companionHistory,
-        {
-          id: `ai-u-${Date.now()}`,
-          sender: 'user',
-          mode: aiMode,
-          text: q,
-          createdAt: 'همین حالا',
-        },
-        {
-          id: `ai-c-${Date.now() + 1}`,
-          sender: 'companion',
-          mode: aiMode,
-          text: reply.text,
-          citations: reply.citations,
-          crisisTriggered: reply.crisisTriggered,
-          createdAt: 'همین حالا',
-        },
-      ],
-    }));
+    const localReply = buildEducationalCompanionReply(aiMode, q, currentUser.ageTier, SEED_ARTICLES);
+    const userEntry = {
+      id: `ai-u-${Date.now()}`,
+      sender: 'user' as const,
+      mode: aiMode,
+      text: q,
+      createdAt: 'همین حالا',
+    };
+    const append = (entry: {
+      id: string;
+      sender: 'companion';
+      mode: CompanionMode;
+      text: string;
+      citations?: string[];
+      crisisTriggered?: boolean;
+      source?: 'model' | 'local' | 'safety' | 'error';
+      createdAt: string;
+    }) => {
+      onUpdateState((prev) => ({
+        ...prev,
+        companionHistory: [...prev.companionHistory, entry],
+      }));
+    };
     setAiInput('');
-    if (reply.crisisTriggered) {
+
+    // A risk to life is answered before any gateway call, with the local crisis
+    // text and the sanctuary modal; it never depends on the network.
+    if (localReply.crisisTriggered) {
+      onUpdateState((prev) => ({ ...prev, companionHistory: [...prev.companionHistory, userEntry] }));
+      append({
+        id: `ai-c-${Date.now() + 1}`,
+        sender: 'companion',
+        mode: aiMode,
+        text: localReply.text,
+        citations: localReply.citations,
+        crisisTriggered: true,
+        source: 'safety',
+        createdAt: 'همین حالا',
+      });
       onOpenCrisis();
+      return;
     }
+
+    // The visitor's message is kept immediately; nothing is silently lost.
+    onUpdateState((prev) => ({ ...prev, companionHistory: [...prev.companionHistory, userEntry] }));
+
+    if (!hasLiveChat()) {
+      append({
+        id: `ai-c-${Date.now() + 1}`,
+        sender: 'companion',
+        mode: aiMode,
+        text: localReply.text,
+        citations: localReply.citations,
+        source: 'local',
+        createdAt: 'همین حالا',
+      });
+      return;
+    }
+
+    const history = state.companionHistory
+      .slice(-6)
+      .map((msg) => ({
+        role: msg.sender === 'user' ? ('user' as const) : ('assistant' as const),
+        content: msg.text,
+      }));
+    setAiPending(true);
+    let outcome: ChatOutcome;
+    try {
+      outcome = await sendChatMessage({
+        message: q,
+        lang: 'fa',
+        room: null,
+        history,
+        surface: 'academy',
+        mode: aiMode,
+      });
+    } finally {
+      setAiPending(false);
+    }
+
+    if (outcome.kind === 'error' || outcome.kind === 'cancelled' || outcome.kind === 'local') {
+      // Service unavailable: the local rule answer is shown and labelled local.
+      append({
+        id: `ai-c-${Date.now() + 1}`,
+        sender: 'companion',
+        mode: aiMode,
+        text: localReply.text,
+        citations: localReply.citations,
+        source: 'local',
+        createdAt: 'همین حالا',
+      });
+      return;
+    }
+
+    const crisisTriggered = outcome.kind === 'crisis';
+    const source = outcome.kind === 'answer' ? 'model' : 'safety';
+    append({
+      id: `ai-c-${Date.now() + 1}`,
+      sender: 'companion',
+      mode: aiMode,
+      text: outcome.text,
+      source,
+      crisisTriggered,
+      createdAt: 'همین حالا',
+    });
+    if (crisisTriggered) onOpenCrisis();
   };
 
   const handleBookExpert = (expertId: string, expertName: string, slotLabel: string) => {
@@ -446,7 +528,7 @@ export const AcademyCareView: React.FC<{
               <span>حالت‌های همراه</span>
             </div>
             <p className="text-xs text-[var(--mv-ink-secondary)]">
-              راهنمای آموزشی روی همین دستگاه. اگر نشانه‌های درماندگی دیده شود، بی‌درنگ منابع بحران را باز می‌کند.
+              پاسخ‌های آموزشی از طریق درگاه امن Petros AI کلینیک می‌آید و با برچسب منبع نشان داده می‌شود؛ اگر سرویس در دسترس نباشد، پاسخ موتور محلی روی همین دستگاه نمایش داده می‌شود. اگر نشانه‌های درماندگی دیده شود، بی‌درنگ منابع بحران را باز می‌کند.
             </p>
             <div className="space-y-1.5">
               {(
@@ -499,6 +581,15 @@ export const AcademyCareView: React.FC<{
                         : `همراه هوشمند (${faCompanionMode(msg.mode)})`}
                     </div>
                     <p className="leading-relaxed">{msg.text}</p>
+                    {msg.sender === 'companion' && msg.source && (
+                      <div className="text-[10px] text-[var(--mv-ink-secondary)]">
+                        {msg.source === 'model'
+                          ? 'پاسخ از مدل (Petros AI)'
+                          : msg.source === 'local'
+                            ? 'پاسخ موتور محلی — سرویس هوش مصنوعی در دسترس نبود'
+                            : 'پاسخ ایمنی کلینیک'}
+                      </div>
+                    )}
                     {msg.citations && msg.citations.length > 0 && (
                       <div className="text-[11px] text-[#1a5b92] dark:text-[#7cc6ee]">
                         منابع: {msg.citations.join(' · ')}
@@ -514,14 +605,15 @@ export const AcademyCareView: React.FC<{
                 value={aiInput}
                 onChange={(e) => setAiInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleAskCompanion();
+                  if (e.key === 'Enter') void handleAskCompanion();
                 }}
+                disabled={aiPending}
                 placeholder="پرسش آموزشی‌تان را بنویسید (مثلاً «زمان‌بندی خواب چگونه کار می‌کند؟»)..."
                 aria-label="پرسش از همراه آموزشی هوشمند"
               />
-              <GlassButton size="sm" variant="primary" onClick={handleAskCompanion}>
+              <GlassButton size="sm" variant="primary" onClick={() => void handleAskCompanion()}>
                 <Send className="w-3.5 h-3.5 rtl:-scale-x-100" aria-hidden="true" />
-                بپرس
+                {aiPending ? 'در حال پاسخ…' : 'بپرس'}
               </GlassButton>
             </div>
           </GlassCard>

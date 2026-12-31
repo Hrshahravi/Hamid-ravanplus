@@ -5,9 +5,10 @@
  * hosts the chat code path: it reuses `server/companion.ts`,
  * `server/governance.ts` and `server/rooms.ts` unchanged, and reaches the model
  * through RavanPlus's Central AI Gateway (`server/aiGateway.ts`):
- * https://aigameria.com/v1/chat/completions with default model petros-auto.
- * The AIGAMERIA_API_KEY secret lives only in the Worker environment and is sent
- * only in the Authorization header to the gateway.
+ * Petros AI API `https://aipetros.xyz/v1/chat/completions` with default model
+ * petros-auto. The gateway is open by default; an optional PETROS_API_KEY
+ * secret lives only in the Worker environment and is sent only in the
+ * Authorization header to the gateway.
  *
  * Anonymous by default: a visitor gets an opaque id and an HttpOnly, Secure
  * session cookie from `POST /session`, with no name, e-mail or account. The
@@ -25,18 +26,25 @@
  * Gateway.
  */
 import {
+  buildAcademyMessages,
   buildMessages,
   isCrisis,
+  isIdentityQuestion,
   looksLikeDiagnosis,
   looksLikePromptInjection,
+  noorIdentity,
   redactForModel,
   safeFallback,
+  type AcademyMode,
+  ACADEMY_MODES,
   type Lang,
   type Turn,
 } from '../server/companion.ts';
 import {
   AI_GATEWAY_DEFAULT_MODEL,
   chatCompletion,
+  gatewayHealth,
+  listGatewayModels,
   readGatewayConfig,
   streamChatCompletion,
 } from '../server/aiGateway.ts';
@@ -92,9 +100,9 @@ interface D1Database {
 export interface Env {
   DB?: D1Database;
   ALLOWED_ORIGIN?: string;
-  AIGAMERIA_API_KEY?: string;
-  AIGAMERIA_BASE_URL?: string;
-  AIGAMERIA_MODEL?: string;
+  PETROS_API_KEY?: string;
+  PETROS_BASE_URL?: string;
+  PETROS_MODEL?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   CLINIC_API_TOKEN?: string;
@@ -977,7 +985,7 @@ async function handleAccount(
     if (!gateway) {
       return respond(
         503,
-        { kind: 'unavailable', problem: 'The AI gateway is not configured on this deployment.' },
+        { kind: 'unavailable', problem: 'The Petros AI gateway is not configured on this deployment.' },
         origin,
         cookies,
       );
@@ -1155,7 +1163,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = (env.ALLOWED_ORIGIN ?? 'https://hrshahravi.github.io').trim();
     const gateway = readGatewayConfig(env);
-    const model = gateway?.model ?? ((env.AIGAMERIA_MODEL ?? AI_GATEWAY_DEFAULT_MODEL).trim() || AI_GATEWAY_DEFAULT_MODEL);
+    const model = gateway?.model ?? ((env.PETROS_MODEL ?? AI_GATEWAY_DEFAULT_MODEL).trim() || AI_GATEWAY_DEFAULT_MODEL);
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS') {
@@ -1163,21 +1171,65 @@ export default {
     }
 
     if (request.method === 'GET' && url.pathname === '/health') {
+      const payload: Record<string, unknown> = {
+        ok: true,
+        ai: Boolean(gateway),
+        gateway: Boolean(gateway),
+        provider: 'petros',
+        model,
+        baseUrl: gateway?.baseUrl ?? null,
+        keyRequired: false,
+        keyConfigured: Boolean(gateway?.apiKey),
+        rooms: ROOM_IDS.length,
+        thinking: 'off',
+        db: Boolean(env.DB),
+        google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+        booking: Boolean(env.DB && env.CLINIC_CONTACT_KEY),
+        clinic: Boolean(env.CLINIC_API_TOKEN),
+      };
+      const deep = url.searchParams.get('deep') === '1' || url.searchParams.get('check') === 'gateway';
+      if (deep) {
+        if (gateway) {
+          const [health, discovered] = await Promise.all([
+            gatewayHealth(gateway, { timeoutMs: 4_000 }),
+            listGatewayModels(gateway, { timeoutMs: 4_000 }),
+          ]);
+          payload.upstream = {
+            ok: health.ok,
+            status: health.status ?? null,
+            service: health.service ?? null,
+            version: health.version ?? null,
+            ...(health.problem ? { problem: health.problem } : {}),
+          };
+          payload.models = {
+            ok: discovered.ok,
+            count: discovered.ok ? discovered.models.length : 0,
+            configuredAvailable: discovered.ok ? discovered.models.includes(gateway.model) : false,
+            ...(discovered.ok ? {} : { problem: discovered.problem }),
+          };
+        } else {
+          payload.upstream = { ok: false, problem: 'The Petros AI gateway is not configured on this deployment.' };
+          payload.models = { ok: false, count: 0, configuredAvailable: false };
+        }
+      }
+      return respond(200, payload, origin);
+    }
+
+    if (request.method === 'GET' && url.pathname === '/models') {
+      if (!gateway) {
+        return respond(
+          503,
+          { ok: false, provider: 'petros', problem: 'The Petros AI gateway is not configured on this deployment.' },
+          origin,
+        );
+      }
+      const discovered = await listGatewayModels(gateway);
+      if (!discovered.ok) {
+        return respond(503, { ok: false, provider: 'petros', problem: discovered.problem }, origin);
+      }
       return respond(
         200,
-        {
-          ok: true,
-          ai: Boolean(gateway),
-          gateway: Boolean(gateway),
-          provider: 'aigameria',
-          model,
-          rooms: ROOM_IDS.length,
-          thinking: 'off',
-          db: Boolean(env.DB),
-          google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
-          booking: Boolean(env.DB && env.CLINIC_CONTACT_KEY),
-          clinic: Boolean(env.CLINIC_API_TOKEN),
-        },
+        { ok: true, provider: 'petros', defaultModel: model, models: discovered.models },
         origin,
       );
     }
@@ -1190,7 +1242,7 @@ export default {
     if (!isChat || request.method !== 'POST') {
       return handleAccount(request, env, origin, url);
     }
-    const streamRequested = url.pathname === '/chat/stream';
+    let streamRequested = url.pathname === '/chat/stream';
 
     const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
     if (!allow(ip)) {
@@ -1204,10 +1256,18 @@ export default {
     const body = await readJson(request);
     if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin);
     const record = body.record;
+    if (record.stream === true || (request.headers.get('accept') ?? '').toLowerCase().includes('text/event-stream')) {
+      streamRequested = true;
+    }
     const text = textOf(record.message, MAX_TEXT);
     const lang: Lang | null = record.lang === 'fa' || record.lang === 'en' ? record.lang : null;
     const room =
       typeof record.room === 'string' && ROOM_IDS.includes(record.room) ? record.room : null;
+    const surface = record.surface === 'academy' ? 'academy' : 'companion';
+    const academyMode: AcademyMode =
+      typeof record.mode === 'string' && (ACADEMY_MODES as string[]).includes(record.mode)
+        ? (record.mode as AcademyMode)
+        : 'psychology';
 
     if (!text || !lang) {
       return respond(
@@ -1247,7 +1307,7 @@ export default {
       reply: string,
       source: 'model' | 'safety',
     ): Promise<Response> => {
-      if (session && status === 200 && env.DB) {
+      if (session && status === 200 && env.DB && surface !== 'academy') {
         try {
           const id = await recordTurn(
             env,
@@ -1308,14 +1368,20 @@ export default {
       );
     }
 
+    // 4. Noor's identity stays Noor, never the gateway's own assistant name.
+    if (isIdentityQuestion(text)) {
+      const reply = noorIdentity(lang);
+      return finish(200, { kind: 'identity', text: reply, room }, reply, 'safety');
+    }
+
     if (!gateway) {
       return fail(503, {
         kind: 'unavailable',
-        problem: 'The AI gateway is not configured on this deployment.',
+        problem: 'The Petros AI gateway is not configured on this deployment.',
       });
     }
 
-    // 4. No identifying detail leaves this Worker.
+    // 5. No identifying detail leaves this Worker.
     const { text: cleaned } = redactForModel(text);
     if (!cleaned) {
       return fail(422, {
@@ -1324,11 +1390,17 @@ export default {
       });
     }
 
-    const messages = buildMessages(cleaned, lang, historyOf(record.history), room);
+    const messages =
+      surface === 'academy'
+        ? buildAcademyMessages(cleaned, lang, historyOf(record.history), academyMode)
+        : buildMessages(cleaned, lang, historyOf(record.history), room);
     const modelUsed = gateway.model;
 
     if (streamRequested) {
       const encoder = new TextEncoder();
+      const streamAbort = new AbortController();
+      const onClientAbort = () => streamAbort.abort();
+      request.signal?.addEventListener?.('abort', onClientAbort, { once: true });
       const stream = new ReadableStream<Uint8Array>({
         async start(controller) {
           const send = (payload: Record<string, unknown>) => {
@@ -1347,6 +1419,7 @@ export default {
               temperature: 0.6,
               timeoutMs: MODEL_CALL_TIMEOUT_MS,
               retries: 1,
+              signal: streamAbort.signal,
             },
             (delta) => {
               streamed += delta;
@@ -1358,7 +1431,9 @@ export default {
             send({
               type: 'error',
               kind: 'unavailable',
-              problem: 'The model could not be reached. This is not an AI answer.',
+              problem: result.ok === false && result.cancelled
+                ? 'The request was cancelled.'
+                : 'The model could not be reached. This is not an AI answer.',
             });
             try {
               controller.enqueue(encoder.encode('data: [DONE]\n\n'));
@@ -1371,7 +1446,7 @@ export default {
           const answer = looksLikeDiagnosis(raw) ? safeFallback(lang) : raw;
           if (looksLikeDiagnosis(raw)) send({ type: 'replace', kind: 'answer', text: answer });
           let storedId: string | undefined;
-          if (session && env.DB) {
+          if (session && env.DB && surface !== 'academy') {
             try {
               storedId = await recordTurn(
                 env,
@@ -1412,6 +1487,9 @@ export default {
             // already closed
           }
         },
+        cancel() {
+          streamAbort.abort();
+        },
       });
       return new Response(stream, { status: 200, headers: sseHeaders() });
     }
@@ -1421,6 +1499,7 @@ export default {
       temperature: 0.6,
       timeoutMs: MODEL_CALL_TIMEOUT_MS,
       retries: 1,
+      signal: request.signal,
     });
     if (!result.ok) {
       return respond(

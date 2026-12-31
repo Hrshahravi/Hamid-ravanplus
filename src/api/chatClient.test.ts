@@ -202,3 +202,112 @@ test('no chat endpoint is configured in a test anyway: the local engine is named
   // Without a build or runtime address there is no live call and no fake answer.
   assert.equal(outcome.kind, 'local');
 });
+
+test('streaming SSE deltas are delivered and the final answer keeps its source metadata', async () => {
+  const seen: { body?: Record<string, unknown> } = {};
+  const deltas: string[] = [];
+  const replaced: string[] = [];
+  const events = [
+    { type: 'delta', text: 'سلام، ' },
+    { type: 'delta', text: 'امروز حالت چطور است؟' },
+    { type: 'replace', kind: 'answer', text: 'سلام. امروز حالت چطور است؟' },
+    { type: 'done', kind: 'answer', text: 'سلام. امروز حالت چطور است؟', room: 'anxiety-stress', conversationId: 'conv_1' },
+  ];
+  const fetcher = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    seen.body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder();
+        for (const event of events) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+        }
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+    });
+  }) as typeof fetch;
+
+  const outcome = await sendChatMessage({
+    message: 'سلام',
+    lang: 'fa',
+    room: 'anxiety-stress',
+    surface: 'academy',
+    mode: 'learning',
+    endpoint: ENDPOINT,
+    fetcher,
+    onDelta: (delta) => deltas.push(delta),
+    onReplace: (text) => replaced.push(text),
+  });
+  assert.deepEqual(deltas, ['سلام، ', 'امروز حالت چطور است؟']);
+  assert.deepEqual(replaced, ['سلام. امروز حالت چطور است؟']);
+  assert.deepEqual(outcome, {
+    kind: 'answer',
+    text: 'سلام. امروز حالت چطور است؟',
+    room: 'anxiety-stress',
+    conversationId: 'conv_1',
+  });
+  assert.equal(seen.body?.stream, true);
+  assert.equal(seen.body?.surface, 'academy');
+  assert.equal(seen.body?.mode, 'learning');
+});
+
+test('a streamed safety message and an SSE error are never turned into a model answer', async () => {
+  const safetyFetch = (async () =>
+    new Response(
+      `data: ${JSON.stringify({ type: 'message', kind: 'crisis', text: 'پاسخ ایمنی' })}\n\ndata: [DONE]\n\n`,
+      { status: 200, headers: { 'content-type': 'text/event-stream' } },
+    )) as typeof fetch;
+  const crisis = await sendChatMessage({
+    message: 'به خودکشی فکر می‌کنم',
+    lang: 'fa',
+    endpoint: ENDPOINT,
+    fetcher: safetyFetch,
+  });
+  assert.deepEqual(crisis, { kind: 'crisis', text: 'پاسخ ایمنی' });
+
+  const errorFetch = (async () =>
+    new Response(
+      `data: ${JSON.stringify({ type: 'error', kind: 'unavailable', problem: 'model down' })}\n\ndata: [DONE]\n\n`,
+      { status: 200, headers: { 'content-type': 'text/event-stream' } },
+    )) as typeof fetch;
+  const thrown = await sendChatMessage({
+    message: 'سلام',
+    lang: 'fa',
+    endpoint: ENDPOINT,
+    fetcher: errorFetch,
+  });
+  assert.equal(thrown.kind, 'error');
+  if (thrown.kind === 'error') assert.equal(thrown.retryable, true);
+});
+
+test('the identity answer is passed through as a fixed clinic answer', async () => {
+  const outcome = await sendChatMessage({
+    message: 'تو کی هستی؟',
+    lang: 'fa',
+    endpoint: ENDPOINT,
+    fetcher: stub(200, { kind: 'identity', text: 'من نور هستم.', room: null }),
+  });
+  assert.deepEqual(outcome, { kind: 'identity', text: 'من نور هستم.', room: null });
+});
+
+test('an aborted request returns cancelled, not a fake answer', async () => {
+  const controller = new AbortController();
+  const fetcher = ((_input: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    }) as Promise<Response>) as typeof fetch;
+  const pending = sendChatMessage({
+    message: 'سلام',
+    lang: 'fa',
+    endpoint: ENDPOINT,
+    fetcher,
+    signal: controller.signal,
+  });
+  controller.abort();
+  const outcome = await pending;
+  assert.deepEqual(outcome, { kind: 'cancelled' });
+});

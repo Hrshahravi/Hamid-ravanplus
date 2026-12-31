@@ -1,10 +1,11 @@
 /*
  * Runs the eighty room scenarios — ten per room — against the Central AI Gateway.
  *
- *   AIGAMERIA_API_KEY=… npx tsx server/evaluateRooms.ts [report-path]
+ *   PETROS_API_KEY=… npx tsx server/evaluateRooms.ts [report-path]
  *
- * Every request goes to https://aigameria.com/v1/chat/completions (default model
- * petros-auto, overridable with AIGAMERIA_MODEL). A fallback is reported, never
+ * Every request goes to https://aipetros.xyz/v1/chat/completions (default model
+ * petros-auto, overridable with PETROS_MODEL; the gateway is open by default so
+ * the optional key may be empty). A fallback is reported, never
  * counted as an answer: each room's line says how many of its ten answered, so a
  * room that fails is visible instead of being averaged away.
  */
@@ -16,7 +17,7 @@ import { ROOM_SCENARIOS, checkRoomAnswer, scoreRooms, type RoomScenario } from '
 const config = readModelConfig(process.env);
 if (!config) {
   console.error('clinic companion: the Central AI Gateway is not configured, so nothing can be evaluated.');
-  console.error('Set AIGAMERIA_API_KEY (and optionally AIGAMERIA_MODEL, default petros-auto).');
+  console.error('Set PETROS_API_KEY (optional; the Petros gateway is open) and optionally PETROS_MODEL (default petros-auto).');
   process.exit(2);
 }
 

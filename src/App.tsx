@@ -19,6 +19,7 @@ import {
   INITIAL_SOCIAL_FEED,
 } from './data/platformsData';
 import { hasLiveChat, sendChatMessage } from './api/chatClient';
+import type { ChatOutcome } from './api/chatClient';
 import {
   deleteConversation,
   ensureAnonymousSession,
@@ -215,6 +216,8 @@ export default function App() {
   const [chatPending, setChatPending] = useState(false);
   /** The synchronous guard: a repeated Enter cannot send twice before the render. */
   const chatInFlight = useRef(false);
+  /** Aborts the in-flight request when the visitor cancels or leaves the page. */
+  const chatAbort = useRef<AbortController | null>(null);
   /** The last failed turn, so the visitor can retry it instead of retyping. */
   const [failedTurn, setFailedTurn] = useState<{
     text: string;
@@ -405,7 +408,32 @@ export default function App() {
       }
 
       setChatPending(true);
-      let outcome;
+      const controller = new AbortController();
+      chatAbort.current = controller;
+      let streamedId: string | null = null;
+      let streamedText = '';
+      const applyStreamText = (next: string) => {
+        streamedText = next;
+        if (!streamedId) {
+          streamedId = `msg-c-${Date.now()}`;
+          const id = streamedId;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id,
+              sender: 'companion',
+              text: next,
+              timestamp: nowLabel,
+              source: 'model',
+              room,
+            },
+          ]);
+          return;
+        }
+        const id = streamedId;
+        setMessages((prev) => prev.map((message) => (message.id === id ? { ...message, text: next } : message)));
+      };
+      let outcome: ChatOutcome;
       try {
         outcome = await sendChatMessage({
           message: text,
@@ -413,24 +441,53 @@ export default function App() {
           room,
           history,
           conversationId: conversationByRoom.current[room ?? 'general'] ?? null,
+          signal: controller.signal,
+          onDelta: (delta) => applyStreamText(streamedText + delta),
+          onReplace: (replacement) => applyStreamText(replacement),
         });
       } finally {
+        if (chatAbort.current === controller) chatAbort.current = null;
         setChatPending(false);
       }
 
+      if (outcome.kind === 'cancelled') {
+        setFailedTurn(null);
+        if (streamedId) {
+          const id = streamedId;
+          const settled = streamedText.trim();
+          if (settled) {
+            setMessages((prev) => prev.map((message) => (message.id === id ? { ...message, text: settled } : message)));
+          } else {
+            setMessages((prev) => prev.filter((message) => message.id !== id));
+          }
+        }
+        return;
+      }
+
       if (outcome.kind === 'error') {
-        const errorId = `msg-c-${Date.now()}`;
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: errorId,
-            sender: 'companion',
-            text: outcome.problem,
-            timestamp: nowLabel,
-            source: 'error',
-            room,
-          },
-        ]);
+        const problem = outcome.problem;
+        const errorId = streamedId ?? `msg-c-${Date.now()}`;
+        if (streamedId) {
+          setMessages((prev) =>
+            prev.map((message) =>
+              message.id === errorId
+                ? { ...message, text: problem, source: 'error' }
+                : message,
+            ),
+          );
+        } else {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: errorId,
+              sender: 'companion',
+              text: problem,
+              timestamp: nowLabel,
+              source: 'error',
+              room,
+            },
+          ]);
+        }
         /*
          * Only an error that can succeed when sent again offers the retry: a
          * message the Worker refused as too long (422/413) is not retried with
@@ -450,24 +507,36 @@ export default function App() {
           conversationByRoom.current[room ?? 'general'] = outcome.conversationId;
         }
         /*
-         * A crisis escalation, a governance screen and an injection refusal are
-         * the clinic's safety answers, not the model's words: they are labelled
-         * as safety so a visitor never reads a fixed escalation as a model
-         * answer.
+         * A crisis escalation, a governance screen, an identity answer and an
+         * injection refusal are the clinic's fixed answers, not the model's
+         * words: they are labelled as safety so a visitor never reads a fixed
+         * answer as a model answer.
          */
         const source = outcome.kind === 'answer' ? 'model' : 'safety';
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `msg-c-${Date.now()}`,
-            sender: 'companion',
-            text: outcome.text,
-            timestamp: nowLabel,
-            source,
-            room,
-            urgent: outcome.kind === 'crisis',
-          },
-        ]);
+        const textOut = 'text' in outcome ? outcome.text : '';
+        if (streamedId) {
+          const id = streamedId;
+          setMessages((prev) =>
+            prev.map((message) =>
+              message.id === id
+                ? { ...message, text: textOut, source, urgent: outcome.kind === 'crisis' }
+                : message,
+            ),
+          );
+        } else {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `msg-c-${Date.now()}`,
+              sender: 'companion',
+              text: textOut,
+              timestamp: nowLabel,
+              source,
+              room,
+              urgent: outcome.kind === 'crisis',
+            },
+          ]);
+        }
       }
     } finally {
       chatInFlight.current = false;
@@ -515,6 +584,7 @@ export default function App() {
   }
 
   function resetRoomConversation(target: string | null) {
+    chatAbort.current?.abort();
     const stored = conversationByRoom.current[target ?? 'general'];
     if (stored && hasLiveChat()) {
       delete conversationByRoom.current[target ?? 'general'];
@@ -527,6 +597,13 @@ export default function App() {
     );
     setFailedTurn((prev) => (prev && (prev.room ?? null) === target ? null : prev));
   }
+
+  /** Cancel the answer that is currently streaming; the visitor's message stays. */
+  const handleCancelCompanionMessage = useCallback(() => {
+    chatAbort.current?.abort();
+  }, []);
+
+  useEffect(() => () => chatAbort.current?.abort(), []);
 
   /**
    * Try the failed turn again.
@@ -746,6 +823,7 @@ export default function App() {
               chatPending={chatPending}
               canRetry={failedTurn !== null}
               onRetryChat={handleRetryChat}
+              onCancelChat={handleCancelCompanionMessage}
               hasLiveChat={hasLiveChat()}
               onAddScheduleItem={(item) =>
                 setScheduleItems((prev) => applyScheduleAction(prev, { type: 'add', ...item }))
@@ -770,6 +848,7 @@ export default function App() {
               chatPending={chatPending}
               canRetry={failedTurn !== null}
               onRetry={handleRetryChat}
+              onCancelChat={handleCancelCompanionMessage}
               onResetRoom={() => resetRoomConversation(consultRoom)}
               onSelectRoom={setConsultRoom}
               onBack={() => navigate(hashFor('today'))}

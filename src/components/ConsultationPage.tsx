@@ -45,6 +45,7 @@ interface ConsultationPageProps {
   chatPending: boolean;
   canRetry: boolean;
   onRetry: () => void;
+  onCancelChat?: () => void;
   onResetRoom: () => void;
   onSelectRoom: (room: string | null) => void;
   onBack: () => void;
@@ -59,6 +60,7 @@ export function ConsultationPage({
   chatPending,
   canRetry,
   onRetry,
+  onCancelChat,
   onResetRoom,
   onSelectRoom,
   onBack,
@@ -527,6 +529,17 @@ export function ConsultationPage({
                   }
                   className="min-h-[44px] min-w-0 flex-1 resize-none rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm leading-relaxed text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none disabled:opacity-50"
                 />
+                {chatPending && onCancelChat && (
+                  <button
+                    type="button"
+                    onClick={onCancelChat}
+                    data-testid="consult-stop"
+                    aria-label={fa ? 'توقف پاسخ' : 'Stop the answer'}
+                    className="inline-flex h-11 shrink-0 items-center rounded-xl border border-white/20 bg-white/[0.06] px-3 text-xs font-semibold text-slate-100 hover:bg-white/10"
+                  >
+                    {fa ? 'توقف' : 'Stop'}
+                  </button>
+                )}
                 <button
                   type="submit"
                   disabled={chatPending || !draft.trim()}

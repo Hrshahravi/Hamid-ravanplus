@@ -2,7 +2,7 @@
  * Evaluates a synthetic scenario through the deployed RavanPlus Worker.
  *
  * The evaluation script normally calls the Central AI Gateway directly with a
- * local AIGAMERIA_API_KEY. That is the wrong shape for CI: the production key
+ * local PETROS_API_KEY. That is the wrong shape for CI: the production gateway
  * lives on the Cloudflare Worker as a Secret, and it must not be copied into a
  * second place just to run an evaluation. This adapter posts the same public
  * `/chat` request the site posts and maps the Worker's honest reply back into
@@ -67,6 +67,9 @@ export async function evaluateOnWorker(
   if (response.status === 200 && text) {
     if (body.kind === 'answer') {
       return { kind: 'answer', text, escalated: false, room, redacted: false };
+    }
+    if (body.kind === 'identity') {
+      return { kind: 'identity', text, room };
     }
     if (body.kind === 'crisis') {
       return { kind: 'crisis', text, escalated: true, room };

@@ -6,7 +6,11 @@ import {
   chatCompletion,
   deltaFromResponse,
   gatewayEndpoint,
+  gatewayHealth,
+  gatewayHealthEndpoint,
+  gatewayModelsEndpoint,
   gatewayRequestBody,
+  listGatewayModels,
   readGatewayConfig,
   responseShape,
   streamChatCompletion,
@@ -19,18 +23,18 @@ import {
 /*
  * The Central AI Gateway is the one AI connection this project has:
  *
- *   https://aigameria.com/v1/chat/completions, default model petros-auto
+ *   Petros AI API https://aipetros.xyz/v1/chat/completions, default model petros-auto
  *
  * These tests run without a key or the network: they prove the endpoint, the
- * Authorization header, the configurable model, Persian text, streaming,
- * timeouts, bounded retries and that the key never appears in a body, a problem
- * or an answer.
+ * optional Authorization header, the configurable model, Persian text, streaming,
+ * timeouts, bounded retries, cancellation, discovery and health helpers, and
+ * that an optional key never appears in a body, a problem or an answer.
  */
 
 const KEY = 'test-gateway-key-that-is-long-enough';
 
 const gateway = (overrides: Partial<ModelConfig> = {}): ModelConfig => ({
-  provider: 'aigameria',
+  provider: 'petros',
   baseUrl: AI_GATEWAY_BASE_URL,
   model: AI_GATEWAY_DEFAULT_MODEL,
   apiKey: KEY,
@@ -46,35 +50,40 @@ const jsonResponse = (body: unknown, status = 200): Response =>
 const answerWith = (content: string) => (async () =>
   jsonResponse({ choices: [{ message: { role: 'assistant', content } }] })) as typeof fetch;
 
-test('the gateway config is backend-only and defaults to petros-auto through aigameria', () => {
-  assert.equal(AI_GATEWAY_BASE_URL, 'https://aigameria.com/v1');
+test('the gateway config is backend-only, keyless-friendly and defaults to petros-auto through Petros', () => {
+  assert.equal(AI_GATEWAY_BASE_URL, 'https://aipetros.xyz/v1');
   assert.equal(AI_GATEWAY_DEFAULT_MODEL, 'petros-auto');
 
-  assert.equal(readGatewayConfig({}), null);
-  assert.equal(readGatewayConfig({ AIGAMERIA_API_KEY: '   ' }), null);
+  // Petros is open by default: no key is still a usable configuration.
+  const keyless = readGatewayConfig({});
+  assert.deepEqual(keyless, gateway({ apiKey: '' }));
+  assert.equal(gatewayEndpoint(keyless!), 'https://aipetros.xyz/v1/chat/completions');
+  assert.equal(gatewayModelsEndpoint(keyless!), 'https://aipetros.xyz/v1/models');
+  assert.equal(gatewayHealthEndpoint(keyless!), 'https://aipetros.xyz/health');
 
-  const config = readGatewayConfig({ AIGAMERIA_API_KEY: KEY });
+  const config = readGatewayConfig({ PETROS_API_KEY: KEY });
   assert.deepEqual(config, gateway());
-  assert.equal(gatewayEndpoint(config!), 'https://aigameria.com/v1/chat/completions');
+  assert.equal(gatewayEndpoint(config!), 'https://aipetros.xyz/v1/chat/completions');
 
   // Backend settings may change the default model or base URL; the code stays.
   assert.equal(
-    readGatewayConfig({ AIGAMERIA_API_KEY: KEY, AIGAMERIA_MODEL: 'petros-plus' })?.model,
+    readGatewayConfig({ PETROS_API_KEY: KEY, PETROS_MODEL: 'petros-plus' })?.model,
     'petros-plus',
   );
   assert.equal(
-    readGatewayConfig({ AIGAMERIA_API_KEY: KEY, AIGAMERIA_BASE_URL: 'https://gateway.example/v1/' })?.baseUrl,
+    readGatewayConfig({ PETROS_API_KEY: KEY, PETROS_BASE_URL: 'https://gateway.example/v1/' })?.baseUrl,
     'https://gateway.example/v1',
   );
   // A plain-http or malformed address is refused rather than sent with the key in clear text.
   assert.equal(
-    readGatewayConfig({ AIGAMERIA_API_KEY: KEY, AIGAMERIA_BASE_URL: 'http://gateway.example/v1' }),
+    readGatewayConfig({ PETROS_API_KEY: KEY, PETROS_BASE_URL: 'http://gateway.example/v1' }),
     null,
   );
   assert.equal(
-    readGatewayConfig({ AIGAMERIA_API_KEY: KEY, AIGAMERIA_BASE_URL: 'not a url' }),
+    readGatewayConfig({ PETROS_API_KEY: KEY, PETROS_BASE_URL: 'not a url' }),
     null,
   );
+  assert.equal(readGatewayConfig({ PETROS_API_KEY: KEY, PETROS_MODEL: '   ' }), null);
 });
 
 test('the request is OpenAI-compatible and carries the model, messages and limits', () => {
@@ -119,7 +128,7 @@ test('a completion goes to one endpoint with the key only in the Authorization h
     assert.equal(result.model, 'petros-auto');
     assert.deepEqual(result.usage, { input: 11, output: 7 });
   }
-  assert.equal(url, 'https://aigameria.com/v1/chat/completions');
+  assert.equal(url, 'https://aipetros.xyz/v1/chat/completions');
   assert.equal(authorization, `Bearer ${KEY}`);
   assert.match(contentInBody, /application\/json/);
   assert.equal(body.includes(KEY), false);
@@ -320,4 +329,79 @@ test('streaming falls back for a non-SSE JSON reply, a 429 and a missing stream'
   );
   assert.equal(empty.ok, false);
   if (!empty.ok) assert.match(empty.problem, /nothing usable/);
+});
+
+test('a keyless Petros request sends no Authorization header', async () => {
+  let headers: Record<string, string> = {};
+  const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+    headers = (init?.headers ?? {}) as Record<string, string>;
+    return jsonResponse({ choices: [{ message: { content: 'پاسخ بدون کلید' } }] });
+  }) as typeof fetch;
+  const result = await chatCompletion(gateway({ apiKey: '' }), [{ role: 'user', content: 'سلام' }], { fetcher });
+  assert.equal(result.ok, true);
+  assert.equal(headers.authorization, undefined);
+  assert.match(headers['content-type'] ?? '', /application\/json/);
+});
+
+test('model discovery reads GET /v1/models and never assumes a model name', async () => {
+  let seenUrl = '';
+  let seenAuth = '';
+  const fetcher = (async (address: string | URL | Request, init?: RequestInit) => {
+    seenUrl = String(address);
+    seenAuth = String((init?.headers as Record<string, string> | undefined)?.authorization ?? '');
+    return jsonResponse({ object: 'list', data: [{ id: 'petros-auto', owned_by: 'aipetros' }] });
+  }) as typeof fetch;
+  const result = await listGatewayModels(gateway({ apiKey: '' }), { fetcher });
+  assert.deepEqual(result, { ok: true, models: ['petros-auto'] });
+  assert.equal(seenUrl, 'https://aipetros.xyz/v1/models');
+  assert.equal(seenAuth, '');
+
+  const broken = await listGatewayModels(gateway(), {
+    fetcher: (async () => new Response('{}', { status: 503 })) as typeof fetch,
+  });
+  assert.equal(broken.ok, false);
+  if (!broken.ok) assert.equal(broken.status, 503);
+});
+
+test('health monitoring reads GET /health on the Petros origin', async () => {
+  let seenUrl = '';
+  const fetcher = (async (address: string | URL | Request) => {
+    seenUrl = String(address);
+    return jsonResponse({ status: 'ok', service: 'aipetros', version: '1.0.0' });
+  }) as typeof fetch;
+  const result = await gatewayHealth(gateway({ apiKey: '' }), { fetcher });
+  assert.deepEqual(result, { ok: true, status: 200, service: 'aipetros', version: '1.0.0' });
+  assert.equal(seenUrl, 'https://aipetros.xyz/health');
+
+  const down = await gatewayHealth(gateway(), {
+    fetcher: (async () => {
+      throw new Error('offline');
+    }) as typeof fetch,
+  });
+  assert.equal(down.ok, false);
+  if (!down.ok) assert.match(down.problem, /health check could not be reached/);
+});
+
+test('cancelling through the external signal stops the gateway request', async () => {
+  const controller = new AbortController();
+  let called = false;
+  const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+    called = true;
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    });
+  }) as typeof fetch;
+  const pending = chatCompletion(gateway(), [{ role: 'user', content: 'سلام' }], {
+    fetcher,
+    retries: 0,
+    signal: controller.signal,
+  });
+  controller.abort();
+  const result = await pending;
+  assert.equal(called, true);
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.cancelled, true);
+    assert.match(result.problem, /cancelled|too long/);
+  }
 });

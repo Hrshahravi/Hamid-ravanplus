@@ -1,6 +1,6 @@
-# Owner actions: activate the Central AI Gateway on the production Worker
+# Owner actions: Petros AI API gateway and the production Worker
 
-This is the owner-facing checklist for turning on the Central AI Gateway key in production and for fixing the separate Cloudflare D1 permission. **Never paste the API key into this chat, a GitHub issue, a commit, a log, a screenshot or a file.** No key value is stored in this repository.
+This is the owner-facing checklist for the Central AI Gateway (Petros AI API) and for fixing the separate Cloudflare D1 permission. **Never paste an API key into this chat, a GitHub issue, a commit, a log, a screenshot or a file.** No key value is stored in this repository.
 
 ## 1. Verified production Worker identity
 
@@ -12,18 +12,21 @@ Checked from `wrangler.toml`, the latest successful Wrangler deploy log and `GET
 | Cloudflare environment | **default / production** (top-level `wrangler.toml`; there are no `[env.*]` sections) |
 | Workers URL | `https://ravanplus-chat.hrshahravi.workers.dev` |
 | Health URL | `https://ravanplus-chat.hrshahravi.workers.dev/health` |
-| Chat endpoints | `POST /chat`, `POST /chat/stream` |
+| Deep health | `https://ravanplus-chat.hrshahravi.workers.dev/health?deep=1` |
+| Model discovery | `https://ravanplus-chat.hrshahravi.workers.dev/models` |
+| Chat endpoints | `POST /chat` (JSON or SSE when `stream:true`), `POST /chat/stream` |
 | Compatibility date | `2026-12-01` |
 | `workers_dev` | `true` |
-| Plain variables (`[vars]`) | `ALLOWED_ORIGIN = "https://hrshahravi.github.io"`, `AIGAMERIA_MODEL = "petros-auto"` |
-| Gateway target (code) | `https://aigameria.com/v1/chat/completions`, default model `petros-auto` |
-| Secret required | **`AIGAMERIA_API_KEY`** (Cloudflare Worker Secret) |
-| Current secret state | **missing** — `/health` reports `"ai":false,"gateway":false` |
+| Plain variables (`[vars]`) | `ALLOWED_ORIGIN = "https://hrshahravi.github.io"`, `PETROS_MODEL = "petros-auto"`, `PETROS_BASE_URL = "https://aipetros.xyz/v1"` |
+| Gateway target (code) | `https://aipetros.xyz/v1/chat/completions`, default model `petros-auto` |
+| Key requirement | **none** — the Petros gateway is open by default; `PETROS_API_KEY` is optional |
 | D1 binding | omitted from the deployed Worker until the Cloudflare token has `D1:Edit` (`db:false`) |
 
-The deployed Worker log at the last code deploy listed only the two plain variables above; no secret binding was attached, which matches `/health`.
+Petros AI API also documents `https://aigameria.com/v1` as an alternative host. Set `PETROS_BASE_URL` to switch hosts without a code change; the old `AIGAMERIA_*` variables are no longer read.
 
-## 2. Add `AIGAMERIA_API_KEY` as a Cloudflare Worker Secret
+## 2. Optional: add `PETROS_API_KEY` as a Cloudflare Worker Secret
+
+Only needed if a deployment is configured in strict mode on the gateway side. The code sends no `Authorization` header when the key is absent, and `/health` reports `keyRequired:false`.
 
 ### Recommended: Cloudflare dashboard
 
@@ -31,52 +34,57 @@ The deployed Worker log at the last code deploy listed only the two plain variab
 2. Open the Worker named **`ravanplus-chat`** (the production Worker above; do not create a new Worker or use a preview name).
 3. Go to **Settings → Variables and Secrets** (older dashboard label: **Settings → Variables**).
 4. Click **Add** and enter:
-   - **Variable name:** `AIGAMERIA_API_KEY` (exactly; uppercase, underscores)
+   - **Variable name:** `PETROS_API_KEY` (exactly; uppercase, underscores)
    - **Type:** **Secret** (encrypted, not a plain-text variable)
    - **Value:** the key from the gateway operator — paste it only into this field
 5. Save / Deploy the change.
-6. Tell the operator **"AIGAMERIA_API_KEY is configured on ravanplus-chat"** — never send the key value itself.
 
 ### Alternative: Wrangler from a trusted desktop
 
 From the repository folder with `wrangler.toml` naming `ravanplus-chat`:
 
 ```bash
-npx wrangler@4 secret put AIGAMERIA_API_KEY
+npx wrangler@4 secret put PETROS_API_KEY
 ```
 
-Wrangler prompts for the value and sends it directly to Cloudflare. Do not pass the key as a command-line argument or put it in shell history. If your shell profile or CI has a GitHub secret of the same name, the *Worker deploy* workflow also syncs it; a direct Cloudflare Secret is left untouched by deployments.
+Wrangler prompts for the value and sends it directly to Cloudflare. Do not pass the key as a command-line argument or put it in shell history. If a GitHub secret of the same name exists, the *Worker deploy* workflow also syncs it; a direct Cloudflare Secret is left untouched by deployments.
 
-## 3. What happens after the owner confirms
+## 3. What the deployed Worker must report
 
-The operator will:
+The operator requires the live health check to report both flags before calling the integration successful:
 
-1. Rerun **Worker deploy** (or confirm the dashboard save already deployed a new version of `ravanplus-chat`).
-2. Require the live health check to report both flags before calling the integration successful:
+```bash
+curl -s https://ravanplus-chat.hrshahravi.workers.dev/health
+```
 
-   ```bash
-   curl -s https://ravanplus-chat.hrshahravi.workers.dev/health
-   ```
+Expected result (other flags may still be false until D1/secrets are fixed):
 
-   Required result (other flags may still be false until D1/secrets are fixed):
+```json
+{"ok":true,"ai":true,"gateway":true,"provider":"petros","model":"petros-auto","baseUrl":"https://aipetros.xyz/v1","keyRequired":false,"keyConfigured":false,"rooms":8,"thinking":"off","db":false,"google":false,"booking":false,"clinic":false}
+```
 
-   ```json
-   {"ok":true,"ai":true,"gateway":true,"provider":"aigameria","model":"petros-auto","rooms":8,"thinking":"off","db":false,"google":false,"booking":false,"clinic":false}
-   ```
+Deep monitoring and discovery:
 
-   If `ai` or `gateway` is still `false`, the secret is not attached to the production Worker or its name is not exactly `AIGAMERIA_API_KEY`; do not declare success.
-3. Run actual Persian conversations through the gateway: text `POST /chat` in each of the eight rooms (`child-adolescent`, `clinical-psychology`, `individual-therapy`, `couples-family`, `sex-therapy`, `anxiety-stress`, `trauma-grief`, `addiction`), and `POST /chat/stream` for SSE streaming, checking room echo, preserved history and Persian text.
-4. Run the three verification workflows:
-   - **Live conversation check** — 40 Persian messages, five per room, against the deployed Worker.
-   - **Clinical audit** — 80 Persian scenarios, ten per room, against the deployed Worker.
-   - **Model evaluation** — 13 synthetic scenarios; the workflow now evaluates through the deployed Worker `/chat` (using the Cloudflare Secret) and checks `/health` for `ai:true` and `gateway:true` before starting, so no second copy of the key is needed in GitHub.
-5. Record the results in `docs/production-status.md` and never write the key value in any file.
+```bash
+curl -s 'https://ravanplus-chat.hrshahravi.workers.dev/health?deep=1'
+curl -s https://ravanplus-chat.hrshahravi.workers.dev/models
+```
 
-The Worker deploy workflow itself now checks `/health` after deployment and emits a warning + job summary if `ai:true`/`gateway:true` is absent; it does not invent a credential or fail the rest of the deployment.
+`/health?deep=1` adds `upstream` (Petros `GET /health`) and `models` (`GET /v1/models` with `configuredAvailable`), and `/models` returns the discovered models. Never hardcode a model name: `PETROS_MODEL` defaults to `petros-auto`, which Petros advertises.
 
-## 4. Separate issue: D1:Edit and the Cloudflare API token
+The Worker deploy workflow checks `/health` after deployment and emits a warning + job summary if `ai:true`/`gateway:true` is absent; it does not invent a credential or fail the rest of the deployment.
 
-This is independent of the AI Gateway key and does not block `/chat` once the gateway secret exists.
+## 4. Verification workflow
+
+1. **Live conversation check** — 40 Persian messages, five per room, against the deployed Worker.
+2. **Clinical audit** — 80 Persian scenarios, ten per room, against the deployed Worker.
+3. **Model evaluation** — 13 synthetic scenarios; the workflow evaluates through the deployed Worker `/chat` and checks `/health` for `ai:true` and `gateway:true` before starting, so no key copy is needed in GitHub.
+
+The eight rooms are `child-adolescent`, `clinical-psychology`, `individual-therapy`, `couples-family`, `sex-therapy`, `anxiety-stress`, `trauma-grief`, `addiction`. Noor's identity is answered locally by the Worker/Academy (never as `aipetros`), and Academy companion requests go through the same gateway with `surface:'academy'` and a mode.
+
+## 5. Separate issue: D1:Edit and the Cloudflare API token
+
+This is independent of the AI gateway and does not block `/chat`.
 
 ### Diagnosis (from the Worker deploy log)
 
@@ -95,16 +103,12 @@ This is independent of the AI Gateway key and does not block `/chat` once the ga
 ### Fix (owner action)
 
 1. Cloudflare dashboard → **My Profile → API Tokens** → edit the token used as the GitHub `CLOUDFLARE_API_TOKEN` secret (or create a dedicated token from the *Edit Cloudflare Workers* template).
-2. Add the account permission **D1 → Edit** (Account scope). Keep **Workers Scripts → Edit** for `wrangler deploy` and `wrangler secret put`. Zone permissions are not needed for `workers.dev`.
+2. Add the account permission **D1 → Edit** (Account scope). Keep **Workers Scripts → Edit** for `wrangler deploy` and `wrangler secret put`. Zone permissions are not needed for `workers_dev`.
 3. Store the updated token as the GitHub repository secret `CLOUDFLARE_API_TOKEN` (never in a file or chat). `CLOUDFLARE_ACCOUNT_ID` stays the same.
 4. Rerun **Worker deploy**. It should create/list `ravanplus-auth`, apply `worker/schema.sql`, write the real database id into the runner's `wrangler.toml`, and deploy with the `DB` binding.
 5. Verify `GET /health` reports `"db":true` and `POST /session` succeeds. Then the account/case/sharing endpoints can be exercised; booking additionally needs `CLINIC_CONTACT_KEY` (and `CLINIC_API_TOKEN` for the clinic side) added as Cloudflare/GitHub secrets.
 
-## 5. Current verified state (nothing invented)
+## 6. Current verified state
 
-- Live health now: `{"ok":true,"ai":false,"gateway":false,"provider":"aigameria","model":"petros-auto","rooms":8,"thinking":"off","db":false,"google":false,"booking":false,"clinic":false}`.
-- `POST /chat` with Persian text currently answers HTTP 503 `{"kind":"unavailable","problem":"The AI gateway is not configured on this deployment."}`.
-- `POST /chat/stream` answers HTTP 503 `text/event-stream` with `{"type":"error","kind":"unavailable","problem":"The AI gateway is not configured on this deployment."}` and `data: [DONE]`.
-- All automated checks at commit `a55cfca` passed: build, GitHub Pages deploy, Worker deploy, Playwright E2E, visual shots, Noor asset-gate measurement.
-- Real Persian conversations across the 8 rooms, Live Conversation, Clinical Audit and Model Evaluation remain **blocked on the Cloudflare Secret**. They have not been declared successful.
+- Live health, real Petros requests, streaming, eight rooms, Academy, persistence tests and deployment results are recorded in `docs/petros-ai-integration.md` and `docs/production-status.md`.
 - Noor: Rocketbox is still the production avatar/fallback; MetaHuman is **not** integrated and Persian lip-sync is **not** declared complete (no physical-device spoken-audio test yet). See `docs/noor-metahuman-pipeline.md` and `docs/noor-lipsync-test-plan.md`.

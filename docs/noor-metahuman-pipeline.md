@@ -85,7 +85,7 @@ A realistic adult female psychologist for RavanPlus:
 
 ## 6. Blockers record
 
-- `AIGAMERIA_API_KEY` is not configured as a Cloudflare Worker Secret on `ravanplus-chat` (the live Worker reports `ai:false, gateway:false`; owner steps in `docs/owner-actions.md`). This blocks live Persian model validation, not the Noor asset work.
+- Historical note: before the Petros AI migration, the live Worker reported `ai:false, gateway:false` because the old gateway key was missing; with the keyless Petros gateway (`docs/petros-ai-integration.md`) that blocker is cleared. Live Persian model validation remains recorded in `docs/petros-ai-integration.md`. This did not block the Noor asset work.
 - MetaHuman creation requires Unreal Engine 5.6+ on a desktop with a GPU; no such machine is available in this chat environment.
 - No physical phone test has been run yet for either avatar.
 

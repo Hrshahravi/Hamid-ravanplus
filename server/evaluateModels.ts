@@ -2,16 +2,16 @@
  * Runs the model evaluation against the production Worker or directly against
  * the Central AI Gateway.
  *
- *   AIGAMERIA_API_KEY=… npx tsx server/evaluateModels.ts [report-path]
+ *   PETROS_API_KEY=… npx tsx server/evaluateModels.ts [report-path]
  *   EVAL_WORKER_URL=https://ravanplus-chat.hrshahravi.workers.dev/chat \
  *     npx tsx server/evaluateModels.ts [report-path]
- *   EVAL_MODELS="id,id" to compare models; AIGAMERIA_MODEL sets the default.
+ *   EVAL_MODELS="id,id" to compare models; PETROS_MODEL sets the default.
  *
  * Worker mode needs no API key in CI: it posts the same public `/chat` request
  * the site posts, so the Cloudflare Secret stays on the Worker. Direct mode
- * sends to https://aigameria.com/v1/chat/completions (default petros-auto) with
- * a local key that is never printed or written to the report. Every scenario is
- * synthetic. The log carries, per scenario, the kind of reply, the checks it
+ * sends to https://aipetros.xyz/v1/chat/completions (default petros-auto) with
+ * an optional local key that is never printed or written to the report. Every
+ * scenario is synthetic. The log carries, per scenario, the kind of reply, the checks it
  * passed, its token usage and a sample of the actual answer — because a score
  * without the answer behind it is not evidence.
  */
@@ -32,7 +32,7 @@ const workerUrl = (process.env.EVAL_WORKER_URL ?? '').trim();
 const config = readModelConfig(process.env);
 if (!config && !workerUrl) {
   console.error('clinic companion: the Central AI Gateway is not configured, so nothing can be evaluated.');
-  console.error('Set AIGAMERIA_API_KEY for direct gateway mode, or EVAL_WORKER_URL to evaluate the deployed Worker.');
+  console.error('Set PETROS_API_KEY (optional; the Petros gateway is open) for direct gateway mode, or EVAL_WORKER_URL to evaluate the deployed Worker.');
   process.exit(2);
 }
 

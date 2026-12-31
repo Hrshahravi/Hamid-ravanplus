@@ -48,11 +48,13 @@ local engine instead of inventing an answer.
 
 - `room` is one of the clinic's eight room ids (`server/rooms.ts`), each with its own behaviour line
   taken from the same room data as the 3D clinic. An unknown room falls back to the general companion.
-- A model is **optional**: without `AIGAMERIA_API_KEY` the endpoint answers `503` and the site keeps
-  its local engine. `GET /health` never needs a model.
+- A model is **optional**: the Petros gateway is open by default, so `/api/companion` works
+  without a key; a strict-mode deployment can set `PETROS_API_KEY`. `GET /health` reports
+  `provider: "petros"` and the configured model without exposing any key.
 - Every AI request goes through RavanPlus's Central AI Gateway (`server/aiGateway.ts`):
-  `https://aigameria.com/v1/chat/completions`, default model `petros-auto`, overridable from backend
-  settings with `AIGAMERIA_MODEL`. No other AI provider is called.
+  Petros AI API `https://aipetros.xyz/v1/chat/completions`, default model `petros-auto`,
+  overridable from backend settings with `PETROS_MODEL` / `PETROS_BASE_URL`. No other AI
+  provider is called.
 - `server/evaluateModels.ts` (`npm run eval:models`) runs synthetic scenarios through the gateway (or
   through the deployed Worker `/chat` with `EVAL_WORKER_URL`) and writes a report with a human rating
   column.

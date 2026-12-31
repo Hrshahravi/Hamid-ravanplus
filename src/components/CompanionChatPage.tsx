@@ -61,6 +61,7 @@ interface CompanionChatPageProps {
   chatPending: boolean;
   canRetry: boolean;
   onRetryChat: () => void;
+  onCancelChat?: () => void;
   /** True when a chat API is configured; the local engine answers otherwise. */
   hasLiveChat: boolean;
   onAddScheduleItem?: (item: {
@@ -88,6 +89,7 @@ export function CompanionChatPage({
   chatPending,
   canRetry,
   onRetryChat,
+  onCancelChat,
   hasLiveChat,
   onAddScheduleItem,
 }: CompanionChatPageProps) {
@@ -694,6 +696,17 @@ export function CompanionChatPage({
                   className="min-h-[44px] min-w-0 flex-1 resize-none rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-sm leading-relaxed text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none disabled:opacity-50"
                 />
 
+                {chatPending && onCancelChat && (
+                  <button
+                    type="button"
+                    onClick={onCancelChat}
+                    data-testid="companion-stop"
+                    aria-label={fa ? 'توقف پاسخ' : 'Stop the answer'}
+                    className="inline-flex h-11 items-center rounded-xl border border-white/20 bg-white/[0.06] px-3 text-xs font-semibold text-slate-100 hover:bg-white/10 shrink-0"
+                  >
+                    {fa ? 'توقف' : 'Stop'}
+                  </button>
+                )}
                 <button
                   type="submit"
                   disabled={chatPending || !draft.trim()}
