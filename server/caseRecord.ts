@@ -1,4 +1,4 @@
-import { isCrisis } from './companion.ts';
+import { isCrisis, redactForModel } from './companion.ts';
 
 /*
  * The psychological case record.
@@ -61,7 +61,7 @@ export function caseSummaryMessages(
   statements: UserStatement[],
 ): { role: 'system' | 'user'; content: string }[] {
   const quoted = statements
-    .map((statement, index) => `${index + 1}. ${statement.text}`)
+    .map((statement, index) => `${index + 1}. ${redactForModel(statement.text).text || '[متن حذف شد]'}`)
     .join('\n');
   return [
     {

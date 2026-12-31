@@ -655,6 +655,12 @@ async function handleAccount(
     if (!env.DB || !pending.anonymous || !pending.target) {
       return html(400, '<h1>درخواست ادغام نامعتبر است</h1>', origin);
     }
+    // The merge belongs to the anonymous account that is signed in for this
+    // request; a forged rp_link cookie alone cannot move or delete another user.
+    const currentAnonymous = await sessionOf(request, env);
+    if (!currentAnonymous || currentAnonymous.user.id !== pending.anonymous) {
+      return html(400, '<h1>نشست بی‌نام این درخواست با ادغام هم‌خوان نیست</h1>', origin);
+    }
     const form = new URLSearchParams(await request.text());
     const confirmed = form.get('confirm') === 'yes';
     const user = await env.DB.prepare('SELECT id FROM users WHERE id = ?')

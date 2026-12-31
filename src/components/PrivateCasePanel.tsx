@@ -6,12 +6,15 @@ import {
   correctCaseRecord,
   createShare,
   deleteCaseRecord,
+  ensureAnonymousSession,
   generateCaseSummary,
   googleAccountUrl,
   listShares,
   listTherapistCases,
   loadCaseRecord,
+  loadProfile,
   revokeShare,
+  saveProfile,
   therapistLogin,
   therapistLogout,
   type CaseRecordView,
@@ -30,6 +33,54 @@ import type { LocaleCode } from '../types/mindsync';
  * revoke it again. A therapist signs in with their own access code and sees
  * only the records assigned to them.
  */
+
+const PROFILE_FIELDS = [
+  { key: 'nickname', fa: 'نام دلخواه', en: 'Display name', max: 60 },
+  { key: 'age_range', fa: 'بازهٔ سنی', en: 'Age range', max: 20 },
+  { key: 'gender', fa: 'جنسیت', en: 'Gender', max: 30 },
+  { key: 'marital_status', fa: 'وضعیت تأهل', en: 'Marital status', max: 40 },
+  { key: 'education', fa: 'تحصیلات', en: 'Education', max: 80 },
+  { key: 'occupation', fa: 'شغل', en: 'Occupation', max: 100 },
+  { key: 'family', fa: 'وضعیت خانوادگی', en: 'Family', max: 300, multiline: true },
+  { key: 'reason', fa: 'دلیل مراجعه', en: 'Reason for coming', max: 500, multiline: true },
+  { key: 'goals', fa: 'هدف‌های من', en: 'My goals', max: 500, multiline: true },
+  {
+    key: 'previous_treatment',
+    fa: 'درمان‌های قبلی',
+    en: 'Previous treatment',
+    max: 500,
+    multiline: true,
+  },
+  { key: 'medication', fa: 'داروهای مصرفی', en: 'Medication', max: 500, multiline: true },
+  { key: 'communication', fa: 'شیوهٔ گفت‌وگوی ترجیحی', en: 'Preferred communication', max: 100 },
+] as const;
+
+type ProfileKey = (typeof PROFILE_FIELDS)[number]['key'];
+
+const EMPTY_PROFILE: Record<ProfileKey, string> = {
+  nickname: '',
+  age_range: '',
+  gender: '',
+  marital_status: '',
+  education: '',
+  occupation: '',
+  family: '',
+  reason: '',
+  goals: '',
+  previous_treatment: '',
+  medication: '',
+  communication: '',
+};
+
+function profileFromServer(value: Record<string, string> | null): Record<ProfileKey, string> {
+  const next = { ...EMPTY_PROFILE };
+  if (!value) return next;
+  for (const field of PROFILE_FIELDS) {
+    const raw = value[field.key];
+    if (typeof raw === 'string') next[field.key] = raw;
+  }
+  return next;
+}
 
 function therapistName(id: string, fallback?: string): string {
   return THERAPIST_LIST.find((entry) => entry.id === id)?.nameFa ?? fallback ?? id;
@@ -55,8 +106,11 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
   const [record, setRecord] = useState<CaseRecordView | null>(null);
   const [versions, setVersions] = useState<number[]>([]);
   const [shares, setShares] = useState<ShareRow[]>([]);
+  const [profile, setProfile] = useState<Record<ProfileKey, string>>({ ...EMPTY_PROFILE });
   const [busy, setBusy] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [profileNote, setProfileNote] = useState<string | null>(null);
   const [correction, setCorrection] = useState('');
   const [therapistId, setTherapistId] = useState('');
   const [includeMessages, setIncludeMessages] = useState(false);
@@ -74,7 +128,15 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
   );
 
   const reload = async () => {
-    const [loaded, listed] = await Promise.all([loadCaseRecord(), listShares()]);
+    const session = await ensureAnonymousSession();
+    if (!session.ok) {
+      setNote(accountProblem(session.problem, fa));
+    }
+    const [loaded, listed, loadedProfile] = await Promise.all([
+      loadCaseRecord(),
+      listShares(),
+      loadProfile(),
+    ]);
     if (loaded.ok) {
       setRecord(loaded.record);
       setVersions((loaded.versions ?? []).map((entry) => entry.version));
@@ -87,6 +149,11 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
     } else {
       setNote(accountProblem(listed.problem, fa));
     }
+    if (loadedProfile.ok) {
+      setProfile(profileFromServer(loadedProfile.profile));
+    } else {
+      setProfileNote(accountProblem(loadedProfile.problem, fa));
+    }
   };
 
   useEffect(() => {
@@ -94,6 +161,29 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
     // The Worker owns the record; this screen reads it once when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const saveMyProfile = () => {
+    if (profileBusy) return;
+    setProfileBusy(true);
+    setProfileNote(null);
+    void (async () => {
+      const result = await saveProfile({ ...profile });
+      setProfileBusy(false);
+      if (!result.ok) {
+        setProfileNote(accountProblem(result.problem, fa));
+        return;
+      }
+      setProfileNote(fa ? 'اطلاعات شما ذخیره شد.' : 'Your information was saved.');
+    })();
+  };
+
+  const updateProfile = (key: ProfileKey, value: string) => {
+    setProfile((prev) => {
+      const next = { ...prev };
+      next[key] = value;
+      return next;
+    });
+  };
 
   const makeSummary = () => {
     if (busy) return;
@@ -272,6 +362,72 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
           {note}
         </p>
       )}
+
+      <section
+        data-testid="profile-panel"
+        className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3"
+      >
+        <div className="space-y-1">
+          <h3 className="text-xs font-semibold text-slate-100">
+            {fa ? 'اطلاعات شخصی من' : 'My profile'}
+          </h3>
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            {fa
+              ? 'همهٔ خانه‌ها اختیاری‌اند و فقط در حساب بی‌نام شما روی سرور کلینیک ذخیره می‌شوند. هر زمان می‌توانید آن‌ها را ویرایش یا با خالی گذاشتن خانه پاک کنید. این اطلاعات خودکار با درمانگر به اشتراک گذاشته نمی‌شود.'
+              : 'Every field is optional and is stored only in your anonymous account on the clinic server. You can edit or clear any field at any time. This information is not shared with a therapist automatically.'}
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {PROFILE_FIELDS.map((field) => {
+            const multiline = 'multiline' in field && field.multiline;
+            const label = fa ? field.fa : field.en;
+            const id = `profile-${field.key}`;
+            return (
+              <div key={field.key} className={multiline ? 'sm:col-span-2' : ''}>
+                <label htmlFor={id} className="block text-[11px] text-slate-300">
+                  {label}
+                </label>
+                {multiline ? (
+                  <textarea
+                    id={id}
+                    data-testid={id}
+                    rows={2}
+                    maxLength={field.max}
+                    value={profile[field.key]}
+                    onChange={(event) => updateProfile(field.key, event.target.value)}
+                    className="mt-1 min-h-[44px] w-full resize-none rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs leading-relaxed text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none disabled:opacity-50"
+                  />
+                ) : (
+                  <input
+                    id={id}
+                    data-testid={id}
+                    type="text"
+                    maxLength={field.max}
+                    value={profile[field.key]}
+                    onChange={(event) => updateProfile(field.key, event.target.value)}
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-white/15 bg-white/5 px-3 text-xs text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none disabled:opacity-50"
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+        {profileNote && (
+          <p role="status" data-testid="profile-note" className="text-xs text-amber-200">
+            {profileNote}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={saveMyProfile}
+          disabled={profileBusy}
+          data-testid="profile-save"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-sky-200 px-3 text-xs font-semibold text-slate-950 hover:bg-sky-100 disabled:opacity-40"
+        >
+          {profileBusy ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" /> : null}
+          <span>{fa ? 'ذخیرهٔ اطلاعات' : 'Save profile'}</span>
+        </button>
+      </section>
 
       {!record ? (
         <p className="text-xs text-slate-300" data-testid="case-empty">

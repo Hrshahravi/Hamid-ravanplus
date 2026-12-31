@@ -71,6 +71,29 @@ export function sqlLiteral(value: string): string {
 }
 
 /**
+ * Idempotent rows for every clinical colleague in the public directory.
+ *
+ * A row with an empty access-code hash lets a visitor share a summary with
+ * that colleague right away, while therapist portal sign-in still needs the
+ * colleague's provisioned code. The real provisioning upsert replaces this
+ * row later with the same id and the real hash.
+ */
+export function buildTherapistDirectorySeedSql(
+  therapists: { id: string; nameFa: string }[],
+): string {
+  return therapists
+    .map((therapist) => {
+      const id = sqlLiteral(therapist.id);
+      const name = sqlLiteral(therapist.nameFa);
+      return (
+        `INSERT OR IGNORE INTO therapists (id, display_name, directory_id, access_code_hash, created_at) ` +
+        `VALUES (${id}, ${name}, ${id}, '', CAST(strftime('%s','now') AS INTEGER) * 1000);`
+      );
+    })
+    .join('\n');
+}
+
+/**
  * The idempotent upsert: provisioning the same colleague again replaces their
  * hash, so a lost code can be rotated without deleting their shares.
  */

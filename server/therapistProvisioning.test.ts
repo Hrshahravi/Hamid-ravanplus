@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  buildTherapistDirectorySeedSql,
   buildTherapistProvisioningSql,
   hashAccessCode,
   normalizeAccessCode,
@@ -40,4 +41,15 @@ test('the row carries only the hash and is safe for a quoted name', () => {
   assert.doesNotMatch(sql, /the-clinic-code/);
   assert.equal(sqlLiteral("سارا 'عباسی'"), "'سارا ''عباسی'''");
   assert.throws(() => buildTherapistProvisioningSql(checked.input, 'short'));
+});
+
+test('the directory seed inserts idempotent rows with an empty access-code hash', () => {
+  const sql = buildTherapistDirectorySeedSql([
+    { id: 'hatami', nameFa: 'منیره حاتمی' },
+    { id: "sara 'abbasi'", nameFa: "سارا 'عباسی'" },
+  ]);
+  assert.match(sql, /INSERT OR IGNORE INTO therapists/);
+  assert.match(sql, /'hatami', 'منیره حاتمی', 'hatami', ''/);
+  assert.match(sql, /'sara ''abbasi''', 'سارا ''عباسی''', 'sara ''abbasi''', ''/);
+  assert.doesNotMatch(sql, /INSERT OR REPLACE/);
 });

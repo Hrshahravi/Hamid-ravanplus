@@ -71,58 +71,95 @@ jobs:
           fi
           npx --yes wrangler@4 whoami || true
       # The account database: created once, its id written into wrangler.toml,
-      # and its idempotent schema applied. If the Cloudflare token cannot use
-      # D1 (the current token answers "Authentication error code 10000" for
-      # /d1/database) the binding is left out and the Worker still deploys:
-      # /health then says db:false and the account endpoints answer 503.
+      # and its idempotent schema applied. If the token cannot use D1 the deploy
+      # fails clearly before uploading; the D1 binding is never silently removed.
       - name: Prepare the account database
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: |
-          ready=false
+          set -euo pipefail
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "Cloudflare secrets are missing; the account database is not prepared."
-          else
-            npx --yes wrangler@4 d1 create ravanplus-auth > d1-create.log 2>&1 || true
-            if npx --yes wrangler@4 d1 list --json > d1-list.json 2> d1-error.log; then
-              if node -e "
-                const fs = require('fs');
-                let list = JSON.parse(fs.readFileSync('d1-list.json', 'utf8').trim() || '[]');
-                if (!Array.isArray(list)) list = list.result || list.databases || [];
-                const db = list.find((item) => item.name === 'ravanplus-auth');
-                if (!db) process.exit(1);
-                const id = db.uuid || db.database_id;
-                if (!id) process.exit(1);
-                const text = fs.readFileSync('wrangler.toml', 'utf8')
-                  .replace(/database_id = \"[^\"]*\"/, 'database_id = \"' + id + '\"');
-                fs.writeFileSync('wrangler.toml', text);
-                console.log('The account database id was written to wrangler.toml.');
-              "; then
-                if npx --yes wrangler@4 d1 execute ravanplus-auth --remote --file=worker/schema.sql --yes; then
-                  ready=true
-                else
-                  echo "The account schema could not be applied."
-                fi
-              else
-                echo "The ravanplus-auth database was not in the account's list."
-              fi
-            else
-              echo "The Cloudflare token cannot list D1 databases (D1:Edit is not granted):"
-              tail -n 12 d1-error.log || true
-              tail -n 8 d1-create.log || true
+            echo "::error title=Cloudflare secrets missing::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are required to prepare ravanplus-auth and deploy the Worker with its DB binding."
+            echo "The Worker was not deployed and the D1 binding was not removed. Add both repository secrets, then rerun Worker deploy."
+            exit 1
+          fi
+          if ! npx --yes wrangler@4 d1 list --json > d1-list.json 2> d1-error.log; then
+            echo "::error title=D1 permission missing::The Cloudflare API token cannot list D1 databases. Add Account → D1 → Edit to CLOUDFLARE_API_TOKEN, then rerun Worker deploy. The D1 binding was NOT removed and the Worker was NOT deployed."
+            cat d1-error.log || true
+            {
+              echo "### D1 permissions missing — persistence deployment blocked"
+              echo ""
+              echo "- **No Worker was uploaded** in this run, so the previous Worker is still live and \`/health\` remains \`db:false\` until permissions are fixed."
+              echo "- Edit the Cloudflare API token used as the GitHub secret \`CLOUDFLARE_API_TOKEN\` and add **Account → D1 → Edit** (keep **Workers Scripts → Edit**)."
+              echo "- The workflow would create or reuse the \`ravanplus-auth\` database, apply \`worker/schema.sql\` and the therapist directory seed, write its id into \`wrangler.toml\`, deploy with the \`DB\` binding, then require \`/health\` to report \`db:true\` and \`POST /session\` to return 200."
+              echo "- The D1 binding is never silently removed from \`wrangler.toml\`."
+              echo "- Never paste any token or API key into a chat, commit, log or issue."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          db_id=$(node -e "
+            const fs = require('fs');
+            let list = JSON.parse(fs.readFileSync('d1-list.json', 'utf8').trim() || '[]');
+            if (!Array.isArray(list)) list = list.result || list.databases || [];
+            const db = list.find((item) => item.name === 'ravanplus-auth');
+            const id = db && (db.uuid || db.database_id);
+            if (id) process.stdout.write(String(id));
+          ")
+          if [ -z "$db_id" ]; then
+            echo "Creating the ravanplus-auth D1 database…"
+            if ! npx --yes wrangler@4 d1 create ravanplus-auth > d1-create.log 2>&1; then
+              echo "::error title=Could not create ravanplus-auth::wrangler d1 create failed. The Worker was NOT deployed and the D1 binding was not removed."
+              cat d1-create.log || true
+              exit 1
             fi
-          fi
-          if [ "$ready" != "true" ]; then
-            node -e "
+            if ! npx --yes wrangler@4 d1 list --json > d1-list.json 2> d1-error.log; then
+              echo "::error title=D1 permission missing::The database may have been created, but the token cannot list D1 databases. Add Account → D1 → Edit and rerun. The Worker was NOT deployed and the D1 binding was not removed."
+              cat d1-error.log || true
+              exit 1
+            fi
+            db_id=$(node -e "
               const fs = require('fs');
-              let text = fs.readFileSync('wrangler.toml', 'utf8');
-              text = text.replace(/\n\[\[d1_databases\]\][\s\S]*?(?=\n\[|\n\[\[|$)/, '\n');
-              fs.writeFileSync('wrangler.toml', text);
-              console.log('The D1 binding is left out of this deploy; account endpoints answer 503.');
-            "
+              let list = JSON.parse(fs.readFileSync('d1-list.json', 'utf8').trim() || '[]');
+              if (!Array.isArray(list)) list = list.result || list.databases || [];
+              const db = list.find((item) => item.name === 'ravanplus-auth');
+              const id = db && (db.uuid || db.database_id);
+              if (id) process.stdout.write(String(id));
+            ")
           fi
+          if [ -z "$db_id" ]; then
+            echo "::error title=ravanplus-auth unavailable::The database was not found in the account after create/list. The Worker was NOT deployed and the D1 binding was not removed."
+            exit 1
+          fi
+          node -e "
+            const fs = require('fs');
+            const id = process.argv[1];
+            if (!/^[a-f0-9-]{8,}$/i.test(id)) { console.error('unexpected D1 database id'); process.exit(1); }
+            const path = 'wrangler.toml';
+            const text = fs.readFileSync(path, 'utf8');
+            if (!/database_id = \"[^\"]*\"/.test(text)) { console.error('wrangler.toml has no database_id field'); process.exit(1); }
+            fs.writeFileSync(path, text.replace(/database_id = \"[^\"]*\"/, 'database_id = \"' + id + '\"'));
+            if (/00000000-0000-0000-0000-000000000000/.test(fs.readFileSync(path, 'utf8'))) {
+              console.error('the placeholder D1 database id was not replaced');
+              process.exit(1);
+            }
+            console.log('The ravanplus-auth database id was written into wrangler.toml.');
+          " "$db_id"
+          if ! npx --yes wrangler@4 d1 execute ravanplus-auth --remote --file=worker/schema.sql --yes; then
+            echo "::error title=D1 schema migration failed::The ravanplus-auth schema could not be applied. The Worker was NOT deployed and the D1 binding was not removed."
+            exit 1
+          fi
+          npx tsx scripts/seedTherapists.ts > therapists-seed.sql
+          if ! grep -q 'INSERT OR IGNORE INTO therapists' therapists-seed.sql; then
+            echo "::error title=Therapist seed generation failed::No directory therapist rows were generated. The Worker was NOT deployed."
+            exit 1
+          fi
+          if ! npx --yes wrangler@4 d1 execute ravanplus-auth --remote --file=therapists-seed.sql --yes; then
+            echo "::error title=Therapist seed failed::The directory therapist rows could not be applied to D1. The Worker was NOT deployed and the D1 binding was not removed."
+            exit 1
+          fi
+          echo "The account database is ready (schema and therapist directory seed applied)."
       # The optional Petros API key is a Cloudflare Worker Secret for the
       # production Worker `ravanplus-chat`. Petros is open by default, so no key
       # is required; this step only mirrors an optional GitHub repository secret
@@ -194,10 +231,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: npx --yes wrangler@4 deploy
-      # Verify the real Worker binding instead of assuming. The integration is
-      # only successful when /health reports ai:true AND gateway:true; otherwise
-      # this records a clear owner action without inventing a credential.
-      - name: Verify the deployed Worker gateway binding
+      # Verify the real Worker bindings instead of assuming. Deployment is only
+      # successful when /health reports ai:true, gateway:true AND db:true, and
+      # POST /session proves the D1 binding can create an anonymous session.
+      - name: Verify the deployed Worker gateway and database bindings
         shell: bash
         run: |
           sleep 2
@@ -205,16 +242,40 @@ jobs:
           echo "Worker health: ${health:-unreachable}"
           deep=$(curl -fsS 'https://ravanplus-chat.hrshahravi.workers.dev/health?deep=1' || true)
           echo "Worker deep health: ${deep:-unreachable}"
+          session_status=$(curl -sS -o /tmp/ravanplus-session.json -w '%{http_code}' -X POST https://ravanplus-chat.hrshahravi.workers.dev/session -H 'content-type: application/json' -d '{}' || true)
+          echo "POST /session HTTP status: ${session_status:-unreachable}"
+          if [ "$session_status" != "200" ]; then
+            cat /tmp/ravanplus-session.json 2>/dev/null || true
+            echo ""
+          fi
+          gateway_ok=false
+          db_ok=false
           if printf '%s' "$health" | grep -q '"ai":true' && printf '%s' "$health" | grep -q '"gateway":true'; then
-            echo "Petros AI API gateway is active on ravanplus-chat (ai:true, gateway:true)."
+            gateway_ok=true
+          fi
+          if printf '%s' "$health" | grep -q '"db":true'; then
+            db_ok=true
+          fi
+          if [ "$gateway_ok" = "true" ] && [ "$db_ok" = "true" ] && [ "$session_status" = "200" ]; then
+            echo "Petros AI API gateway and D1 persistence are active on ravanplus-chat (ai:true, gateway:true, db:true, POST /session 200)."
           else
-            echo "::warning title=Petros AI gateway not active::The deployed Worker ravanplus-chat reports ai:false or gateway:false. Check PETROS_BASE_URL/PETROS_MODEL and (only for a strict-mode deployment) the optional Cloudflare Worker Secret PETROS_API_KEY, then rerun Worker deploy."
+            if [ "$gateway_ok" != "true" ]; then
+              echo "::warning title=Petros AI gateway not active::The deployed Worker ravanplus-chat reports ai:false or gateway:false. Check PETROS_BASE_URL/PETROS_MODEL and (only for a strict-mode deployment) the optional Cloudflare Worker Secret PETROS_API_KEY, then rerun Worker deploy."
+            fi
+            if [ "$db_ok" != "true" ] || [ "$session_status" != "200" ]; then
+              echo "::error title=Production persistence is not active::The deployed Worker reports db:${db_ok} and POST /session returned ${session_status:-unreachable}. The Worker must have the DB binding to ravanplus-auth and the /health response must contain \"db\":true and POST /session must return 200."
+            fi
             {
-              echo "### Petros AI gateway is not active"
+              echo "### Deployed Worker binding check failed"
               echo ""
-              echo "- Check the Worker variables **PETROS_BASE_URL** (\`https://aipetros.xyz/v1\`) and **PETROS_MODEL** (\`petros-auto\`)."
-              echo "- Petros AI API is open by default and needs no key; only a strict-mode deployment needs **PETROS_API_KEY** as a Cloudflare Worker Secret."
-              echo "- Then rerun **Worker deploy** and require \`/health\` to report \`ai:true\` and \`gateway:true\` before declaring the integration successful."
-              echo "- Do not paste any key into chat, a commit, a log or an issue."
+              echo "- Gateway active: **${gateway_ok}** (\`ai:true\` and \`gateway:true\` required)."
+              echo "- Database active: **${db_ok}** (\`db:true\` required); \`POST /session\` answered HTTP **${session_status:-unreachable}**."
+              echo "- Check the Worker \`DB\` binding and the D1 schema/seed step in this run; do not call persistence complete until \`/health\` reports \`db:true\` and \`POST /session\` returns 200."
+              if [ "$gateway_ok" != "true" ]; then
+                echo "- Check Worker variables **PETROS_BASE_URL** (\`https://aipetros.xyz/v1\`) and **PETROS_MODEL** (\`petros-auto\`); Petros AI API is open by default and needs no key."
+              fi
             } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$gateway_ok" != "true" ] || [ "$db_ok" != "true" ] || [ "$session_status" != "200" ]; then
+              exit 1
+            fi
           fi

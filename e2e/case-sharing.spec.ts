@@ -41,6 +41,8 @@ test('a case file is corrected, shared only with consent, read by its therapist 
   }[] = [];
   let sharedMessages: { id: string; sender: 'user' | 'companion'; text: string }[] = [];
   const shareBodies: Record<string, unknown>[] = [];
+  const profileBodies: Record<string, unknown>[] = [];
+  let profile: Record<string, string> = {};
 
   await page.addInitScript((url) => {
     (window as unknown as { __RAVANPLUS_CHAT_API__: string }).__RAVANPLUS_CHAT_API__ = url;
@@ -63,6 +65,20 @@ test('a case file is corrected, shared only with consent, read by its therapist 
     }
     if (url.pathname === '/me/conversations' && method === 'GET') {
       await json(200, { ok: true, conversations: [] });
+      return;
+    }
+    if (url.pathname === '/me/profile' && method === 'GET') {
+      await json(200, { ok: true, profile: Object.keys(profile).length > 0 ? profile : null });
+      return;
+    }
+    if (url.pathname === '/me/profile' && method === 'PATCH') {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      profileBodies.push(body);
+      for (const [key, value] of Object.entries(body)) {
+        if (typeof value === 'string' && value.trim()) profile[key] = value.trim();
+        else delete profile[key];
+      }
+      await json(200, { ok: true, saved: Object.keys(body) });
       return;
     }
     if (url.pathname === '/me/case' && method === 'GET') {
@@ -176,6 +192,26 @@ test('a case file is corrected, shared only with consent, read by its therapist 
   await page.getByRole('button', { name: 'پروندهٔ خصوصی من' }).click();
   await expect(page.getByTestId('private-case-panel')).toBeVisible();
   await expect(page.getByTestId('case-empty')).toBeVisible();
+
+  // The anonymous profile is optional, saved on the Worker and restored after
+  // a full page refresh in the same session.
+  await expect(page.getByTestId('profile-panel')).toBeVisible();
+  await page.getByTestId('profile-nickname').fill('مهتاب');
+  await page.getByTestId('profile-age_range').fill('بزرگسال');
+  await page.getByTestId('profile-goals').fill('خواب بهتر');
+  await page.getByTestId('profile-save').click();
+  await expect(page.getByTestId('profile-note')).toContainText('ذخیره شد');
+  expect(profileBodies.at(-1)?.nickname).toBe('مهتاب');
+  expect(profileBodies.at(-1)?.age_range).toBe('بزرگسال');
+  expect(profileBodies.at(-1)?.goals).toBe('خواب بهتر');
+
+  await page.reload();
+  await expect(page.getByTestId('consultation-page')).toBeVisible();
+  await page.getByRole('button', { name: 'پروندهٔ خصوصی من' }).click();
+  await expect(page.getByTestId('private-case-panel')).toBeVisible();
+  await expect(page.getByTestId('profile-nickname')).toHaveValue('مهتاب');
+  await expect(page.getByTestId('profile-age_range')).toHaveValue('بزرگسال');
+  await expect(page.getByTestId('profile-goals')).toHaveValue('خواب بهتر');
 
   // A new summary comes from the model endpoint and keeps the two parts apart.
   await page.getByTestId('case-make-summary').click();

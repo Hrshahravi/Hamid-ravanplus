@@ -43,6 +43,21 @@ test('the model is told only to summarise the quoted words, without diagnosing',
   assert.match(messages[0].content, /AI interpretation/);
   assert.ok(messages[1].content.includes('این هفته خوابم کم شده'));
   assert.equal(messages[1].content.includes('می‌شنوم که...'), false);
+
+  // Contact details the visitor typed are redacted before the model sees them.
+  const withPii = caseSummaryMessages([
+    {
+      messageId: 'm1',
+      conversationId: 'c1',
+      room: null,
+      text: 'شماره من ۰۹۱۲۱۲۳۴۵۶۷ است و ایمیل sara@example.com',
+      createdAt: 1,
+    },
+  ]);
+  assert.equal(withPii.length, 2);
+  assert.equal(withPii[1].content.includes('۰۹۱۲۱۲۳۴۵۶۷'), false);
+  assert.equal(withPii[1].content.includes('sara@example.com'), false);
+  assert.match(withPii[1].content, /حذف شد/);
 });
 
 test('a risk to life in the visitor’s own words is flagged on the record', () => {
