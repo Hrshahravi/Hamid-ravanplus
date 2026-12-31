@@ -519,16 +519,24 @@ export async function synthesizeEdgeSpeech(request: EdgeSpeechRequest): Promise<
     chunks.push(payload);
   };
 
+  let processing: Promise<void> = Promise.resolve();
   ws.addEventListener('message', (event) => {
-    void handleMessage(event.data);
+    const data = event.data;
+    processing = processing
+      .then(() => handleMessage(data))
+      .catch(() => {
+        if (!done) finish({ ok: false, kind: 'provider-error', problem: 'The speech response could not be read.' });
+      });
   });
   ws.addEventListener('close', (event) => {
-    if (done) return;
-    const code = typeof event.code === 'number' && event.code ? ` (${event.code})` : '';
-    finish({
-      ok: false,
-      kind: 'provider-error',
-      problem: `The speech service closed the connection before the audio finished${code}.`,
+    void processing.then(() => {
+      if (done) return;
+      const code = typeof event.code === 'number' && event.code ? ` (${event.code})` : '';
+      finish({
+        ok: false,
+        kind: 'provider-error',
+        problem: `The speech service closed the connection before the audio finished${code}.`,
+      });
     });
   });
   ws.addEventListener('error', () => {
