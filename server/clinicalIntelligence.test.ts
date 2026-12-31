@@ -16,7 +16,7 @@ import {
   knowledgePrompt,
   retrieveKnowledge,
 } from './knowledgeBase';
-import { sessionStateFor, sessionStatePrompt } from './sessionState';
+import { chronologicalHistoryFromRows, sessionStateFor, sessionStatePrompt } from './sessionState';
 import { clinicalSafetyFor, safetyFlagsFor } from './clinicalSafety';
 import { ROOMS } from '../src/three/rooms/roomsData.ts';
 
@@ -373,4 +373,30 @@ test('older session history keeps specialty and memory while the model still get
   assert.equal(state.userTurns >= 2, true);
   const prompt = sessionStatePrompt(state, 'fa') ?? '';
   assert.match(prompt, /ناسازگار/);
+});
+
+test('stored conversation rows become chronological bounded session history', () => {
+  const rows = [
+    { sender: 'companion', text: 'پاسخ دوم' },
+    { sender: 'user', text: 'پسرم هشت ساله است و مادرش را از دست داده.' },
+    { sender: 'companion', text: 'پاسخ اول' },
+    { sender: 'user', text: 'x'.repeat(900) },
+  ];
+  const history = chronologicalHistoryFromRows(rows);
+  assert.deepEqual(
+    history.map((turn) => turn.role),
+    ['user', 'assistant', 'user', 'assistant'],
+  );
+  assert.equal(history[0].content.length, 600);
+  assert.equal(history[2].content, 'پسرم هشت ساله است و مادرش را از دست داده.');
+  assert.equal(history[3].content, 'پاسخ دوم');
+  assert.deepEqual(chronologicalHistoryFromRows(null), []);
+  assert.deepEqual(chronologicalHistoryFromRows([]), []);
+  // A stored child-loss row keeps child grief routing on a later blank turn.
+  const route = routeSpecialty({
+    room: 'child-adolescent',
+    text: 'چه کار کنم؟',
+    history,
+  });
+  assert.equal(route.specialtyId, 'child-grief');
 });

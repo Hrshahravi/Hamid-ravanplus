@@ -49,6 +49,7 @@ import {
   streamChatCompletion,
 } from '../server/aiGateway.ts';
 import { screen, screenResponse } from '../server/governance.ts';
+import { chronologicalHistoryFromRows } from '../server/sessionState.ts';
 import { ROOM_IDS } from '../server/rooms.ts';
 import {
   OAUTH_STATE_COOKIE,
@@ -210,12 +211,7 @@ const storedHistoryOf = async (
     )
       .bind(conversationId, userId)
       .all<{ sender: string; text: string }>();
-    return (rows.results ?? [])
-      .reverse()
-      .map((row) => ({
-        role: row.sender === 'user' ? ('user' as const) : ('assistant' as const),
-        content: String(row.text ?? '').slice(0, 600),
-      }));
+    return chronologicalHistoryFromRows(rows.results);
   } catch {
     return [];
   }

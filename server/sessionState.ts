@@ -59,6 +59,30 @@ function questionFrom(content: string): string | null {
   return match[1].trim().slice(0, 120);
 }
 
+/** A stored message row as the Worker queries it, newest first. */
+export interface StoredHistoryRow {
+  sender: string;
+  text: string;
+}
+
+/**
+ * Turns stored rows (newest first, as the Worker queries them) into the
+ * chronological conversation context used for memory and specialty routing.
+ * Bounded per message; never stores or returns anything beyond the text.
+ */
+export function chronologicalHistoryFromRows(
+  rows: readonly StoredHistoryRow[] | null | undefined,
+): Message[] {
+  if (!Array.isArray(rows)) return [];
+  return rows
+    .slice()
+    .reverse()
+    .map((row) => ({
+      role: row.sender === 'user' ? ('user' as const) : ('assistant' as const),
+      content: String(row.text ?? '').slice(0, 600),
+    }));
+}
+
 /** Reads the conversation's own messages into a small session state. */
 export function sessionStateFor(
   input: string,
