@@ -1,6 +1,6 @@
 # RavanPlus production status
 
-Last updated: 2026-12-27 (verified runtime checks at commit `a55cfca`; latest Worker deploy code at `47a619d`).
+Last updated: 2026-12-27 (Petros AI API migration verified on code commit `846395a`; full migration report in `docs/petros-ai-integration.md`).
 
 ## Deployment URLs
 
@@ -21,58 +21,59 @@ Last updated: 2026-12-27 (verified runtime checks at commit `a55cfca`; latest Wo
 | URL | `https://ravanplus-chat.hrshahravi.workers.dev` |
 | Health | `https://ravanplus-chat.hrshahravi.workers.dev/health` |
 | Compatibility date | `2026-12-01` (`workers_dev = true`) |
-| Plain variables | `ALLOWED_ORIGIN="https://hrshahravi.github.io"`, `AIGAMERIA_MODEL="petros-auto"` |
-| Required secret | `AIGAMERIA_API_KEY` (Cloudflare Worker Secret on `ravanplus-chat`) |
-| Last deployed version (observed) | `77643b8f-8efc-4420-bf73-8d5757137d60` (changes on each deploy) |
+| Plain variables | `ALLOWED_ORIGIN="https://hrshahravi.github.io"`, `PETROS_MODEL="petros-auto"`, `PETROS_BASE_URL="https://aipetros.xyz/v1"` |
+| Key requirement | none — Petros AI API is open by default; optional `PETROS_API_KEY` Cloudflare Worker Secret (strict-mode deployments only) |
+| Gateway endpoints | `POST /chat` (JSON or SSE when `stream:true`), `POST /chat/stream`, `GET /health`, `GET /health?deep=1`, `GET /models` |
+| Last deployed version (observed) | changes on each deploy; live health verified at `846395a` |
 
 Owner runbook with exact steps: **`docs/owner-actions.md`**.
 
 ## Current blockers
 
-1. **`AIGAMERIA_API_KEY` is missing on the production Worker `ravanplus-chat`.**
-   - Verified from the latest *Worker deploy* logs and live `/health`
-     (`"ai":false,"gateway":false`); no secret binding was listed at deploy.
-   - Owner action: add it as a **Cloudflare Worker Secret** on `ravanplus-chat`
-     (Workers & Pages → ravanplus-chat → Settings → Variables and Secrets → Add → Type Secret,
-     name `AIGAMERIA_API_KEY`). Never paste it into chat, a commit, a log or an issue.
-   - After saving, rerun **Worker deploy** and require `/health` to show `ai:true` and `gateway:true`
-     before calling the integration successful. See `docs/owner-actions.md`.
-   - The deploy workflow also verifies `/health` after each deploy and warns if either flag is false.
-   - Until then `/chat` answers 503 with `The AI gateway is not configured on this deployment.`
-     and the site keeps its honest error/local fallback; no credential is invented.
-2. **D1:Edit is missing on the Cloudflare API token (separate from the gateway key).**
+1. **D1:Edit is missing on the Cloudflare API token.**
    - The Worker deploy log reports `Authentication error [code: 10000]` for `/accounts/***/d1/database`.
    - The deploy workflow strips the D1 binding when the token cannot list D1, so the live Worker
-     has `db:false`; anonymous account, case-file, sharing and booking endpoints answer 503.
+     has `db:false`; `/session`, `/me/*` (account, conversations, case summary, shares) and
+     `/api/requests` answer 503.
    - `wrangler whoami` permission warnings (User Details / Memberships Read) are informational;
      the required account permission is **Account → D1 → Edit**, while keeping **Workers Scripts → Edit**.
    - Owner action: add **D1:Edit** to the Cloudflare API token, update the `CLOUDFLARE_API_TOKEN`
      GitHub secret, and rerun **Worker deploy**; expect `/health` `db:true` and `POST /session` 200.
    - Booking additionally needs `CLINIC_CONTACT_KEY` (and `CLINIC_API_TOKEN` for the clinic side).
-   - Details: `docs/owner-actions.md` section 4.
-3. **No physical device test yet.**
+   - Details: `docs/owner-actions.md` section 5.
+2. **No physical device test yet.**
    - Noor performance numbers (`docs/noor-performance-report.json`) come from headless SwiftShader, not a phone.
-   - Actual spoken Persian lip-sync has not been tested on a device.
-4. **MetaHuman replacement is planned, not integrated.**
+   - Actual spoken Persian lip-sync and device microphone/speaker behaviour have not been tested on a device.
+3. **MetaHuman replacement is planned, not integrated.**
    - Requires a desktop workstation with Unreal Engine 5.6+ and the MetaHuman Creator plugin; see
      `docs/noor-metahuman-pipeline.md`. Rocketbox remains the working fallback.
+4. **Petros multimodal audio/image input is not integrated.**
+   - Petros documents media content parts (`input_audio`, `image_url`, `video_url`) but no STT/TTS
+     endpoint; Noor voice remains browser `SpeechRecognition` / `SpeechSynthesis`.
+5. **Pre-existing clinical governance observation.**
+   - The Persian withdrawal keyword `تند می‌زند` can screen an ordinary "heart beating fast" anxiety
+     message as withdrawal; this rule predates the Petros migration and was left unchanged.
 
 ## Verified state
 
 | Check | Result |
 | --- | --- |
-| Typecheck, unit tests, Vite build (`build` job) | PASS at `47a619d` (includes `worker/chat.test.ts` and `src/voice/metaVisemes.test.ts`) |
-| GitHub Pages deploy | PASS at `47a619d`; live site opens |
-| Worker deploy | PASS at `a55cfca`; Worker serves `/health`, `/chat`, `/chat/stream`; post-deploy `/health` check and Cloudflare Secret instructions added |
-| Gateway endpoint reachable | PASS — unauthenticated probe answered HTTP 401 `invalid_api_key` from `https://aigameria.com/v1/chat/completions` |
-| Real Persian answer through gateway | BLOCKED — `/health` shows `ai:false, gateway:false`; `/chat` and `/chat/stream` answer 503/SSE error with `The AI gateway is not configured on this deployment.` |
-| Worker chat contract (stubbed gateway) | PASS — `/chat` JSON, `/chat/stream` SSE deltas/done, room prompt + six history turns + redaction, key only in Authorization header, missing/failed gateway fallbacks, crisis/injection never call the gateway |
-| Playwright E2E | PASS at `47a619d` and `a55cfca` (92 passed, 2 skipped) |
-| Visual regression shots | PASS at `375f4f6`, `8efd4e1`, `47a619d` and `a55cfca` (19m 58s run on `a55cfca`) |
-| Live conversation (40 Persian messages) | BLOCKED/FAILED at `41b18d0` because `AIGAMERIA_API_KEY` is missing (503 for every message); rerun after the Cloudflare Secret is active |
-| Clinical audit (80 Persian scenarios) | BLOCKED/FAILED at `41b18d0` for the same 503 reason; rerun after the Cloudflare Secret is active |
-| Model evaluation | BLOCKED until secret; workflow now checks `/health` (`ai:true, gateway:true`) and evaluates through the deployed Worker `/chat` without needing a GitHub copy of the key |
-| Model evaluation adapter unit tests | Added `server/workerEvaluation.test.ts`; build/CI run on this commit confirms |
+| Typecheck, unit tests, Vite build (`build` job) | PASS at `846395a` (job `163829627989`, 296 tests passed) |
+| GitHub Pages deploy | PASS at `846395a` (job `163829896271`); live site opens at `#/rooms` with Persian rooms UI |
+| Worker deploy | PASS at `846395a` (job `163829628102`); live `/health` reports `ok:true, ai:true, gateway:true, provider:"petros", model:"petros-auto", keyRequired:false, keyConfigured:false, db:false` |
+| Gateway health and discovery | PASS — `/health?deep=1` reports `upstream.ok:true` (`aipetros`, 1.0.0) and `models.configuredAvailable:true`; `/models` returns `["petros-auto"]` |
+| Real Petros connectivity | PASS — hosted `/health`, `/v1/models`, Persian and English chat completions, streaming SSE (43 deltas + done + `[DONE]`) verified |
+| Real Persian/English answers through Worker | PASS — `POST /chat` returns real Persian/English answers from `petros-auto` (details in `docs/petros-ai-integration.md`) |
+| Eight-room results | PASS — all eight room ids return HTTP 200 and `kind:"answer"` with room echo and `petros-auto` for suitable prompts (first test prompts hitting existing safety rules noted in the report) |
+| Noor identity | PASS — local Noor identity in Persian and English; never `aipetros`; verified live through Worker |
+| Streaming | PASS — `/chat/stream` and `/chat` with `stream:true` return `text/event-stream` with deltas, done and `[DONE]` |
+| Academy companion | PASS — `surface:"academy"` with mode returns Petros educational answer; local crisis precheck and labelled fallback kept |
+| Persistence contract (unit tests) | PASS — `worker/account.test.ts` in-memory SQLite covers anonymous sessions, conversations, case file, therapist sharing and summary generation through the gateway |
+| Live account/session persistence | BLOCKED — production `db:false`; `POST /session` 503 `The account database is not configured on this deployment.` (D1:Edit owner action) |
+| Voice compatibility | PASS for tests/UI — browser-only speech unchanged; voice tests pass; no physical-device test |
+| Playwright E2E | PASS at `846395a` (job `163829628063`, 10m 28s); academy fixture updated and existing chat/consult/case-sharing suites passed |
+| Visual regression shots | Workflow still running at report time; no visual code change expected (existing screens only) |
+| Live conversation / clinical audit / model evaluation workflows | Code migrated to Petros; long live workflows not run here; run after D1 fix if persistence is needed |
 | Noor asset gate baseline | PASS (measurement workflow); Rocketbox HD/Lite measured at `8efd4e1` and `a55cfca` (mesh/material-only part detection), MetaHuman gates enforced when `public/models/noor-metahuman*.glb` exists |
 
 ## Noor asset status
