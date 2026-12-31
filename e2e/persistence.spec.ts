@@ -153,7 +153,7 @@ test('room conversations are separate, stored on the Worker and restored after a
   await input.fill('پیام اتاق سوگ');
   await input.press('Enter');
   await expect(page.getByText(/پاسخ آزمایشی برای trauma-grief/)).toBeVisible();
-  await expect(page.getByText('پیام اتاق گروه‌درمانی')).toHaveCount(0);
+  await expect(page.getByText('پیام اتاق گروه‌درمانی', { exact: true })).toHaveCount(0);
 
   expect(conversations).toHaveLength(2);
   expect(conversations.map((entry) => entry.room).sort()).toEqual([
@@ -165,15 +165,15 @@ test('room conversations are separate, stored on the Worker and restored after a
   await page.reload();
   await expect(page.getByTestId('companion-chat-page')).toBeVisible();
   await expect(page.getByText(/پاسخ آزمایشی برای trauma-grief/)).toBeVisible();
-  await expect(page.getByText('پیام اتاق سوگ')).toBeVisible();
-  await expect(page.getByText('پیام اتاق گروه‌درمانی')).toHaveCount(0);
+  await expect(page.getByText('پیام اتاق سوگ', { exact: true })).toBeVisible();
+  await expect(page.getByText('پیام اتاق گروه‌درمانی', { exact: true })).toHaveCount(0);
 
   // Moving back to the first room restores that room's own conversation.
   await page.getByTestId('chat-room-anxiety-stress').click();
   await expect(page).toHaveURL(/#\/chat\/anxiety-stress$/);
   await expect(page.getByText(/پاسخ آزمایشی برای anxiety-stress/)).toBeVisible();
-  await expect(page.getByText('پیام اتاق گروه‌درمانی')).toBeVisible();
-  await expect(page.getByText('پیام اتاق سوگ')).toHaveCount(0);
+  await expect(page.getByText('پیام اتاق گروه‌درمانی', { exact: true })).toBeVisible();
+  await expect(page.getByText('پیام اتاق سوگ', { exact: true })).toHaveCount(0);
 
   expect(errors).toEqual([]);
 });

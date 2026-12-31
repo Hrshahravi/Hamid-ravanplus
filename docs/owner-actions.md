@@ -20,7 +20,8 @@ Checked from `wrangler.toml`, the latest successful Wrangler deploy log and `GET
 | Plain variables (`[vars]`) | `ALLOWED_ORIGIN = "https://hrshahravi.github.io"`, `PETROS_MODEL = "petros-auto"`, `PETROS_BASE_URL = "https://aipetros.xyz/v1"` |
 | Gateway target (code) | `https://aipetros.xyz/v1/chat/completions`, default model `petros-auto` |
 | Key requirement | **none** — the Petros gateway is open by default; `PETROS_API_KEY` is optional |
-| D1 binding | omitted from the deployed Worker until the Cloudflare token has `D1:Edit` (`db:false`) |
+| D1 binding | kept in `wrangler.toml`; the deploy now fails clearly **before uploading** when the token cannot manage D1 (`db:false` stays on the previous Worker until fixed) |
+| Therapist rows | the deploy seeds every directory colleague (`INSERT OR IGNORE`, empty access-code hash); portal sign-in still requires their provisioned code |
 
 Petros AI API also documents `https://aigameria.com/v1` as an alternative host. Set `PETROS_BASE_URL` to switch hosts without a code change; the old `AIGAMERIA_*` variables are no longer read.
 
@@ -89,26 +90,50 @@ This is independent of the AI gateway and does not block `/chat`.
 ### Diagnosis (from the Worker deploy log)
 
 - The deploy token can authenticate (`wrangler whoami` succeeds) and can upload the Worker.
-- `wrangler d1 list` and `wrangler d1 create` fail with:
+- `wrangler d1 list`, `wrangler d1 create` and `wrangler d1 execute` fail with:
 
   ```
   A request to the Cloudflare API (/accounts/***/d1/database) failed.
   Authentication error [code: 10000]
   ```
 
-- The deploy workflow therefore removes the `[[d1_databases]]` binding from the working copy before deploying, so the live Worker has **no `DB` binding**: `/health` shows `db:false`, and `/session`, `/me/profile`, `/me/conversations`, `/me/case`, `/me/shares`, `/therapist/*` and `/api/requests` answer 503.
-- The `wrangler whoami` warnings about `User -> User Details -> Read` / `User -> Memberships -> Read` are informational and do **not** block deployment; the actual missing permission for the database is **Account → D1 → Edit** (the log's `D1:Edit`).
-- `CLINIC_API_TOKEN` and `CLINIC_CONTACT_KEY` are also not set, so booking (`/api/requests`) stays 503 even after D1 is fixed.
+- The deploy workflow now prepares the database **before** uploading:
+  1. lists D1 databases (reusing `ravanplus-auth` when present, creating it when absent),
+  2. writes the real `database_id` into `wrangler.toml` (the placeholder id is never deployed),
+  3. applies the idempotent `worker/schema.sql`,
+  4. seeds every directory therapist with `INSERT OR IGNORE` and an empty access-code hash
+     (so sharing to any listed colleague works; portal sign-in still requires provisioning),
+  5. deploys the Worker with its `DB` binding.
+- If any of those steps fails, the job **fails with a clear error and job summary and does not
+  upload the Worker**. The D1 binding is **never** silently removed from `wrangler.toml`.
+- Because the last successful Worker deploy ran before this change, the live Worker still has
+  **no `DB` binding**: `/health` shows `db:false`, and `/session`, `/me/profile`,
+  `/me/conversations`, `/me/case`, `/me/shares`, `/therapist/*` and `/api/requests` answer 503.
+- The `wrangler whoami` warnings about `User -> User Details -> Read` / `User -> Memberships -> Read`
+  are informational and do **not** block deployment; the actual missing permission for the
+  database is **Account → D1 → Edit** (the log's `D1:Edit`).
+- `CLINIC_API_TOKEN` and `CLINIC_CONTACT_KEY` are also not set, so booking (`/api/requests`) stays
+  503 even after D1 is fixed.
 
 ### Fix (owner action)
 
-1. Cloudflare dashboard → **My Profile → API Tokens** → edit the token used as the GitHub `CLOUDFLARE_API_TOKEN` secret (or create a dedicated token from the *Edit Cloudflare Workers* template).
-2. Add the account permission **D1 → Edit** (Account scope). Keep **Workers Scripts → Edit** for `wrangler deploy` and `wrangler secret put`. Zone permissions are not needed for `workers_dev`.
-3. Store the updated token as the GitHub repository secret `CLOUDFLARE_API_TOKEN` (never in a file or chat). `CLOUDFLARE_ACCOUNT_ID` stays the same.
-4. Rerun **Worker deploy**. It should create/list `ravanplus-auth`, apply `worker/schema.sql`, write the real database id into the runner's `wrangler.toml`, and deploy with the `DB` binding.
-5. Verify `GET /health` reports `"db":true` and `POST /session` succeeds. Then the account/case/sharing endpoints can be exercised; booking additionally needs `CLINIC_CONTACT_KEY` (and `CLINIC_API_TOKEN` for the clinic side) added as Cloudflare/GitHub secrets.
+1. Cloudflare dashboard → **My Profile → API Tokens** → edit the token used as the GitHub
+   `CLOUDFLARE_API_TOKEN` secret (or create a dedicated token from the *Edit Cloudflare Workers* template).
+2. Add the account permission **D1 → Edit** (Account scope). Keep **Workers Scripts → Edit** for
+   `wrangler deploy` and `wrangler secret put`. Zone permissions are not needed for `workers_dev`.
+3. Store the updated token as the GitHub repository secret `CLOUDFLARE_API_TOKEN` (never in a file
+   or chat). `CLOUDFLARE_ACCOUNT_ID` stays the same.
+4. Rerun **Worker deploy**. It creates or reuses `ravanplus-auth`, applies `worker/schema.sql` and
+   the therapist directory seed, writes the real database id into the runner's `wrangler.toml`,
+   deploys with the `DB` binding, and verifies `/health` reports `db:true` and `POST /session`
+   returns HTTP 200 before the job succeeds.
+5. Provision a therapist portal access code with the **Provision therapist access code** workflow
+   (`THERAPIST_ACCESS_CODE` repository secret plus the colleague id); sharing itself works as soon
+   as the database is live because every directory colleague is seeded.
+6. Booking additionally needs `CLINIC_CONTACT_KEY` and `CLINIC_API_TOKEN` configured as secrets.
 
 ## 6. Current verified state
 
-- Live health, real Petros requests, streaming, eight rooms, Academy, persistence tests and deployment results are recorded in `docs/petros-ai-integration.md` and `docs/production-status.md`.
+- Production persistence status and actual promotion checks are recorded in `docs/production-persistence-report.md`; the Petros gateway record is in `docs/petros-ai-integration.md`.
+- Current live blocker: `GET /health` reports `ai:true, gateway:true, db:false`; `POST /session` answers 503 `The account database is not configured on this deployment.` The cause is the Cloudflare token missing **Account → D1 → Edit**; the deploy workflow now fails clearly and does not silently drop the DB binding.
 - Noor: Rocketbox is still the production avatar/fallback; MetaHuman is **not** integrated and Persian lip-sync is **not** declared complete (no physical-device spoken-audio test yet). See `docs/noor-metahuman-pipeline.md` and `docs/noor-lipsync-test-plan.md`.
