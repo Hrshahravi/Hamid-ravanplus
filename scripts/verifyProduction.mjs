@@ -1,0 +1,245 @@
+import assert from 'node:assert/strict';
+import { appendFileSync } from 'node:fs';
+import process from 'node:process';
+
+/*
+ * Live production verification for RavanPlus.
+ *
+ * Checks the deployed Worker's real responses, not mocks:
+ *   - health, deep Petros health and model discovery;
+ *   - Noor identity and all eight room answers;
+ *   - SSE streaming;
+ *   - when D1 is bound: anonymous session, profile, conversation recovery,
+ *     case summary through Petros, therapist share/revoke and account deletion.
+ *
+ * Exit code is non-zero on any failure, including a production Worker with
+ * db:false. Run from GitHub Actions with `node scripts/verifyProduction.mjs`
+ * (or locally with a network connection).
+ */
+const base = (process.env.PRODUCTION_WORKER_URL ?? 'https://ravanplus-chat.hrshahravi.workers.dev').replace(/\/+$/, '');
+const ROOMS = [
+  'child-adolescent',
+  'clinical-psychology',
+  'individual-therapy',
+  'couples-family',
+  'sex-therapy',
+  'anxiety-stress',
+  'trauma-grief',
+  'addiction',
+];
+const results = [];
+
+function record(name, ok, detail) {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+async function request(path, init = {}) {
+  const response = await fetch(`${base}${path}`, init);
+  const text = await response.text();
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = null;
+  }
+  return { status: response.status, headers: response.headers, text, body };
+}
+
+function cookieFrom(response) {
+  const raw = response.headers.get('set-cookie') ?? '';
+  const match = /rp_session=[a-f0-9]{64}/.exec(raw);
+  return match ? match[0] : '';
+}
+
+async function main() {
+  const health = await request('/health');
+  assert.equal(health.status, 200);
+  assert.equal(health.body?.ok, true);
+  const aiOk =
+    health.body?.ai === true &&
+    health.body?.gateway === true &&
+    health.body?.provider === 'petros' &&
+    health.body?.model === 'petros-auto';
+  record('health / Petros gateway', aiOk, JSON.stringify(health.body));
+
+  const deep = await request('/health?deep=1');
+  const deepOk =
+    deep.status === 200 &&
+    deep.body?.upstream?.ok === true &&
+    deep.body?.models?.configuredAvailable === true;
+  record('deep health / Petros upstream and model discovery', deepOk, JSON.stringify(deep.body));
+
+  const models = await request('/models');
+  const modelsOk =
+    models.status === 200 && Array.isArray(models.body?.models) && models.body.models.includes('petros-auto');
+  record('GET /models', modelsOk, JSON.stringify(models.body));
+
+  const identity = await request('/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: 'کی هستی؟', lang: 'fa' }),
+  });
+  const identityOk =
+    identity.status === 200 &&
+    identity.body?.kind === 'identity' &&
+    typeof identity.body?.text === 'string' &&
+    identity.body.text.includes('نور') &&
+    !identity.body.text.includes('aipetros');
+  record('Noor identity', identityOk, `${identity.status} ${String(identity.body?.text ?? '').slice(0, 80)}`);
+
+  for (const room of ROOMS) {
+    const response = await request('/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        message: 'یک تمرین کوتاه و آرام برای امروز پیشنهاد بده.',
+        lang: 'fa',
+        room,
+      }),
+    });
+    const ok =
+      response.status === 200 &&
+      response.body?.kind === 'answer' &&
+      response.body?.room === room &&
+      response.body?.model === 'petros-auto' &&
+      typeof response.body?.text === 'string' &&
+      response.body.text.trim().length > 0;
+    record(`room ${room}`, ok, `${response.status} kind=${response.body?.kind ?? 'none'}`);
+  }
+
+  const stream = await fetch(`${base}/chat`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ message: 'یک نفس آرام پیشنهاد بده.', lang: 'fa', stream: true }),
+  });
+  const streamText = stream.ok ? await stream.text() : '';
+  const streamOk =
+    stream.status === 200 &&
+    (stream.headers.get('content-type') ?? '').includes('text/event-stream') &&
+    /"type":"delta"/.test(streamText) &&
+    streamText.includes('data: [DONE]');
+  record('SSE streaming /chat', streamOk, `HTTP ${stream.status}, has delta=${/"type":"delta"/.test(streamText)}`);
+
+  if (health.body?.db !== true) {
+    record(
+      'production persistence',
+      false,
+      'BLOCKED: Worker reports db:false (D1 binding missing / Account D1 Edit permission required)',
+    );
+  } else {
+    const session = await request('/session', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    });
+    const cookie = cookieFrom(session);
+    const sessionOk = session.status === 200 && Boolean(cookie);
+    record('POST /session', sessionOk, `HTTP ${session.status}`);
+    if (sessionOk) {
+      let cleanup = false;
+      try {
+        const profileSave = await request('/me/profile', {
+          method: 'PATCH',
+          headers: { cookie, 'content-type': 'application/json' },
+          body: JSON.stringify({ nickname: 'آزمون', goals: 'بررسی پایداری' }),
+        });
+        const profileRead = await request('/me/profile', { headers: { cookie } });
+        const profileOk =
+          profileSave.status === 200 &&
+          profileRead.status === 200 &&
+          profileRead.body?.profile?.nickname === 'آزمون';
+        record('profile persistence', profileOk, `${profileSave.status}/${profileRead.status}`);
+
+        const chat = await request('/chat', {
+          method: 'POST',
+          headers: { cookie, 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.201' },
+          body: JSON.stringify({
+            message: 'برای بررسی پایداری: امروز کمی نگران خوابم هستم.',
+            lang: 'fa',
+            room: 'individual-therapy',
+          }),
+        });
+        const conversationId = chat.body?.conversationId ?? '';
+        const chatOk = chat.status === 200 && typeof conversationId === 'string' && conversationId.startsWith('conv_');
+        record('conversation save', chatOk, `${chat.status} id=${conversationId}`);
+
+        const listed = await request('/me/conversations', { headers: { cookie } });
+        const messages = conversationId
+          ? await request(`/me/conversations/${conversationId}/messages`, { headers: { cookie } })
+          : { status: 0, body: null };
+        const recoveryOk =
+          listed.status === 200 &&
+          (listed.body?.conversations ?? []).some((item) => item.id === conversationId) &&
+          messages.status === 200 &&
+          (messages.body?.messages ?? []).length >= 2;
+        record('conversation recovery', recoveryOk, `${listed.status}/${messages.status}`);
+
+        const summary = await request('/me/case/summary', {
+          method: 'POST',
+          headers: { cookie, 'content-type': 'application/json' },
+          body: '{}',
+        });
+        const summaryId = summary.body?.record?.id ?? '';
+        const summaryOk = summary.status === 200 && typeof summaryId === 'string' && summaryId.startsWith('case_');
+        record('case summary via Petros', summaryOk, `${summary.status} id=${summaryId}`);
+
+        if (summaryOk) {
+          const share = await request('/me/shares', {
+            method: 'POST',
+            headers: { cookie, 'content-type': 'application/json' },
+            body: JSON.stringify({
+              therapistId: 'hatami',
+              summaryId,
+              consent: true,
+            }),
+          });
+          const shareId = share.body?.id ?? '';
+          const shareOk = share.status === 200 && typeof shareId === 'string';
+          record('therapist consent share', shareOk, `${share.status} id=${shareId}`);
+          if (shareOk) {
+            const revoke = await request(`/me/shares/${shareId}`, { method: 'DELETE', headers: { cookie } });
+            record('therapist revoke', revoke.status === 200, `HTTP ${revoke.status}`);
+          }
+        }
+
+        const exportResult = await request('/me/export', { headers: { cookie } });
+        const exportOk =
+          exportResult.status === 200 &&
+          exportResult.body?.profile?.nickname === 'آزمون' &&
+          Array.isArray(exportResult.body?.messages) &&
+          exportResult.body.messages.length >= 2;
+        record('account export', exportOk, `HTTP ${exportResult.status}`);
+
+        const remove = await request('/me/account', { method: 'DELETE', headers: { cookie } });
+        cleanup = remove.status === 200;
+        record('account deletion cleanup', cleanup, `HTTP ${remove.status}`);
+      } finally {
+        if (!cleanup) {
+          await request('/me/account', { method: 'DELETE', headers: { cookie } }).catch(() => {});
+        }
+      }
+    }
+  }
+
+  const failed = results.filter((entry) => !entry.ok);
+  const summary = [
+    '### Production verification',
+    '',
+    `Worker: \`${base}\``,
+    '',
+    `- Passed: ${results.length - failed.length}/${results.length}`,
+    ...failed.map((entry) => `- FAIL **${entry.name}**: ${entry.detail}`),
+    '',
+  ].join('\n');
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+  }
+  console.log(summary);
+  if (failed.length > 0) process.exit(1);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -18,7 +18,7 @@ export interface AppRoute {
   chatRoom: string | null;
 }
 
-const SCREENS: AppScreen[] = ['today', 'pathways', 'community', 'rooms', 'consult'];
+const SCREENS: AppScreen[] = ['today', 'pathways', 'community', 'rooms', 'consult', 'trust', 'clinic'];
 
 /** The route a hash names; anything unknown falls back to the home screen. */
 export function parseHash(hash: string, roomIds: readonly string[]): AppRoute {

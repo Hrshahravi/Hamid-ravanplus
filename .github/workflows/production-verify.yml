@@ -1,0 +1,29 @@
+name: Production verification
+
+# Live verification against the deployed Worker (no mocks). It checks Petros
+# health/discovery, Noor identity, all eight rooms, SSE streaming, and — when
+# D1 is bound — anonymous session, profile, conversation recovery, case
+# summary, consent share/revoke, export and account deletion. It fails honestly
+# when production reports db:false or any endpoint does not answer.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/verifyProduction.mjs'
+      - '.github/workflows/production-verify.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify live production endpoints
+        run: node scripts/verifyProduction.mjs

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Check, KeyRound, Link2, Loader2, LogIn, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, Download, KeyRound, Link2, Loader2, LogIn, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   accountProblem,
   correctCaseRecord,
   createShare,
+  deleteAccount,
   deleteCaseRecord,
   ensureAnonymousSession,
+  exportAccountData,
   generateCaseSummary,
   googleAccountUrl,
   listShares,
@@ -23,6 +25,7 @@ import {
 } from '../api/accountClient';
 import { THERAPIST_LIST } from '../data/therapists';
 import type { LocaleCode } from '../types/mindsync';
+import { buildCaseExportHtml, caseExportFilename } from '../utils/caseExport';
 
 /*
  * The visitor's private case file and the secure sharing workflow.
@@ -123,6 +126,9 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
   const [therapistCases, setTherapistCases] = useState<TherapistCaseEntry[]>([]);
   const [portalBusy, setPortalBusy] = useState(false);
   const [portalNote, setPortalNote] = useState<string | null>(null);
+  const [accountBusy, setAccountBusy] = useState(false);
+  const [accountNote, setAccountNote] = useState<string | null>(null);
+  const [confirmAccountDelete, setConfirmAccountDelete] = useState(false);
   const guardianNeeded = Boolean(
     record?.userReported.some((statement) => statement.room === 'child-adolescent'),
   );
@@ -214,6 +220,29 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       await reload();
       setNote(fa ? 'اصلاح شما ذخیره شد.' : 'Your correction was saved.');
     })();
+  };
+
+  const exportCaseFile = () => {
+    if (!record) return;
+    try {
+      const html = buildCaseExportHtml(record, fa ? 'fa' : 'en');
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = caseExportFilename(record);
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      setNote(
+        fa
+          ? 'فایل قابل چاپ خلاصه ساخته شد؛ برای PDF می‌توانید آن را در مرورگر چاپ کنید.'
+          : 'Printable summary created; open it in a browser to save as PDF.',
+      );
+    } catch {
+      setNote(fa ? 'ساخت فایل خلاصه ممکن نشد.' : 'The summary file could not be created.');
+    }
   };
 
   const removeCase = () => {
@@ -327,6 +356,64 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       setPortalBusy(false);
       setTherapistNameSignedIn(null);
       setTherapistCases([]);
+    })();
+  };
+
+  const downloadAccountData = () => {
+    if (accountBusy) return;
+    setAccountBusy(true);
+    setAccountNote(null);
+    void (async () => {
+      const exported = await exportAccountData();
+      setAccountBusy(false);
+      if (!exported.ok) {
+        setAccountNote(accountProblem(exported.problem, fa));
+        return;
+      }
+      try {
+        const blob = new Blob([JSON.stringify(exported, null, 2)], {
+          type: 'application/json;charset=utf-8',
+        });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `ravanplus-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+        setAccountNote(fa ? 'پروندهٔ داده‌های شما دانلود شد.' : 'Your data export was downloaded.');
+      } catch {
+        setAccountNote(fa ? 'ساخت فایل خروجی ممکن نشد.' : 'The export file could not be created.');
+      }
+    })();
+  };
+
+  const removeAccount = () => {
+    if (accountBusy) return;
+    setAccountBusy(true);
+    setAccountNote(null);
+    void (async () => {
+      const result = await deleteAccount();
+      setAccountBusy(false);
+      if (!result.ok) {
+        setAccountNote(accountProblem(result.problem, fa));
+        return;
+      }
+      setRecord(null);
+      setVersions([]);
+      setShares([]);
+      setCorrection('');
+      setTherapistId('');
+      setIncludeMessages(false);
+      setConsent(false);
+      setGuardianConsent(false);
+      setConfirmDelete(false);
+      setConfirmAccountDelete(false);
+      setProfile({ ...EMPTY_PROFILE });
+      setTherapistNameSignedIn(null);
+      setTherapistCases([]);
+      setAccountNote(fa ? 'حساب بی‌نام و همهٔ داده‌های آن حذف شد.' : 'Your anonymous account and all its data were deleted.');
     })();
   };
 
@@ -515,6 +602,15 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
             >
               <Check aria-hidden="true" className="h-3.5 w-3.5" />
               <span>{fa ? 'ذخیرهٔ اصلاح' : 'Save correction'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={exportCaseFile}
+              data-testid="case-export"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-sky-200/15 px-3 text-xs font-semibold text-sky-100 hover:bg-sky-200/25"
+            >
+              <Download aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>{fa ? 'خروجی قابل چاپ (HTML/PDF)' : 'Printable export (HTML/PDF)'}</span>
             </button>
           </div>
 
@@ -723,6 +819,83 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
           <span>{fa ? 'اتصال اختیاری حساب گوگل' : 'Optional Google account link'}</span>
         </a>
       )}
+
+      <div className="space-y-2 border-t border-white/10 pt-3" data-testid="account-data-panel">
+        <h3 className="text-xs font-semibold text-slate-100">
+          {fa ? 'داده‌های من' : 'My data'}
+        </h3>
+        <p className="text-[11px] leading-relaxed text-slate-400">
+          {fa
+            ? 'همهٔ داده‌های حساب بی‌نام خود را یک‌جا دانلود کنید یا کل حساب و گفت‌وگوها و پرونده را حذف کنید. '
+            : 'Download every record of your anonymous account, or delete the whole account and its conversations and case file. '}
+          <a href="#/trust" className="text-sky-200 underline hover:text-sky-100">
+            {fa ? 'اعتماد و حریم خصوصی' : 'Trust & privacy'}
+          </a>
+        </p>
+        {accountNote && (
+          <p role="status" data-testid="account-note" className="text-xs text-amber-200">
+            {accountNote}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={downloadAccountData}
+            disabled={accountBusy}
+            data-testid="account-export"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-sky-200/15 px-3 text-xs font-semibold text-sky-100 hover:bg-sky-200/25 disabled:opacity-40"
+          >
+            {accountBusy ? (
+              <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download aria-hidden="true" className="h-3.5 w-3.5" />
+            )}
+            <span>{fa ? 'دانلود داده‌های من (JSON)' : 'Download my data (JSON)'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmAccountDelete(true)}
+            disabled={accountBusy}
+            data-testid="account-delete"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-300/20 px-3 text-xs font-semibold text-rose-100 hover:bg-rose-300/30 disabled:opacity-40"
+          >
+            <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+            <span>{fa ? 'حذف کل حساب بی‌نام' : 'Delete my anonymous account'}</span>
+          </button>
+        </div>
+        {confirmAccountDelete && (
+          <div
+            role="dialog"
+            aria-label={fa ? 'حذف کل حساب بی‌نام' : 'Delete the anonymous account'}
+            data-testid="account-delete-confirm"
+            className="space-y-2 rounded-2xl border border-rose-300/35 bg-rose-400/10 p-3"
+          >
+            <p className="text-[11px] text-rose-50">
+              {fa
+                ? 'همهٔ گفت‌وگوها، پیام‌ها، پروفایل، پرونده‌ها و دسترسی‌های درمانگران این حساب حذف می‌شوند و این کار برگشت‌پذیر نیست.'
+                : 'Every conversation, message, profile, case record and therapist share of this account will be deleted. This cannot be undone.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={removeAccount}
+                disabled={accountBusy}
+                data-testid="account-delete-confirm-button"
+                className="min-h-[40px] rounded-xl bg-rose-200 px-3 text-xs font-semibold text-slate-950 hover:bg-white disabled:opacity-40"
+              >
+                {fa ? 'بله، حساب حذف شود' : 'Yes, delete it'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmAccountDelete(false)}
+                className="liquid-pill min-h-[40px] rounded-xl px-3 text-xs text-slate-100 hover:bg-white/15"
+              >
+                {fa ? 'انصراف' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       <div className="space-y-2 border-t border-white/10 pt-3">
         <button

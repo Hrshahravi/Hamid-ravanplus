@@ -857,6 +857,81 @@ async function handleAccount(
     return respond(200, { ok: true, profile: row ?? null }, origin, cookies);
   }
 
+  if (path === '/me/export' && method === 'GET') {
+    const [profile, conversations, messages, caseRows, shares] = await Promise.all([
+      db
+        .prepare(
+          'SELECT nickname, age_range, gender, marital_status, education, occupation, family, reason, goals, previous_treatment, medication, communication, updated_at FROM profiles WHERE user_id = ?',
+        )
+        .bind(user.id)
+        .first<Record<string, unknown>>(),
+      db
+        .prepare(
+          'SELECT id, room, title, created_at, updated_at FROM conversations WHERE user_id = ? ORDER BY updated_at DESC LIMIT 500',
+        )
+        .bind(user.id)
+        .all<Record<string, unknown>>(),
+      db
+        .prepare(
+          'SELECT id, conversation_id, sender, source, text, room, created_at FROM messages WHERE user_id = ? ORDER BY created_at LIMIT 5000',
+        )
+        .bind(user.id)
+        .all<Record<string, unknown>>(),
+      db
+        .prepare(
+          'SELECT id, version, created_at, source_message_count, user_reported, ai_interpretation, corrections, generated_by FROM case_summaries WHERE user_id = ? ORDER BY version DESC',
+        )
+        .bind(user.id)
+        .all<Record<string, unknown>>(),
+      db
+        .prepare(
+          `SELECT s.id AS id, s.therapist_id AS therapist_id, t.display_name AS therapist_name,
+                  s.summary_id AS summary_id, s.include_messages AS include_messages,
+                  s.granted_at AS granted_at, s.expires_at AS expires_at, s.revoked_at AS revoked_at
+           FROM case_shares s JOIN therapists t ON t.id = s.therapist_id
+           WHERE s.user_id = ? ORDER BY s.granted_at DESC LIMIT 500`,
+        )
+        .bind(user.id)
+        .all<Record<string, unknown>>(),
+    ]);
+    return respond(
+      200,
+      {
+        ok: true,
+        exportedAt: Date.now(),
+        profile: profile ?? null,
+        conversations: conversations.results ?? [],
+        messages: messages.results ?? [],
+        cases: (caseRows.results ?? []).map((row) => caseFromRow(row as never)),
+        shares: shares.results ?? [],
+      },
+      origin,
+      cookies,
+    );
+  }
+
+  if (path === '/me/account' && method === 'DELETE') {
+    const shareRows = await db
+      .prepare('SELECT id FROM case_shares WHERE user_id = ?')
+      .bind(user.id)
+      .all<{ id: string }>();
+    for (const share of shareRows.results ?? []) {
+      await db.prepare('DELETE FROM share_access_log WHERE share_id = ?').bind(share.id).run();
+    }
+    await db.prepare('DELETE FROM case_shares WHERE user_id = ?').bind(user.id).run();
+    await db.prepare('DELETE FROM case_summaries WHERE user_id = ?').bind(user.id).run();
+    await db.prepare('DELETE FROM messages WHERE user_id = ?').bind(user.id).run();
+    await db.prepare('DELETE FROM conversations WHERE user_id = ?').bind(user.id).run();
+    await db.prepare('DELETE FROM profiles WHERE user_id = ?').bind(user.id).run();
+    await db
+      .prepare('DELETE FROM account_merges WHERE anonymous_id = ? OR user_id = ?')
+      .bind(user.id, user.id)
+      .run();
+    await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();
+    await db.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run();
+    return respond(200, { ok: true }, origin, [clearSessionCookie()]);
+  }
+
   if (path === '/me/profile' && method === 'PATCH') {
     const body = await readJson(request);
     if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin, cookies);

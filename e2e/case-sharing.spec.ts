@@ -81,6 +81,26 @@ test('a case file is corrected, shared only with consent, read by its therapist 
       await json(200, { ok: true, saved: Object.keys(body) });
       return;
     }
+    if (url.pathname === '/me/export' && method === 'GET') {
+      await json(200, {
+        ok: true,
+        exportedAt: Date.now(),
+        profile: Object.keys(profile).length > 0 ? profile : null,
+        conversations: [],
+        messages: [],
+        cases: record ? [record] : [],
+        shares,
+      });
+      return;
+    }
+    if (url.pathname === '/me/account' && method === 'DELETE') {
+      profile = {};
+      record = null;
+      shares = [];
+      sharedMessages = [];
+      await json(200, { ok: true });
+      return;
+    }
     if (url.pathname === '/me/case' && method === 'GET') {
       await json(200, {
         ok: true,
@@ -224,6 +244,12 @@ test('a case file is corrected, shared only with consent, read by its therapist 
   await page.getByTestId('case-save-correction').click();
   await expect(page.getByTestId('case-saved-correction')).toContainText('فقط شب‌ها بیدارم');
 
+  // The printable summary export is generated on the device.
+  const caseDownload = page.waitForEvent('download');
+  await page.getByTestId('case-export').click();
+  await caseDownload;
+  await expect(page.getByTestId('case-note')).toContainText('فایل قابل چاپ');
+
   // Sharing needs a chosen therapist and explicit consent; messages are optional.
   await page.getByTestId('case-therapist').selectOption('hatami');
   await page.getByTestId('case-include-messages').check();
@@ -261,6 +287,17 @@ test('a case file is corrected, shared only with consent, read by its therapist 
   await page.getByTestId('case-delete-confirm-button').click();
   await expect(page.getByTestId('case-empty')).toBeVisible();
   await expect(page.getByTestId('case-shares')).toHaveCount(0);
+
+  // The anonymous account can download its data and then delete the account.
+  const accountDownload = page.waitForEvent('download');
+  await page.getByTestId('account-export').click();
+  await accountDownload;
+  await expect(page.getByTestId('account-note')).toContainText('دانلود شد');
+  await page.getByTestId('account-delete').click();
+  await expect(page.getByTestId('account-delete-confirm')).toBeVisible();
+  await page.getByTestId('account-delete-confirm-button').click();
+  await expect(page.getByTestId('account-note')).toContainText('حساب بی‌نام و همهٔ داده‌های آن حذف شد');
+  await expect(page.getByTestId('profile-nickname')).toHaveValue('');
 
   expect(errors).toEqual([]);
 });

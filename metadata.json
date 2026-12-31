@@ -1,6 +1,6 @@
 {
-  "name": "MindSync Global",
-  "description": "Global spatial mental health sanctuary, clinical pathways explorer, empathetic AI companion, and community support network.",
+  "name": "RavanPlus",
+  "description": "Persian-first mental health companion, calming rooms, psychological education, and the Binesh Novin therapist directory.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_AI_GATEWAY"]
 }

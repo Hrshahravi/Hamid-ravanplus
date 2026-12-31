@@ -51,6 +51,8 @@ export function accountProblem(problem: string, fa: boolean): string {
     [/access code/i, 'کد دسترسی درمانگر پذیرفته نشد.'],
     [/therapist session is required/i, 'ورود درمانگر لازم است.'],
     [/Too many requests|Too many access-code attempts/i, 'درخواست‌ها زیاد بود؛ کمی بعد دوباره تلاش کنید.'],
+    [/clinic token is required/i, 'توکن کلینیک لازم است یا پذیرفته نشد.'],
+    [/clinic contact key is not configured/i, 'کلید تماس کلینیک روی این نسخه تنظیم نشده است.'],
     [/no messages of the visitor/i, 'هنوز پیام نوشته‌شده‌ای برای ساختن خلاصه نیست.'],
     [/model (could not be reached|answered with nothing)/i, 'مدل در این لحظه پاسخ نداد؛ دوباره تلاش کنید.'],
     [/No such endpoint/i, 'این سرویس در این نسخه در دسترس نیست.'],
@@ -131,6 +133,25 @@ export function deleteConversation(conversationId: string): Promise<AccountResul
 
 export function loadProfile(): Promise<AccountResult<{ profile: Record<string, string> | null }>> {
   return call('/me/profile', { method: 'GET' });
+}
+
+export interface AccountExport {
+  exportedAt: number;
+  profile: Record<string, string> | null;
+  conversations: { id: string; room: string | null; title?: string | null; created_at?: number; updated_at?: number }[];
+  messages: StoredMessage[];
+  cases: CaseRecordView[];
+  shares: ShareRow[];
+}
+
+/** Every record this anonymous account owns, for the visitor's own download. */
+export function exportAccountData(): Promise<AccountResult<AccountExport>> {
+  return call('/me/export', { method: 'GET' });
+}
+
+/** Deletes this anonymous account and every conversation, case, share and profile it owns. */
+export function deleteAccount(): Promise<AccountResult<{}>> {
+  return call('/me/account', { method: 'DELETE' });
 }
 
 export function saveProfile(

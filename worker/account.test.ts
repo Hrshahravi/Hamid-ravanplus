@@ -894,6 +894,93 @@ test('case summaries, corrections, consent sharing and therapist revocation are 
   assert.ok(((await aCaseStill.json()) as { record?: unknown }).record);
 });
 
+test('account export and deletion are owner-scoped and remove every record of the account', async (t) => {
+  stubPetros(t, () => jsonAnswer('پاسخ آزمایشی'));
+  const { sqlite, db } = database();
+  const env = envWith(db);
+  const a = await makeSession(db, sqlite, '198.51.100.9');
+  const b = await makeSession(db, sqlite, '198.51.100.10');
+
+  await worker.fetch(
+    new Request('https://worker.test/me/profile', {
+      method: 'PATCH',
+      headers: { cookie: a.cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ nickname: 'مهتاب', goals: 'خواب بهتر' }),
+    }),
+    env,
+  );
+  await chatAs(env, a.cookie, { message: 'پیام خصوصی من', room: 'individual-therapy' }, '198.51.104.1');
+  await chatAs(env, b.cookie, { message: 'پیام کاربر دیگر', room: 'trauma-grief' }, '198.51.104.2');
+  const summary = await worker.fetch(
+    new Request('https://worker.test/me/case/summary', {
+      method: 'POST',
+      headers: { cookie: a.cookie },
+    }),
+    env,
+  );
+  assert.equal(summary.status, 200);
+
+  const exported = await worker.fetch(
+    new Request('https://worker.test/me/export', { headers: { cookie: a.cookie } }),
+    env,
+  );
+  assert.equal(exported.status, 200);
+  const exportBody = (await exported.json()) as {
+    profile?: { nickname?: string } | null;
+    conversations?: unknown[];
+    messages?: { text: string }[];
+    cases?: unknown[];
+  };
+  assert.equal(exportBody.profile?.nickname, 'مهتاب');
+  assert.equal(exportBody.conversations?.length, 1);
+  assert.equal(exportBody.messages?.length, 2);
+  assert.equal(exportBody.messages?.[0].text, 'پیام خصوصی من');
+  assert.equal(exportBody.cases?.length, 1);
+
+  const exportedB = await worker.fetch(
+    new Request('https://worker.test/me/export', { headers: { cookie: b.cookie } }),
+    env,
+  );
+  const exportBodyB = (await exportedB.json()) as { messages?: { text: string }[] };
+  assert.equal(exportBodyB.messages?.length, 2);
+  assert.equal(exportBodyB.messages?.[1].text, 'پاسخ آزمایشی');
+  assert.equal(exportBody.messages?.some((message) => message.text === 'پیام کاربر دیگر'), false);
+
+  const deleted = await worker.fetch(
+    new Request('https://worker.test/me/account', {
+      method: 'DELETE',
+      headers: { cookie: a.cookie },
+    }),
+    env,
+  );
+  assert.equal(deleted.status, 200);
+  assert.match(deleted.headers.get('set-cookie') ?? '', /rp_session=;.*Max-Age=0/);
+
+  for (const table of ['profiles', 'conversations', 'messages', 'case_summaries', 'sessions']) {
+    const row = sqlite
+      .prepare(`SELECT COUNT(*) AS count FROM ${table} WHERE user_id = ?`)
+      .get(a.userId) as { count: number };
+    assert.equal(Number(row.count), 0, `${table} has no row for deleted account`);
+  }
+  const oldUser = sqlite.prepare('SELECT id FROM users WHERE id = ?').get(a.userId);
+  assert.equal(oldUser, undefined);
+  const oldCookie = await worker.fetch(
+    new Request('https://worker.test/me/profile', { headers: { cookie: a.cookie } }),
+    env,
+  );
+  assert.equal(oldCookie.status, 401);
+
+  const bProfile = await worker.fetch(
+    new Request('https://worker.test/me/profile', { headers: { cookie: b.cookie } }),
+    env,
+  );
+  assert.equal(bProfile.status, 200);
+  const bMessages = sqlite
+    .prepare('SELECT COUNT(*) AS count FROM messages WHERE user_id = ?')
+    .get(b.userId) as { count: number };
+  assert.equal(Number(bMessages.count), 2);
+});
+
 test('the optional Google merge only works for the anonymous session that owns it', async () => {
   const { sqlite, db } = database();
   const env = envWith(db);

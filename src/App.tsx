@@ -8,6 +8,8 @@ import { ReminderBanner } from './components/DailyCheckIn';
 import { PathwaysExplorer } from './components/PathwaysExplorer';
 import { StoryboardDrawer } from './components/StoryboardDrawer';
 import { TopNav } from './components/TopNav';
+import { TrustCenter } from './components/TrustCenter';
+import { ClinicRequestsPanel } from './components/ClinicRequestsPanel';
 import { ImmersiveSanctuary } from './three/ImmersiveSanctuary';
 import { ROOMS } from './three/rooms/roomsData';
 import { chatHash, hashFor, parseHash } from './routing';
@@ -771,7 +773,7 @@ export default function App() {
         own, the chat page has the doctor's hologram, and the Hamdeli Network
         renders its own 3D meditation world, so those use the 2D backdrop.
       */}
-      {activeScreen === 'rooms' || chatOpen || activeScreen === 'community' || activeScreen === 'consult' ? (
+      {activeScreen === 'rooms' || chatOpen || activeScreen === 'community' || activeScreen === 'consult' || activeScreen === 'trust' || activeScreen === 'clinic' ? (
         <AmbientBackdrop />
       ) : (
         <ImmersiveSanctuary breathing={breathingActive} breathingElapsed={breathingElapsed} />
@@ -975,12 +977,26 @@ export default function App() {
         {!chatOpen && activeScreen === 'rooms' && (
           <RoomsExperience lang={lang} onOpenChat={handleOpenRoomChat} />
         )}
+        {!chatOpen && activeScreen === 'trust' && <TrustCenter lang={lang} />}
+        {!chatOpen && activeScreen === 'clinic' && <ClinicRequestsPanel lang={lang} />}
       </main>
 
       <footer className="relative z-10 mx-auto max-w-[1360px] border-t border-white/10 px-4 py-5 text-xs text-slate-400 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <p>{footerStrings.tagline}</p>
           <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="#/trust"
+              className="liquid-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-slate-200 hover:bg-white/15"
+            >
+              <span>{lang === 'fa' ? 'اعتماد و حریم خصوصی' : 'Trust & privacy'}</span>
+            </a>
+            <a
+              href="#/clinic"
+              className="liquid-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-slate-200 hover:bg-white/15"
+            >
+              <span>{lang === 'fa' ? 'درگاه کلینیک' : 'Clinic portal'}</span>
+            </a>
             <button
               type="button"
               onClick={() => setStoryboardOpen(true)}

@@ -185,7 +185,7 @@ export interface UiDictionary {
 
 export const UI_STRINGS: Record<LocaleCode, UiDictionary> = {
   en: {
-    brandName: 'MindSync Global',
+    brandName: 'RavanPlus',
     nav: {
       calmHub: 'Calm Hub',
       pathways: 'Pathways',
@@ -196,7 +196,7 @@ export const UI_STRINGS: Record<LocaleCode, UiDictionary> = {
       languageShort: 'فارسی',
     },
     footer: {
-      tagline: 'MindSync Global · Calm spatial care & peer warmth',
+      tagline: 'RavanPlus · Persian-first calm care & a path to real psychologists',
       openStoryboard: 'Open Storyboard',
     },
     calmHub: {
@@ -432,7 +432,7 @@ export const UI_STRINGS: Record<LocaleCode, UiDictionary> = {
     },
   },
   fa: {
-    brandName: 'مایندسینک گلوبال',
+    brandName: 'روان‌پلاس',
     nav: {
       calmHub: 'مرکز آرامش',
       pathways: 'مسیرهای درمانی',
@@ -443,7 +443,7 @@ export const UI_STRINGS: Record<LocaleCode, UiDictionary> = {
       languageShort: 'EN',
     },
     footer: {
-      tagline: 'مایندسینک گلوبال · مراقبت فضایی آرام و همدلی همگانی',
+      tagline: 'روان‌پلاس · مراقبت آرام فارسی و مسیر روشن به روان‌شناسان واقعی',
       openStoryboard: 'نمایش سفر کاربر',
     },
     calmHub: {
