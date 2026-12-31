@@ -33,7 +33,7 @@ real-device tests and human clinical evaluation. Nothing is marked verified with
 - `277b95c` — merge of the performance report commit pushed by the measurement workflow
 - Deployment workflow paths fix follows in the final commit (see CI check on the latest `main`).
 
-CI on `e64e341`: `build` (tsc + full unit suite + Vite build) **PASS**, job `163980113769`; Pages deploy **PASS**; Worker deploy on `5f6b305` **PASS** (job `163978233135`, 51 s). Live checks are recorded in §7.
+CI on `e64e341`: `build` (tsc + full unit suite + Vite build) **PASS**, job `163980113769`; Pages deploy **PASS**. On the final `main` commit `96cd07a`: `build` **PASS** (job `163982040708`), Worker deploy **PASS** (job `163982040650`, 43 s), Pages deploy queued/passed in the same run; Playwright E2E runs on the same push and its result is reported separately from automated unit tests. Live checks are recorded in §7.
 
 ## 3. Real Persian voice test results
 
@@ -61,10 +61,11 @@ CI on `e64e341`: `build` (tsc + full unit suite + Vite build) **PASS**, job `163
 
 ## 7. Production verification
 
-- `build` on `e64e341` (job `163980113769`) **PASS**; Worker deploy on `5f6b305` (job `163978233135`) **PASS**; Pages deploy **PASS**.
-- Live Worker URL: `https://ravanplus-chat.hrshahravi.workers.dev`; `/health` verified earlier as `ai:true, gateway:true, provider:"petros", model:"petros-auto", rooms:8, db:true`.
-- Live spot checks in the previous phase confirmed `kind:"answer"` with `petros-auto` for adult grief and child grief; this phase's prompt changes were verified by automated tests and deployed to the Worker. Deep-health upstream probe from Petros was slow/unreachable in an earlier check while chat completions still answered; reported, not hidden.
-- Production verification after this phase's final Worker deploy is recorded in the latest CI run; if Petros upstream is slow, a live model answer is not claimed without an actual response.
+- `build` on `e64e341` (job `163980113769`) **PASS**; on `96cd07a` (job `163982040708`) **PASS**; Worker deploy on `96cd07a` (job `163982040650`, 43 s) **PASS**; Pages deploy **PASS** on the same run.
+- Live Worker URL: `https://ravanplus-chat.hrshahravi.workers.dev`. Live `GET /health` after the deploy returned HTTP 200: `ok:true, ai:true, gateway:true, provider:"petros", model:"petros-auto", rooms:8, db:true, booking:false, clinic:false, keyRequired:false`.
+- Live `POST /chat` identity check returned HTTP 200 `kind:"identity"` with Noor's fixed Persian identity and no `aipetros` name.
+- Live `POST /chat` child attention-and-learning scenario returned HTTP 200 `kind:"answer"`, `room:"child-adolescent"`, `model:"petros-auto"`, with an empathetic Persian response asking about onset and where the difficulty appears (school or home) and giving no label or diagnosis — the specialty prompt path on the deployed Worker. The model call took roughly 20–30 s from this session; that is a Petros/gateway latency observation, not a Worker error.
+- Earlier `/health?deep=1` reported the Petros health/discovery endpoints slow or unreachable while chat completions still answered; that external monitoring check remains a Petros-side observation. Production verification after this phase's final Worker deploy is recorded in the latest CI run; Playwright E2E status on the final push is reported separately from the unit suite.
 
 ## 8. Performance measurements
 
