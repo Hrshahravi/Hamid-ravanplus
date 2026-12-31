@@ -72,7 +72,7 @@ export interface StoredHistoryRow {
  */
 export function chronologicalHistoryFromRows(
   rows: readonly StoredHistoryRow[] | null | undefined,
-): Message[] {
+): { role: 'user' | 'assistant'; content: string }[] {
   if (!Array.isArray(rows)) return [];
   return rows
     .slice()
