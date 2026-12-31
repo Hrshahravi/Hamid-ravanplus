@@ -924,8 +924,9 @@ async function handleAccount(
     return respond(200, { ok: true, messages: rows.results ?? [] }, origin, cookies);
   }
 
-  if (messageMatch && method === 'DELETE') {
-    const conversationId = messageMatch[1];
+  const conversationDeleteMatch = /^\/me\/conversations\/([A-Za-z0-9_-]+)(?:\/messages)?$/.exec(path);
+  if (conversationDeleteMatch && method === 'DELETE') {
+    const conversationId = conversationDeleteMatch[1];
     const owned = await db
       .prepare('SELECT id FROM conversations WHERE id = ? AND user_id = ?')
       .bind(conversationId, user.id)
