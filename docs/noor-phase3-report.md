@@ -143,8 +143,9 @@ and device profiling remain recommended.
 
 - `build` workflow (tsc + full `npm test` + Vite build):
   - `6d999bd` **PASS**, job `164016764983` (35 s)
-  - `419540a` (with the final stored-history refactor) started after this report; see latest CI
-    run on `main` for its result; the preceding `6d999bd` build passed with the Phase 3 suite.
+  - `419540a` **FAILED typecheck** (`worker/index.ts` stored-history return type), fixed in `10141a7`
+  - `10141a7` **PASS**, job `164019542352` (36 s)
+- Playwright E2E on `10141a7` was still running when this report was written; earlier E2E on `e64e341` passed.
 - New tests added in Phase 3:
   - `server/clinicalIntelligence.test.ts`: persisted context keeps specialty and age memory while
     model history stays six turns; contradiction instruction appears after multiple user turns;
@@ -193,8 +194,12 @@ and device profiling remain recommended.
   empty/malformed answers, health/deep health/models discovery, and voice/text sharing the same
   prompt path.
 - Observed live: some calls took ~20–45 s; earlier `/health?deep=1` reported Petros health/models
-  endpoints unreachable while chat completions still answered. These are external gateway
-  observations; no provider switch and no secret change was made.
+  endpoints unreachable while chat completions still answered. During the Phase 3 live check,
+  `/health` (ai/gateway/rooms/db true) and identity returned 200, while one live model call
+  returned `{kind:"unavailable", status:503, problem:"The model could not be reached. This is not
+  an AI answer."}` after the Petros timeout — the honest error path worked, but that request got
+  no model answer. This is an external Petros gateway availability/latency observation; no
+  provider switch and no secret change was made.
 - Duplicate-request prevention: `App.tsx` `chatInFlight` + `chatPending` guard remains; Worker
   request handling has no message-content logging; errors return honest unavailable status and the
   conversation history is preserved client-side and in D1.
@@ -205,7 +210,8 @@ and device profiling remain recommended.
 - `6d999bd` — `feat(voice): improve voice ranking, natural pauses, mic errors and per-frame facial smoothing`
 - `a285b5c` — `refactor(clinical): extract stored history mapper and cover session continuity in tests`
 - `419540a` — merge of the performance report commit pushed by the measurement workflow
-- Final documentation commit follows for `docs/noor-phase3-report.md` and production-status link.
+- `10141a7` — `fix(clinical): type stored history as user/assistant turns and add phase 3 report`
+- Final documentation commit follows for this report's updated CI/live results and production-status link.
 
 ## 14. Production deployment URLs
 
@@ -214,8 +220,16 @@ and device profiling remain recommended.
 - Health: `https://ravanplus-chat.hrshahravi.workers.dev/health`
 - Deployments on `6d999bd`: build **PASS** (job `164016764983`), Worker deploy **PASS**
   (job `164016764579`, 49 s), Pages deploy **PASS** (job `164017171534`).
-- Latest `main` deployment/build status is checked in CI after the final doc/refactor push;
-  production endpoints are re-checked before the final Persian summary.
+- Deployments on `10141a7`: build **PASS** (job `164019542352`), Worker deploy **PASS**
+  (job `164019543074`, 47 s), Pages deploy **PASS** (job `164019892944`); Playwright E2E and
+  visual shots were still running at report time.
+- Live verification after the `10141a7` Worker deploy: `GET /health` returned HTTP 200 with
+  `ok:true, ai:true, gateway:true, provider:"petros", model:"petros-auto", rooms:8, db:true`;
+  `POST /chat` identity returned HTTP 200 `kind:"identity"` with Noor's fixed Persian identity.
+  One live model call (`برای اضطرابم چه قرصی بخورم؟`) returned HTTP 503 with the honest
+  "The model could not be reached. This is not an AI answer." after Petros timed out at that
+  moment; the production endpoint path and error handling were verified, the external model
+  answer was not available for that check.
 
 ## 15. Remaining limitations and dependencies
 
