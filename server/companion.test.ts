@@ -392,9 +392,10 @@ test('the OpenAI-compatible request body and response readers are shared with th
 
 test('Noor answers identity questions locally, in both languages, before the gateway', async () => {
   let called = false;
-  const fetcher = (async () => {
+  const inner = answerWith('should not be called');
+  const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
     called = true;
-    return answerWith('should not be called');
+    return inner(input, init);
   }) as typeof fetch;
 
   for (const prompt of ['کی هستی؟', 'اسمت چیه؟', 'شما کی هستید؟']) {

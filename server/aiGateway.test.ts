@@ -379,7 +379,7 @@ test('health monitoring reads GET /health on the Petros origin', async () => {
     }) as typeof fetch,
   });
   assert.equal(down.ok, false);
-  if (!down.ok) assert.match(down.problem, /health check could not be reached/);
+  if (!down.ok) assert.match(down.problem ?? '', /health check could not be reached/);
 });
 
 test('cancelling through the external signal stops the gateway request', async () => {

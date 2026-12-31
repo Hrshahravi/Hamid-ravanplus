@@ -235,8 +235,10 @@ export async function sendChatMessage(options: {
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
       let streamed = '';
-      let finalPayload: Record<string, unknown> | null = null;
-      let errorPayload: Record<string, unknown> | null = null;
+      const streamState: {
+        final: Record<string, unknown> | null;
+        error: Record<string, unknown> | null;
+      } = { final: null, error: null };
 
       const handleLine = (rawLine: string) => {
         const line = rawLine.trim();
@@ -262,12 +264,12 @@ export async function sendChatMessage(options: {
           return;
         }
         if (record.type === 'message' || record.type === 'done') {
-          finalPayload = record;
+          streamState.final = record;
           if (typeof record.text === 'string' && record.type === 'done') streamed = record.text;
           return;
         }
         if (record.type === 'error') {
-          errorPayload = record;
+          streamState.error = record;
         }
       };
 
@@ -287,10 +289,12 @@ export async function sendChatMessage(options: {
       if (buffer.trim()) handleLine(buffer);
 
       if (cancelled) return { kind: 'cancelled' };
+      const errorPayload = streamState.error;
       if (errorPayload) {
         const retryable = errorPayload.kind === 'unavailable';
         return { kind: 'error', problem: problem(retryable ? 'unavailable' : 'status', fa), retryable };
       }
+      const finalPayload = streamState.final;
       if (finalPayload) return outcomeFromPayload(finalPayload, fa, streamed);
       if (streamed.trim()) {
         return { kind: 'answer', text: streamed.trim(), room: options.room ?? null };
