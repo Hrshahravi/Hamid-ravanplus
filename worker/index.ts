@@ -50,6 +50,7 @@ import {
 } from '../server/aiGateway.ts';
 import { screen, screenResponse } from '../server/governance.ts';
 import { chronologicalHistoryFromRows } from '../server/sessionState.ts';
+import { readTtsConfig, synthesizeSpeech, ttsStatus, TTS_MAX_TEXT } from '../server/tts.ts';
 import { ROOM_IDS } from '../server/rooms.ts';
 import {
   OAUTH_STATE_COOKIE,
@@ -109,6 +110,13 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   CLINIC_API_TOKEN?: string;
   CLINIC_CONTACT_KEY?: string;
+  TTS_PROVIDER_URL?: string;
+  TTS_PROVIDER_PATH?: string;
+  TTS_MODEL?: string;
+  TTS_VOICE_FA?: string;
+  TTS_VOICE_EN?: string;
+  TTS_API_KEY?: string;
+  TTS_RESPONSE_FORMAT?: string;
 }
 
 const MAX_BODY_BYTES = 8 * 1024;
@@ -376,6 +384,85 @@ const randomBookingReference = (): string => {
   const value = crypto.getRandomValues(new Uint32Array(1))[0] % 9000;
   return `RP-${new Date().getFullYear()}-${1000 + value}`;
 };
+
+/**
+ * The server voice route: a provider-independent TTS adapter.
+ *
+ * GET /tts/status reports only whether a voice is configured; POST /tts
+ * synthesizes one short sentence and returns audio bytes with CORS headers.
+ * Without configured provider settings the route answers 503 honestly and the
+ * app keeps the written answer and falls back to the browser voice.
+ */
+async function handleTts(
+  request: Request,
+  env: Env,
+  origin: string,
+  url: URL,
+): Promise<Response> {
+  const config = readTtsConfig(env);
+  if (request.method === 'GET' && url.pathname === '/tts/status') {
+    return respond(200, ttsStatus(config), origin);
+  }
+  if (request.method !== 'POST' || url.pathname !== '/tts') {
+    return respond(404, { ok: false, kind: 'invalid', problem: 'No such endpoint.' }, origin);
+  }
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  if (!allow(`tts:${ip}`, 30)) {
+    return respond(
+      429,
+      { ok: false, kind: 'rate-limited', problem: 'Too many speech requests from this address. Try again later.' },
+      origin,
+    );
+  }
+  if (!config) {
+    return respond(
+      503,
+      {
+        ok: false,
+        kind: 'not-configured',
+        problem: 'The server Persian voice is not configured on this deployment.',
+      },
+      origin,
+    );
+  }
+  const body = await readJson(request);
+  if (!body.ok) {
+    return respond(body.status, { ok: false, kind: 'invalid', problem: body.problem }, origin);
+  }
+  const text = typeof body.record.text === 'string' ? body.record.text.trim() : '';
+  const lang = body.record.lang === 'en' ? 'en' : 'fa';
+  if (!text) {
+    return respond(422, { ok: false, kind: 'invalid', problem: 'A short text is required.' }, origin);
+  }
+  if (text.length > TTS_MAX_TEXT) {
+    return respond(
+      422,
+      { ok: false, kind: 'invalid', problem: `The text must be at most ${TTS_MAX_TEXT} characters.` },
+      origin,
+    );
+  }
+  const result = await synthesizeSpeech(config, text, lang);
+  if (!result.ok) {
+    const status =
+      result.kind === 'not-configured'
+        ? 503
+        : result.kind === 'timeout'
+          ? 504
+          : result.kind === 'empty'
+            ? 502
+            : result.kind === 'cancelled'
+              ? 499
+              : 502;
+    return respond(status, { ok: false, kind: result.kind, problem: result.problem }, origin);
+  }
+  const audio = result.audio;
+  const audioBuffer = audio.buffer.slice(
+    audio.byteOffset,
+    audio.byteOffset + audio.byteLength,
+  ) as ArrayBuffer;
+  const headers = new Headers({ 'content-type': result.contentType, ...cors(origin) });
+  return new Response(audioBuffer, { status: 200, headers });
+}
 
 /**
  * The clinic's booking endpoints, on the same Worker and database.
@@ -1325,6 +1412,7 @@ export default {
         google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
         booking: Boolean(env.DB && env.CLINIC_CONTACT_KEY),
         clinic: Boolean(env.CLINIC_API_TOKEN),
+        tts: Boolean(readTtsConfig(env)),
       };
       const deep = url.searchParams.get('deep') === '1' || url.searchParams.get('check') === 'gateway';
       if (deep) {
@@ -1371,6 +1459,10 @@ export default {
         { ok: true, provider: 'petros', defaultModel: model, models: discovered.models },
         origin,
       );
+    }
+
+    if (url.pathname === '/tts' || url.pathname === '/tts/status') {
+      return handleTts(request, env, origin, url);
     }
 
     if (url.pathname.startsWith('/api/requests')) {

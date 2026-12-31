@@ -177,10 +177,10 @@ export function CompanionChatPage({
     if (!voiceOut || !lastAnswerId) return;
     if (spokenId.current === lastAnswerId) return;
     spokenId.current = lastAnswerId;
-    if (synthesisSupported && lastAnswerText) {
+    if (voice.canSpeak && lastAnswerText) {
       speak(lastAnswerText, { onEnd: () => autoListenRef.current() });
     }
-  }, [voiceOut, lastAnswerId, lastAnswerText, synthesisSupported, speak]);
+  }, [voiceOut, lastAnswerId, lastAnswerText, voice.canSpeak, speak]);
 
   // While the answer is in flight the speaker and the microphone are closed.
   useEffect(() => {
@@ -264,7 +264,7 @@ export function CompanionChatPage({
   const handleToggleHandsFree = () => {
     const next = !handsFree;
     setHandsFree(next);
-    if (next && !voiceOut && synthesisSupported && !voice.missingVoice) {
+    if (next && !voiceOut && voice.canSpeak) {
       spokenId.current = null;
       setVoiceOut(true);
     }
@@ -276,8 +276,8 @@ export function CompanionChatPage({
       setVoiceOut(false);
       return;
     }
-    // A device with no voice for this language does not read it in another one.
-    if (voice.missingVoice) return;
+    // A device with no Persian voice and no server voice does not read it in another language.
+    if (!voice.canSpeak) return;
     setVoiceOut(true);
     // Turning the speaker on reads the answer already on screen.
     spokenId.current = null;
@@ -299,8 +299,10 @@ export function CompanionChatPage({
       ? fa
         ? `شنیده شد: ${voice.interim}`
         : `Heard: ${voice.interim}`
-      : voice.missingVoice
-        ? missingVoiceNote(lang)
+      : voice.ttsProblem
+        ? voice.ttsProblem
+        : voice.missingVoice
+          ? missingVoiceNote(lang)
         : !voice.recognitionSupported
           ? voiceProblem('unsupported', lang)
           : voice.listening
@@ -491,7 +493,7 @@ export function CompanionChatPage({
               <button
                 type="button"
                 onClick={handleToggleVoiceOut}
-                disabled={!synthesisSupported || voice.missingVoice}
+                disabled={!voice.canSpeak}
                 aria-pressed={voiceOut}
                 data-testid="voice-output"
                 className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium ${
@@ -518,7 +520,7 @@ export function CompanionChatPage({
               <button
                 type="button"
                 onClick={handleToggleHandsFree}
-                disabled={!voice.recognitionSupported || !synthesisSupported || voice.missingVoice}
+                disabled={!voice.recognitionSupported || !voice.canSpeak}
                 aria-pressed={handsFree}
                 data-testid="voice-hands-free"
                 className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium ${

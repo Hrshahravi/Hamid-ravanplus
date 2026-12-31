@@ -4,7 +4,9 @@ import {
   AudioMouthDriver,
   SpeechActivityTracker,
   brightnessOf,
+  poseToViseme,
   rmsOf,
+  type MouthPose,
 } from './audioLipSync.ts';
 
 function sine(frequency: number, amplitude: number, sampleRate = 16000, length = 1024): Float32Array {
@@ -91,4 +93,23 @@ test('speech activity stays open only while events keep arriving and stops at on
   tracker.onSpeech(2000);
   tracker.stop();
   assert.equal(tracker.isSpeaking(2010), false);
+});
+
+test('a real-audio pose maps to the strongest mouth shape and closes on silence', () => {
+  const base: MouthPose = {
+    jaw: 0,
+    aa: 0,
+    E: 0,
+    I: 0,
+    O: 0,
+    U: 0,
+    energy: 0,
+    speaking: false,
+  };
+  assert.equal(poseToViseme(base), 'rest');
+  assert.equal(poseToViseme({ ...base, jaw: 0.4, speaking: true, energy: 0.5, aa: 0.6 }), 'aa');
+  assert.equal(poseToViseme({ ...base, jaw: 0.3, speaking: true, energy: 0.4, O: 0.5, aa: 0.1 }), 'O');
+  assert.equal(poseToViseme({ ...base, jaw: 0.25, speaking: true, energy: 0.3, I: 0.4 }), 'I');
+  // A quiet, closed mouth never moves even if a stale shape value is left.
+  assert.equal(poseToViseme({ ...base, aa: 0.5, speaking: false, energy: 0.01 }), 'rest');
 });

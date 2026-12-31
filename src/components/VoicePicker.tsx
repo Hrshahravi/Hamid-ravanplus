@@ -11,6 +11,20 @@ import type { SpeechVoiceApi } from '../voice/useSpeechVoice';
  */
 export function VoicePicker({ lang, voice }: { lang: LocaleCode; voice: SpeechVoiceApi }) {
   const fa = lang === 'fa';
+  if (voice.usingServerVoice) {
+    return (
+      <div className="space-y-1 border-t border-white/10 pt-2.5" data-testid="voice-picker-server">
+        <p className="text-[11px] font-medium text-emerald-200">
+          {fa ? 'صدای فارسی سرور کلینیک فعال است' : 'The clinic server Persian voice is active'}
+        </p>
+        <p className="text-[11px] leading-relaxed text-slate-400">
+          {fa
+            ? 'پاسخ‌ها با صدای فارسیِ سرور خوانده می‌شوند و به صدای نصب‌شده روی این دستگاه وابسته نیستند.'
+            : 'Answers are read with the server Persian voice, independent of voices installed on this device.'}
+        </p>
+      </div>
+    );
+  }
   if (!voice.synthesisSupported || voice.voices.length <= 1) return null;
   return (
     <div className="space-y-2 border-t border-white/10 pt-2.5" data-testid="voice-picker">

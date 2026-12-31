@@ -35,6 +35,7 @@ on:
       - 'server/knowledgeBase.ts'
       - 'server/sessionState.ts'
       - 'server/clinicalSafety.ts'
+      - 'server/tts.ts'
       - 'server/aiGateway.ts'
       - 'server/governance.ts'
       - 'server/conversation.ts'

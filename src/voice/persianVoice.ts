@@ -32,8 +32,9 @@ export function speechLocale(lang: LocaleCode): string {
  * the Persian answer in Bulgarian.
  */
 export function isPersianVoice(voice: VoiceLike): boolean {
+  const tag = voice.lang.trim().toLowerCase().replace(/_/g, '-');
   return (
-    /^fa(\b|-|$)/i.test(voice.lang) ||
+    /^(fa|fas|per|pes)(-|$)/.test(tag) ||
     /persian|farsi|فارسی|\bdari\b/i.test(voice.name)
   );
 }
@@ -46,11 +47,12 @@ export function isPersianVoice(voice: VoiceLike): boolean {
  * so instead of pretending the Persian was read in Persian.
  */
 export function pickVoice<T extends VoiceLike>(voices: readonly T[], locale: string): T | null {
-  const target = locale.toLowerCase();
+  const target = locale.toLowerCase().replace(/_/g, '-');
   const language = target.split('-')[0];
-  const exact = voices.find((voice) => voice.lang.toLowerCase() === target);
+  const tagOf = (voice: T) => voice.lang.trim().toLowerCase().replace(/_/g, '-');
+  const exact = voices.find((voice) => tagOf(voice) === target);
   if (exact) return exact;
-  const same = voices.find((voice) => voice.lang.toLowerCase().startsWith(language));
+  const same = voices.find((voice) => tagOf(voice).startsWith(language));
   if (same) return same;
   if (target === 'fa-ir') return voices.find(isPersianVoice) ?? null;
   return null;
@@ -63,9 +65,11 @@ export function pickVoice<T extends VoiceLike>(voices: readonly T[], locale: str
  * an empty list instead of a wrong-language voice.
  */
 export function voicesFor<T extends VoiceLike>(voices: readonly T[], locale: string): T[] {
-  const language = locale.toLowerCase().split('-')[0];
+  const language = locale.toLowerCase().replace(/_/g, '-').split('-')[0];
   if (language === 'fa') return voices.filter(isPersianVoice);
-  return voices.filter((voice) => voice.lang.toLowerCase().startsWith(language));
+  return voices.filter((voice) =>
+    voice.lang.trim().toLowerCase().replace(/_/g, '-').startsWith(language),
+  );
 }
 
 /**
@@ -75,10 +79,10 @@ export function voicesFor<T extends VoiceLike>(voices: readonly T[], locale: str
  * browser's own order is kept. No voice is invented.
  */
 export function rankVoicesFor<T extends VoiceLike>(voices: readonly T[], locale: string): T[] {
-  const target = locale.toLowerCase();
+  const target = locale.toLowerCase().replace(/_/g, '-');
   const language = target.split('-')[0];
   const tierOf = (voice: T): number => {
-    const tag = voice.lang.toLowerCase();
+    const tag = voice.lang.trim().toLowerCase().replace(/_/g, '-');
     if (tag === target) return 0;
     if (tag.startsWith(language)) return 1;
     if (language === 'fa' && isPersianVoice(voice)) return 1;
@@ -261,6 +265,18 @@ export function voiceProblem(code: string | undefined, lang: LocaleCode): string
 /** What the visitor is told when the device has no Persian voice to read with. */
 export function missingVoiceNote(lang: LocaleCode): string {
   return lang === 'fa'
-    ? 'این دستگاه صدای فارسی ندارد؛ خواندن با صدای پیش‌فرض مرورگر انجام می‌شود و ممکن است درست تلفظ نشود.'
-    : 'This device has no Persian voice; the answer is read with the browser default voice and may be pronounced incorrectly.';
+    ? 'این دستگاه صدای فارسی ندارد؛ پاسخ‌ها نوشته می‌مانند و با زبان دیگر خوانده نمی‌شوند. برای شنیدن، صدای فارسیِ دستگاه را نصب کنید یا صدای سرور کلینیک را فعال کنید.'
+    : 'This device has no Persian voice; answers stay written and are not read in another language. Install a Persian device voice or enable the clinic server voice.';
+}
+
+/** A server-voice generation failure is about speech only, never the AI answer. */
+export function ttsFailureNote(lang: LocaleCode, kind: 'generation' | 'playback' = 'generation'): string {
+  if (lang === 'fa') {
+    return kind === 'playback'
+      ? 'پخش صدای پاسخ ممکن نشد؛ پاسخ روی صفحه است و می‌توانید دوباره بخوانید بفرمایید.'
+      : 'صدای فارسی سرور در این لحظه در دسترس نیست؛ پاسخ نوشته می‌شود و گفت‌وگو ادامه دارد.';
+  }
+  return kind === 'playback'
+    ? 'The answer audio could not be played; the answer stays on screen and you can try again.'
+    : 'The server Persian voice is unavailable right now; the answer stays written and the conversation continues.';
 }

@@ -1,3 +1,5 @@
+import type { AvatarViseme } from './avatarVisemes';
+
 /*
  * Audio-driven mouth shapes for Noor.
  *
@@ -37,6 +39,32 @@ export const REST_POSE: MouthPose = {
   energy: 0,
   speaking: false,
 };
+
+/**
+ * The mouth shape for the avatar from one real-audio pose. The strongest vowel
+ * wins when it is clearly present; otherwise an open jaw uses the neutral open
+ * shape, and silence closes the mouth.
+ */
+export function poseToViseme(pose: MouthPose): AvatarViseme {
+  if (!pose.speaking && pose.jaw < 0.06 && pose.energy < 0.05) return 'rest';
+  const shapes: [AvatarViseme, number][] = [
+    ['aa', pose.aa],
+    ['E', pose.E],
+    ['I', pose.I],
+    ['O', pose.O],
+    ['U', pose.U],
+  ];
+  let best: AvatarViseme = 'rest';
+  let value = 0.08;
+  for (const [shape, level] of shapes) {
+    if (level > value) {
+      value = level;
+      best = shape;
+    }
+  }
+  if (best !== 'rest') return best;
+  return pose.jaw > 0.1 ? 'aa' : 'rest';
+}
 
 const clamp = (value: number, min = 0, max = 1): number =>
   Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : min;

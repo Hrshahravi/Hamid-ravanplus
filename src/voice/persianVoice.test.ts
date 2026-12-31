@@ -10,6 +10,7 @@ import {
   rankVoicesFor,
   speechLocale,
   splitForSpeech,
+  ttsFailureNote,
   voiceProblem,
   voicesFor,
 } from './persianVoice';
@@ -33,6 +34,23 @@ test('a voice is picked by tag before name, and never across languages', () => {
     pickVoice([{ name: 'Persian (Iran)', lang: '' }], 'fa-IR')?.name,
     'Persian (Iran)',
   );
+  // Underscore tags and ISO Persian codes are the same language.
+  for (const tag of ['fa_IR', 'fa', 'FAS-IR', 'pes-IR']) {
+    const voice = { name: 'Device', lang: tag };
+    assert.equal(isPersianVoice(voice), true, tag);
+    assert.equal(pickVoice([voice], 'fa-IR')?.name, 'Device', tag);
+    assert.equal(voicesFor([voice], 'fa-IR').length, 1, tag);
+  }
+});
+
+test('a missing Persian voice or server TTS failure stays a speech notice, not an AI failure', () => {
+  assert.match(missingVoiceNote('fa'), /صدای فارسی ندارد/);
+  assert.match(missingVoiceNote('en'), /no Persian voice/);
+  assert.match(missingVoiceNote('fa'), /صدای سرور/);
+  assert.match(ttsFailureNote('fa', 'generation'), /پاسخ نوشته می‌شود/);
+  assert.match(ttsFailureNote('fa', 'playback'), /پخش صدا/);
+  assert.match(ttsFailureNote('en', 'generation'), /answer stays written/);
+  assert.doesNotMatch(ttsFailureNote('fa'), /مدل|هوش مصنوعی/);
 });
 
 test('a device with no Persian voice gives null instead of an English voice', () => {

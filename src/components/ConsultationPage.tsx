@@ -155,10 +155,10 @@ export function ConsultationPage({
     if (!voiceOut || !lastAnswerId) return;
     if (spokenId.current === lastAnswerId) return;
     spokenId.current = lastAnswerId;
-    if (synthesisSupported && lastAnswerText) {
+    if (voice.canSpeak && lastAnswerText) {
       speak(lastAnswerText, { onEnd: () => autoListenRef.current() });
     }
-  }, [voiceOut, lastAnswerId, lastAnswerText, synthesisSupported, speak]);
+  }, [voiceOut, lastAnswerId, lastAnswerText, voice.canSpeak, speak]);
 
   useEffect(() => {
     if (!chatPending) return;
@@ -234,7 +234,7 @@ export function ConsultationPage({
   const toggleHandsFree = () => {
     const next = !handsFree;
     setHandsFree(next);
-    if (next && !voiceOut && synthesisSupported && !voice.missingVoice) {
+    if (next && !voiceOut && voice.canSpeak) {
       spokenId.current = null;
       setVoiceOut(true);
     }
@@ -246,7 +246,7 @@ export function ConsultationPage({
       setVoiceOut(false);
       return;
     }
-    if (voice.missingVoice) return;
+    if (!voice.canSpeak) return;
     setVoiceOut(true);
     spokenId.current = null;
   };
@@ -493,7 +493,7 @@ export function ConsultationPage({
               <button
                 type="button"
                 onClick={toggleVoiceOut}
-                disabled={!synthesisSupported || voice.missingVoice}
+                disabled={!voice.canSpeak}
                 aria-pressed={voiceOut}
                 aria-label={fa ? 'خواندن پاسخ با صدا' : 'Read answers aloud'}
                 className={`inline-flex h-12 min-w-[44px] items-center justify-center rounded-2xl px-3 ${
@@ -509,7 +509,7 @@ export function ConsultationPage({
               <button
                 type="button"
                 onClick={toggleHandsFree}
-                disabled={!voice.recognitionSupported || !synthesisSupported || voice.missingVoice}
+                disabled={!voice.recognitionSupported || !voice.canSpeak}
                 aria-pressed={handsFree}
                 aria-label={
                   handsFree
@@ -620,7 +620,7 @@ export function ConsultationPage({
               </div>
             </form>
 
-            {(voice.problem || voice.interim || voice.missingVoice) && (
+            {(voice.problem || voice.interim || voice.ttsProblem || voice.missingVoice) && (
               <p role="status" data-testid="consult-voice-status" className="text-[11px] text-amber-200">
                 {voice.problem
                   ? voice.problem
@@ -628,9 +628,11 @@ export function ConsultationPage({
                     ? fa
                       ? `شنیده شد: ${voice.interim}`
                       : `Heard: ${voice.interim}`
-                    : fa
-                      ? 'این دستگاه صدای فارسیِ مرورگر را ندارد؛ پاسخ‌ها نوشته می‌شوند.'
-                      : 'This device has no Persian browser voice; answers stay written.'}
+                    : voice.ttsProblem
+                      ? voice.ttsProblem
+                      : fa
+                        ? 'این دستگاه صدای فارسیِ مرورگر را ندارد؛ پاسخ‌ها نوشته می‌شوند.'
+                        : 'This device has no Persian browser voice; answers stay written.'}
               </p>
             )}
           </section>
