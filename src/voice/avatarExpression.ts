@@ -147,7 +147,8 @@ export function expressionTargets(expression: AvatarExpression): ExpressionTarge
  * Moves the face smoothly toward the next expression without a jump.
  * Each muscle group follows at its own calm speed; nothing overshoots.
  */
-export function approachExpressionTargets(
+export function approachExpressionTargetsInto(
+  out: ExpressionTargets,
   current: ExpressionTargets,
   goal: ExpressionTargets,
   deltaSeconds: number,
@@ -158,16 +159,23 @@ export function approachExpressionTargets(
     const value = from + (to - from) * a;
     return Math.max(0, Math.min(0.35, value));
   };
-  return {
-    smile: step(current.smile, goal.smile, 4),
-    browInnerUp: step(current.browInnerUp, goal.browInnerUp, 3),
-    browDown: step(current.browDown, goal.browDown, 3.2),
-    browOuterUp: step(current.browOuterUp, goal.browOuterUp, 3),
-    cheekSquint: step(current.cheekSquint, goal.cheekSquint, 3.6),
-    eyeWide: step(current.eyeWide, goal.eyeWide, 4),
-    mouthPress: step(current.mouthPress, goal.mouthPress, 4),
-    headTilt: step(current.headTilt, goal.headTilt, 2.4),
-  };
+  out.smile = step(current.smile, goal.smile, 4);
+  out.browInnerUp = step(current.browInnerUp, goal.browInnerUp, 3);
+  out.browDown = step(current.browDown, goal.browDown, 3.2);
+  out.browOuterUp = step(current.browOuterUp, goal.browOuterUp, 3);
+  out.cheekSquint = step(current.cheekSquint, goal.cheekSquint, 3.6);
+  out.eyeWide = step(current.eyeWide, goal.eyeWide, 4);
+  out.mouthPress = step(current.mouthPress, goal.mouthPress, 4);
+  out.headTilt = step(current.headTilt, goal.headTilt, 2.4);
+  return out;
+}
+
+export function approachExpressionTargets(
+  current: ExpressionTargets,
+  goal: ExpressionTargets,
+  deltaSeconds: number,
+): ExpressionTargets {
+  return approachExpressionTargetsInto({ ...current }, current, goal, deltaSeconds);
 }
 
 /** Blinking keeps a natural pace per expression, never a mechanical metronome. */

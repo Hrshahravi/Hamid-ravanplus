@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocaleCode } from '../types/mindsync';
-import { speechLocale, voiceProblem, missingVoiceNote, chosenVoice, voicesFor, readVoiceChoice, writeVoiceChoice, splitForSpeech } from './persianVoice';
+import { speechLocale, voiceProblem, missingVoiceNote, chosenVoice, voicesFor, rankVoicesFor, readVoiceChoice, writeVoiceChoice, splitForSpeech, pauseAfterChunk } from './persianVoice';
 import { visemeAtTime, visemeForBoundary, type AvatarViseme } from './avatarVisemes';
 import { SpeechActivityTracker } from './audioLipSync';
 
@@ -142,7 +142,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     const read = () => {
       const voices = synth.getVoices();
       setVoiceCount(voices.length);
-      setVoiceList(voicesFor(voices, locale).map((voice) => ({ name: voice.name, lang: voice.lang })));
+      setVoiceList(rankVoicesFor(voices, locale).map((voice) => ({ name: voice.name, lang: voice.lang })));
       setVoiceName(chosenVoice(voices, locale, preferredVoice.current)?.name ?? null);
     };
     read();
@@ -232,7 +232,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
        */
       const voices = synth.getVoices();
       setVoiceCount(voices.length);
-      setVoiceList(voicesFor(voices, locale).map((voice) => ({ name: voice.name, lang: voice.lang })));
+      setVoiceList(rankVoicesFor(voices, locale).map((voice) => ({ name: voice.name, lang: voice.lang })));
       const picked = chosenVoice(voices, locale, preferredVoice.current);
       setVoiceName(picked ? picked.name : null);
       if (!picked && voices.length > 0) {
@@ -254,7 +254,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
        * blind animation. When an engine fires no boundaries at all, the weighted
        * text clock takes over for that utterance only.
        */
-      const activity = new SpeechActivityTracker(620);
+      const activity = new SpeechActivityTracker(850);
 
       const speakChunk = (index: number) => {
         if (speechToken.current !== token) return;
@@ -305,7 +305,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
             // A short natural pause between spoken sentences.
             window.setTimeout(() => {
               if (speechToken.current === token) speakChunk(index + 1);
-            }, 120);
+            }, pauseAfterChunk(spokenText));
             return;
           }
           setSpeaking(false);

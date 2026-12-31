@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   EXPRESSION_TARGETS,
   approachExpressionTargets,
+  approachExpressionTargetsInto,
   blinkIntervalFor,
   expressionForTurn,
   expressionTargets,
@@ -80,6 +81,13 @@ test('expression transitions are smooth, monotonic, bounded and never overshoot'
   // A zero or invalid delta changes nothing.
   assert.deepEqual(approachExpressionTargets(goal, start, 0), goal);
   assert.deepEqual(approachExpressionTargets(goal, start, Number.NaN), goal);
+  // The in-place variant used per frame reuses one object and stays bounded.
+  const buffer = expressionTargets('neutral');
+  const same = approachExpressionTargetsInto(buffer, buffer, goal, 1 / 60);
+  assert.equal(same, buffer);
+  for (const value of Object.values(buffer)) {
+    assert.ok(Number.isFinite(value) && value >= 0 && value <= 0.35);
+  }
 });
 
 test('blinking and eye contact adapt softly to the expression', () => {

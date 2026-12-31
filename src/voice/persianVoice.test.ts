@@ -5,7 +5,9 @@ import {
   isPersianVoice,
   missingVoiceNote,
   parseVoiceChoice,
+  pauseAfterChunk,
   pickVoice,
+  rankVoicesFor,
   speechLocale,
   splitForSpeech,
   voiceProblem,
@@ -148,4 +150,45 @@ test('a long answer is read in calm pieces without losing or rewriting its words
   assert.ok(longPieces.length > 2);
   assert.equal(longPieces.join(' '), long);
   for (const piece of longPieces) assert.ok(piece.length <= 80);
+});
+
+test('pauses between spoken pieces follow punctuation and stay bounded', () => {
+  assert.equal(pauseAfterChunk(''), 80);
+  assert.ok(pauseAfterChunk('یک جملهٔ کامل.') > pauseAfterChunk('یک جملهٔ دنباله‌دار،'));
+  assert.ok(pauseAfterChunk('یک جملهٔ دنباله‌دار،') > 80);
+  assert.ok(pauseAfterChunk('یک جملهٔ کامل؟') <= 250);
+  assert.ok(pauseAfterChunk('بدون علامت') >= 80 && pauseAfterChunk('بدون علامت') <= 250);
+});
+
+test('the best Persian voice is chosen deterministically, preferring on-device voices', () => {
+  const voices = [
+    { name: 'Remote', lang: 'fa-IR', localService: false },
+    { name: 'Local B', lang: 'fa-IR', localService: true },
+    { name: 'Local A', lang: 'fa-IR', localService: true, default: true },
+    { name: 'Regional', lang: 'fa-AF', localService: true },
+  ];
+  assert.deepEqual(
+    rankVoicesFor(voices, 'fa-IR').map((voice) => voice.name),
+    ['Local A', 'Local B', 'Remote', 'Regional'],
+  );
+  assert.equal(chosenVoice(voices, 'fa-IR', null)?.name, 'Local A');
+  // A stored choice still wins when it is on this device.
+  assert.equal(chosenVoice(voices, 'fa-IR', 'Regional')?.name, 'Regional');
+  // Without the hint fields, the browser's own order is preserved.
+  const plain = [
+    { name: 'First', lang: 'fa-IR' },
+    { name: 'Second', lang: 'fa-IR' },
+  ];
+  assert.deepEqual(rankVoicesFor(plain, 'fa-IR').map((voice) => voice.name), ['First', 'Second']);
+  assert.equal(rankVoicesFor(voices, 'en-US').length, 0);
+});
+
+test('microphone permission and device errors are reported clearly in both languages', () => {
+  for (const code of ['NotAllowedError', 'SecurityError', 'NotFoundError', 'NotReadableError']) {
+    assert.ok(voiceProblem(code, 'fa').length > 20, code);
+    assert.ok(voiceProblem(code, 'en').length > 20, code);
+  }
+  assert.match(voiceProblem('NotAllowedError', 'en'), /not allowed|permission/i);
+  assert.match(voiceProblem('NotFoundError', 'en'), /microphone/i);
+  assert.match(voiceProblem('NotReadableError', 'en'), /busy|unavailable/i);
 });

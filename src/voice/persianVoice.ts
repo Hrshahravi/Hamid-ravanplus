@@ -13,6 +13,10 @@ import type { LocaleCode } from '../types/mindsync';
 export interface VoiceLike {
   name: string;
   lang: string;
+  /** True when the voice runs on the device without a network request. */
+  localService?: boolean;
+  /** True when this is the browser's default voice. */
+  default?: boolean;
 }
 
 /** The language tag the engines are asked for. */
@@ -65,6 +69,37 @@ export function voicesFor<T extends VoiceLike>(voices: readonly T[], locale: str
 }
 
 /**
+ * The voices for a language, best choice first and deterministic:
+ * an exact locale match beats a regional one, an on-device voice beats a
+ * network voice, the browser's default breaks a tie, and otherwise the
+ * browser's own order is kept. No voice is invented.
+ */
+export function rankVoicesFor<T extends VoiceLike>(voices: readonly T[], locale: string): T[] {
+  const target = locale.toLowerCase();
+  const language = target.split('-')[0];
+  const tierOf = (voice: T): number => {
+    const tag = voice.lang.toLowerCase();
+    if (tag === target) return 0;
+    if (tag.startsWith(language)) return 1;
+    if (language === 'fa' && isPersianVoice(voice)) return 1;
+    return 3;
+  };
+  const localScore = (voice: T): number =>
+    voice.localService === true ? 0 : voice.localService === false ? 2 : 1;
+  const defaultScore = (voice: T): number => (voice.default === true ? 0 : 1);
+  return voicesFor(voices, locale)
+    .map((voice, index) => ({ voice, index }))
+    .sort(
+      (a, b) =>
+        tierOf(a.voice) - tierOf(b.voice) ||
+        localScore(a.voice) - localScore(b.voice) ||
+        defaultScore(a.voice) - defaultScore(b.voice) ||
+        a.index - b.index,
+    )
+    .map((entry) => entry.voice);
+}
+
+/**
  * The visitor's chosen voice when it is still on this device, else the best
  * available match. A stored name from another device or another language is
  * ignored rather than breaking the reading.
@@ -78,7 +113,7 @@ export function chosenVoice<T extends VoiceLike>(
     const preferred = voicesFor(voices, locale).find((voice) => voice.name === preferredName);
     if (preferred) return preferred;
   }
-  return pickVoice(voices, locale);
+  return rankVoicesFor(voices, locale)[0] ?? null;
 }
 
 export const VOICE_CHOICE_PREFIX = 'ravanplus.voice-choice.v1';
@@ -158,6 +193,16 @@ export function splitForSpeech(text: string, maxLen = 220): string[] {
   return chunks;
 }
 
+/** A natural pause after a spoken piece, by its closing punctuation. */
+export function pauseAfterChunk(previous: string): number {
+  const text = previous.trim();
+  if (!text) return 80;
+  if (/[.!؟?…]$/.test(text)) return 190;
+  if (/[؛;:]$/.test(text)) return 130;
+  if (/[،,]$/.test(text)) return 95;
+  return 115;
+}
+
 /**
  * A sentence a visitor can read when a speech engine refuses.
  *
@@ -169,6 +214,9 @@ export function voiceProblem(code: string | undefined, lang: LocaleCode): string
   switch (code) {
     case 'not-allowed':
     case 'service-not-allowed':
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+    case 'SecurityError':
       return fa
         ? 'اجازه دسترسی به میکروفون داده نشد. در تنظیمات مرورگر اجازه دهید و دوباره تلاش کنید.'
         : 'Microphone access was not allowed. Allow it in the browser settings and try again.';
@@ -177,9 +225,16 @@ export function voiceProblem(code: string | undefined, lang: LocaleCode): string
         ? 'صدایی شنیده نشد. دوباره میکروفون را بزنید و آرام صحبت کنید.'
         : 'No speech was heard. Tap the microphone again and speak slowly.';
     case 'audio-capture':
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
       return fa
         ? 'میکروفونی پیدا نشد. اتصال یا مجوز میکروفون دستگاه را بررسی کنید.'
         : 'No microphone was found. Check the device microphone and its permission.';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return fa
+        ? 'میکروفون در دست برنامهٔ دیگری است یا در دسترس نیست. آن را ببندید و دوباره تلاش کنید.'
+        : 'The microphone is busy or unavailable. Close the other app using it and try again.';
     case 'network':
       return fa
         ? 'تشخیص گفتار به شبکه نیاز دارد و در این لحظه در دسترس نیست. متن را تایپ کنید یا دوباره تلاش کنید.'

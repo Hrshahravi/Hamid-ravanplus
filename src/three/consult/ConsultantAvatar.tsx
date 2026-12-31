@@ -6,7 +6,7 @@ import { clone as cloneRig } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { LocaleCode } from '../../types/mindsync';
 import type { AvatarViseme } from '../../voice/avatarVisemes';
 import {
-  approachExpressionTargets,
+  approachExpressionTargetsInto,
   blinkIntervalFor,
   expressionForTurn,
   expressionTargets,
@@ -68,6 +68,17 @@ interface FaceControl {
   mesh: THREE.Mesh;
   index: number;
 }
+
+/** Hoisted frame constants so useFrame allocates nothing for them. */
+const VISEME_SHAPES = ['aa', 'E', 'I', 'O', 'U'] as const;
+const MOUTH_AMOUNT: Record<AvatarViseme, number> = {
+  aa: 0.55,
+  E: 0.3,
+  I: 0.18,
+  O: 0.48,
+  U: 0.4,
+  rest: 0,
+};
 
 function easeFace(controls: FaceControl[], target: number, ease: number): void {
   for (const control of controls) {
@@ -392,7 +403,8 @@ function HumanFigure({
      */
     const expressionNow =
       expressionRef.current === 'neutral' ? expressionForTurn({ state }) : expressionRef.current;
-    faceNow.current = approachExpressionTargets(
+    faceNow.current = approachExpressionTargetsInto(
+      faceNow.current,
       faceNow.current,
       expressionTargets(expressionNow),
       delta,
@@ -483,20 +495,12 @@ function HumanFigure({
      */
     const viseme: AvatarViseme = state === 'speaking' ? visemeRef.current : 'rest';
     const shapeEase = Math.min(1, delta * 14);
-    const hasVisemeShapes = (['aa', 'E', 'I', 'O', 'U'] as const).some(
+    const hasVisemeShapes = VISEME_SHAPES.some(
       (name) => (visemeControls.current[name]?.length ?? 0) > 0,
     );
-    for (const name of ['aa', 'E', 'I', 'O', 'U'] as const) {
+    for (const name of VISEME_SHAPES) {
       easeFace(visemeControls.current[name] ?? [], viseme === name ? 0.68 : 0, shapeEase);
     }
-    const mouthAmount: Record<AvatarViseme, number> = {
-      aa: 0.55,
-      E: 0.3,
-      I: 0.18,
-      O: 0.48,
-      U: 0.4,
-      rest: 0,
-    };
     const fallbackOpen =
       state === 'speaking'
         ? hasVisemeShapes
@@ -505,7 +509,7 @@ function HumanFigure({
             : 0
           : viseme === 'rest'
             ? 0.16 + 0.2 * Math.abs(Math.sin(time * 6.8))
-            : mouthAmount[viseme] * (0.88 + 0.12 * Math.abs(Math.sin(time * 9)))
+            : MOUTH_AMOUNT[viseme] * (0.88 + 0.12 * Math.abs(Math.sin(time * 9)))
         : 0;
     easeFace(fallbackMouthControls.current, fallbackOpen, shapeEase);
 
