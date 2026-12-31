@@ -22,6 +22,7 @@ import { EXTRA_STRINGS } from '../i18n/extra';
 import { localizeMood } from '../i18n/translations';
 import { LocaleCode, MoodId } from '../types/mindsync';
 import { CHECKIN_NOTE_MAX, computeStreak, lastNDays, toDateKey, parseDateKey } from '../utils/checkIn';
+import { GRATITUDE_NOTE_MAX, readGratitudeNotes, recordGratitudeNote } from '../utils/weeklyReview';
 import { WeeklyReview } from './WeeklyReview';
 
 const MOOD_ICONS: Record<MoodId, typeof Sun> = {
@@ -53,6 +54,22 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
   const [exported, setExported] = useState(false);
   const [vaultBusy, setVaultBusy] = useState(false);
   const [weeklyOpen, setWeeklyOpen] = useState(false);
+  const [gratitudeNote, setGratitudeNote] = useState(() => {
+    const today = toDateKey(new Date());
+    return readGratitudeNotes().find((note) => note.date === today)?.text ?? '';
+  });
+  const [gratitudeSaved, setGratitudeSaved] = useState(false);
+
+  const saveGratitude = () => {
+    const trimmed = gratitudeNote.trim();
+    if (trimmed.length < 2) {
+      setGratitudeSaved(false);
+      return;
+    }
+    recordGratitudeNote(trimmed);
+    setGratitudeNote(trimmed);
+    setGratitudeSaved(true);
+  };
 
   const startTodayCheckIn = () => {
     setWeeklyOpen(false);
@@ -240,6 +257,58 @@ export function DailyCheckIn({ lang, selectedMood, onSelectMood, checkIn }: Dail
             />
             <p className="text-end font-mono text-[11px] text-slate-500 tabular-nums" dir="ltr">
               {note.length}/{CHECKIN_NOTE_MAX}
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="check-in-gratitude" className="text-xs font-medium text-slate-300">
+              {lang === 'fa' ? 'سپاسگزاری امروز (اختیاری)' : 'Today’s gratitude (optional)'}
+            </label>
+            <textarea
+              id="check-in-gratitude"
+              data-testid="check-in-gratitude"
+              rows={2}
+              maxLength={GRATITUDE_NOTE_MAX}
+              value={gratitudeNote}
+              onChange={(e) => {
+                setGratitudeNote(e.target.value);
+                setGratitudeSaved(false);
+              }}
+              placeholder={
+                lang === 'fa'
+                  ? 'یک چیز کوچک که امروز سپاسگزارش هستی…'
+                  : 'One small thing you are grateful for today…'
+              }
+              className="w-full rounded-2xl border border-white/15 bg-white/5 p-3 text-xs text-slate-100 placeholder:text-slate-400 focus:border-sky-300/60 focus:outline-none"
+            />
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-mono text-[11px] text-slate-500 tabular-nums" dir="ltr">
+                {gratitudeNote.length}/{GRATITUDE_NOTE_MAX}
+              </p>
+              <button
+                type="button"
+                onClick={saveGratitude}
+                disabled={gratitudeNote.trim().length < 2}
+                data-testid="check-in-gratitude-save"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-emerald-300/20 px-3 py-1.5 text-xs font-semibold text-emerald-100 transition-colors hover:bg-emerald-300/30 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <CheckCircle2 aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>{lang === 'fa' ? 'ذخیرهٔ سپاسگزاری' : 'Save gratitude'}</span>
+              </button>
+            </div>
+            <div aria-live="polite" className="min-h-[1rem] text-[11px]">
+              {gratitudeSaved && (
+                <p data-testid="check-in-gratitude-saved" className="text-emerald-300">
+                  {lang === 'fa'
+                    ? 'سپاسگزاری امروز ذخیره شد.'
+                    : 'Today’s gratitude was saved.'}
+                </p>
+              )}
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              {lang === 'fa'
+                ? 'فقط در همین مرورگر می‌ماند و در مرور هفتگی همین روز دیده می‌شود.'
+                : 'Kept in this browser only and shown in the weekly review for today.'}
             </p>
           </div>
 

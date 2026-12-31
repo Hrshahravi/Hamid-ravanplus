@@ -101,14 +101,26 @@ export function readGratitudeNotes(): GratitudeNote[] {
   return parseGratitudeNotes(storage()?.getItem(GRATITUDE_LOG_KEY) ?? null);
 }
 
+/** Adds today's gratitude note, replacing any note already kept for that day. */
+export function upsertGratitudeNote(
+  notes: readonly GratitudeNote[],
+  text: string,
+  day: Date,
+): GratitudeNote[] {
+  const trimmed = text.trim().slice(0, GRATITUDE_NOTE_MAX);
+  if (trimmed.length < GRATITUDE_MIN) return [...notes].slice(0, GRATITUDE_CAP);
+  const date = toDateKey(day);
+  return [{ date, text: trimmed, savedAt: Date.now() }, ...notes.filter((note) => note.date !== date)].slice(
+    0,
+    GRATITUDE_CAP,
+  );
+}
+
 export function recordGratitudeNote(text: string, day = new Date()): GratitudeNote[] {
   const trimmed = text.trim().slice(0, GRATITUDE_NOTE_MAX);
   const current = readGratitudeNotes();
   if (trimmed.length < GRATITUDE_MIN) return current;
-  const next = [{ date: toDateKey(day), text: trimmed, savedAt: Date.now() }, ...current].slice(
-    0,
-    GRATITUDE_CAP,
-  );
+  const next = upsertGratitudeNote(current, trimmed, day);
   try {
     storage()?.setItem(GRATITUDE_LOG_KEY, JSON.stringify(next));
   } catch {

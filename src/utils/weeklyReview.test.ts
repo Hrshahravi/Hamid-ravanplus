@@ -6,6 +6,7 @@ import {
   buildWeeklyReview,
   parseBreathingLog,
   parseGratitudeNotes,
+  upsertGratitudeNote,
   type GratitudeNote,
 } from './weeklyReview.ts';
 
@@ -62,6 +63,30 @@ test('breathing seconds add up per day and are capped without inventing a day', 
   assert.deepEqual(addBreathingSeconds(second, 0, today), second);
   assert.deepEqual(addBreathingSeconds(second, -5, today), second);
   assert.equal(addBreathingSeconds(second, 999999, today)[toDateKey(today)], 86400);
+});
+
+test('a gratitude note for the same day overwrites the earlier one, and an empty note saves nothing', () => {
+  const earlier = upsertGratitudeNote([], 'سپاس از صبح آرام', today);
+  assert.equal(earlier.length, 1);
+  assert.equal(earlier[0].date, dayKey(0));
+  assert.equal(earlier[0].text, 'سپاس از صبح آرام');
+
+  const overwritten = upsertGratitudeNote(earlier, 'سپاس از همراهی امروز', today);
+  assert.equal(overwritten.length, 1);
+  assert.equal(overwritten[0].text, 'سپاس از همراهی امروز');
+
+  const withAnotherDay = upsertGratitudeNote(overwritten, 'دیروز', new Date(2026, 11, 30));
+  assert.deepEqual(
+    withAnotherDay.map((note) => `${note.date}:${note.text}`),
+    [`${dayKey(1)}:دیروز`, `${dayKey(0)}:سپاس از همراهی امروز`],
+  );
+
+  // Empty, whitespace and one-letter notes leave the kept notes untouched.
+  assert.deepEqual(upsertGratitudeNote(withAnotherDay, '   ', today), withAnotherDay);
+  assert.deepEqual(upsertGratitudeNote(withAnotherDay, 'x', today), withAnotherDay);
+  // Too-long text is cut at the 200-character limit.
+  const long = upsertGratitudeNote([], 'ب'.repeat(260), today);
+  assert.equal(long[0].text.length, 200);
 });
 
 test('stored logs ignore malformed rows instead of trusting them', () => {
