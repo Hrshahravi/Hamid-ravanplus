@@ -223,7 +223,7 @@ const IDENTITY_PATTERNS: RegExp[] = [
   /\bwho\s+made\s+you\b/i,
   /\bwhat('?s|\s+is)\s+your\s+name\b/i,
   /\b(introduce yourself|tell me about yourself)\b/i,
-  /\bare\s+you\s+(a\s+)?(human|real\s+person|doctor|psychologist|therapist|ai|bot|robot|machine)\b/i,
+  /\bare\s+you\s+(a\s+)?(real\s+|licensed\s+)?(human|real\s+person|doctor|psychologist|therapist|ai|bot|robot|machine)\b/i,
   /\b(which|what)\s+(model|ai|llm)\b/i,
   /\bwho\s+is\s+noor\b/i,
   /(تو|شما)\s+کی\s+(هستی|هستید)/,
