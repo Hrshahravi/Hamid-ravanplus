@@ -295,12 +295,21 @@ export class AudioMouthAnalyser {
     }
   }
 
-  /** One waveform sample, turned into a mouth pose. */
-  sample(nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()): MouthPose {
+  /** One waveform sample with its raw RMS, turned into a mouth pose. */
+  sampleWithRms(nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()): {
+    pose: MouthPose;
+    rms: number;
+  } {
     const deltaSeconds = this.lastTime ? (nowMs - this.lastTime) / 1000 : 0.016;
     this.lastTime = nowMs;
     this.analyser.getFloatTimeDomainData(this.buffer);
-    return this.driver.process(this.buffer, deltaSeconds);
+    const rms = rmsOf(this.buffer);
+    return { pose: this.driver.process(this.buffer, deltaSeconds), rms };
+  }
+
+  /** One waveform sample, turned into a mouth pose. */
+  sample(nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()): MouthPose {
+    return this.sampleWithRms(nowMs).pose;
   }
 
   stop(): MouthPose {
@@ -348,11 +357,19 @@ export class WebAudioMouth {
     return this.analyser;
   }
 
-  sample(nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()): MouthPose {
+  sampleWithRms(nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()): {
+    pose: MouthPose;
+    rms: number;
+  } {
     const deltaSeconds = this.lastTime ? (nowMs - this.lastTime) / 1000 : 0.016;
     this.lastTime = nowMs;
     this.analyser.getFloatTimeDomainData(this.buffer);
-    return this.driver.process(this.buffer, deltaSeconds);
+    const rms = rmsOf(this.buffer);
+    return { pose: this.driver.process(this.buffer, deltaSeconds), rms };
+  }
+
+  sample(nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()): MouthPose {
+    return this.sampleWithRms(nowMs).pose;
   }
 
   stop(): MouthPose {

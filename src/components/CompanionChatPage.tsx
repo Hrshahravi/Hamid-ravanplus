@@ -29,6 +29,7 @@ import { useSpeechVoice } from '../voice/useSpeechVoice';
 import { missingVoiceNote, voiceProblem } from '../voice/persianVoice';
 import { expressionForTurn } from '../voice/avatarExpression';
 import { VoicePicker } from './VoicePicker';
+import { VoiceQaPanel } from './VoiceQaPanel';
 
 /*
  * The companion's own page.
@@ -105,8 +106,17 @@ export function CompanionChatPage({
   const [draft, setDraft] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const streamRef = useRef<HTMLDivElement>(null);
+  const [qaRequested] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return new URLSearchParams(window.location.search).get('qa') === 'voice';
+    } catch {
+      return false;
+    }
+  });
+  const [qaOpen, setQaOpen] = useState(qaRequested);
 
-  const voice = useSpeechVoice(lang);
+  const voice = useSpeechVoice(lang, { qa: qaRequested });
   const { speak, synthesisSupported, stopSpeaking, stopListening, startListening, clearProblem } =
     voice;
   const [voiceOut, setVoiceOut] = useState(false);
@@ -832,6 +842,16 @@ export function CompanionChatPage({
             ? 'برای گفت‌وگو در یک اتاق کلینیک، از صفحه اتاق‌ها وارد شوید.'
             : 'To talk inside a clinic room, open one from the rooms screen.'}
         </p>
+      )}
+
+      {qaRequested && qaOpen && (
+        <VoiceQaPanel
+          voice={voice}
+          onClose={() => {
+            setQaOpen(false);
+            stopSpeaking();
+          }}
+        />
       )}
     </section>
   );

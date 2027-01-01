@@ -3,6 +3,7 @@ import type { LocaleCode } from '../types/mindsync';
 import { speechLocale, voiceProblem, missingVoiceNote, ttsFailureNote, chosenVoice, voicesFor, rankVoicesFor, readVoiceChoice, writeVoiceChoice, splitForSpeech, speechTextForTts, pauseAfterChunk } from './persianVoice';
 import { visemeAtTime, visemeForBoundary, type AvatarViseme } from './avatarVisemes';
 import { AudioMouthAnalyser, WebAudioMouth, poseToViseme, SpeechActivityTracker } from './audioLipSync';
+import { initialVoiceQaSnapshot, type VoiceQaSnapshot } from './voiceQa';
 import { fetchTtsStatus, synthesizeServerSpeech, type ServerTtsOutcome } from '../api/ttsClient';
 
 /*
@@ -127,15 +128,28 @@ export interface SpeechVoiceApi {
   usingServerVoice: boolean;
   /** Unlocks mobile audio playback during a user gesture (safe to call repeatedly). */
   primeVoice: () => void;
+  /** Enables the temporary voice QA panel's metrics and engine comparison. */
+  qa: VoiceQaSnapshot | null;
   startListening: (onFinal: (text: string) => void) => void;
   stopListening: () => void;
   /** Reads the text aloud; onEnd runs only when the whole answer finished (not on a stop). */
-  speak: (text: string, options?: { onEnd?: () => void }) => void;
+  speak: (
+    text: string,
+    options?: { onEnd?: () => void; engine?: 'auto' | 'server' | 'browser' },
+  ) => void;
   stopSpeaking: () => void;
   clearProblem: () => void;
 }
 
-export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
+const qaNow = (): number =>
+  typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+
+export function useSpeechVoice(
+  lang: LocaleCode,
+  options?: { qa?: boolean },
+): SpeechVoiceApi {
   const [recognitionSupported, setRecognitionSupported] = useState(false);
   const [synthesisSupported, setSynthesisSupported] = useState(false);
   const [listening, setListening] = useState(false);
@@ -177,6 +191,49 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   const chunkTimer = useRef<number | null>(null);
   const lastVisemeRef = useRef<AvatarViseme>('rest');
   const speakActiveRef = useRef(false);
+  const qaEnabledRef = useRef(Boolean(options?.qa));
+  qaEnabledRef.current = Boolean(options?.qa);
+  const qaRef = useRef<VoiceQaSnapshot>(initialVoiceQaSnapshot());
+  const [qa, setQa] = useState<VoiceQaSnapshot | null>(options?.qa ? qaRef.current : null);
+
+  const emitQa = useCallback((patch: Partial<VoiceQaSnapshot>) => {
+    if (!qaEnabledRef.current) return;
+    const next = { ...qaRef.current, ...patch };
+    qaRef.current = next;
+    setQa(next);
+  }, []);
+
+  const resetQa = useCallback((engine: 'server' | 'browser') => {
+    if (!qaEnabledRef.current) return;
+    const next: VoiceQaSnapshot = { ...initialVoiceQaSnapshot(), engine, requestedAt: qaNow() };
+    qaRef.current = next;
+    setQa(next);
+  }, []);
+
+  const markQaEnd = useCallback((reason: 'ended' | 'stopped' | 'error') => {
+    if (!qaEnabledRef.current) return;
+    const current = qaRef.current;
+    if (current.requestedAt === null || current.audioEndAt !== null) return;
+    const end = qaNow();
+    const next: VoiceQaSnapshot = {
+      ...current,
+      audioEndAt: end,
+      audioDurationMs: current.audioStartAt !== null ? Math.round(end - current.audioStartAt) : null,
+      totalMs: Math.round(end - current.requestedAt),
+      speaking: false,
+      rms: 0,
+      viseme: 'rest',
+      mouthActive: false,
+      endReason: current.error ? 'error' : reason,
+    };
+    qaRef.current = next;
+    setQa(next);
+  }, []);
+
+  useEffect(() => {
+    if (options?.qa) setQa(qaRef.current);
+    else setQa(null);
+  }, [options?.qa]);
 
   const clearVisemeTimer = useCallback(() => {
     if (visemeTimer.current !== null) {
@@ -186,6 +243,23 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   }, []);
 
   const setMouth = useCallback((next: AvatarViseme) => {
+    if (qaEnabledRef.current) {
+      const current = qaRef.current;
+      if (next !== 'rest' && current.audioStartAt !== null && current.firstLipMoveAt === null) {
+        const at = qaNow();
+        qaRef.current = {
+          ...current,
+          firstLipMoveAt: at,
+          lipLatencyMs: Math.round(at - current.audioStartAt),
+          viseme: next,
+          mouthActive: true,
+        };
+        setQa(qaRef.current);
+      } else if (lastVisemeRef.current !== next) {
+        qaRef.current = { ...qaRef.current, viseme: next, mouthActive: next !== 'rest' };
+        setQa(qaRef.current);
+      }
+    }
     if (lastVisemeRef.current === next) return;
     lastVisemeRef.current = next;
     setViseme(next);
@@ -194,6 +268,10 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   const forceRest = useCallback(() => {
     lastVisemeRef.current = 'rest';
     setViseme('rest');
+    if (qaEnabledRef.current && (qaRef.current.viseme !== 'rest' || qaRef.current.mouthActive)) {
+      qaRef.current = { ...qaRef.current, viseme: 'rest', mouthActive: false };
+      setQa(qaRef.current);
+    }
   }, []);
 
   const clearChunkTimer = useCallback(() => {
@@ -415,8 +493,9 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   const primeVoice = useCallback(() => {
     if (typeof window === 'undefined') return;
     // Only the server voice uses Web Audio / the persistent audio element.
-    // A device without a configured server voice pays nothing for priming.
-    if (!serverTtsRef.current) return;
+    // A device without a configured server voice pays nothing for priming;
+    // the QA panel primes explicitly so its samples can always be compared.
+    if (!serverTtsRef.current && !qaEnabledRef.current) return;
     const context = ensureAudioContext();
     if (context && context.state === 'suspended') {
       void context.resume().catch(() => undefined);
@@ -556,6 +635,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   );
 
   const stopSpeaking = useCallback(() => {
+    markQaEnd('stopped');
     speechToken.current += 1;
     speechEnd.current = null;
     speakActiveRef.current = false;
@@ -565,7 +645,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     if (synthesisAvailable()) window.speechSynthesis.cancel();
     setSpeaking(false);
     forceRest();
-  }, [clearVisemeTimer, clearChunkTimer, releaseServerAudio, forceRest]);
+  }, [markQaEnd, clearVisemeTimer, clearChunkTimer, releaseServerAudio, forceRest]);
 
   const stopListening = useCallback(() => {
     recognitionRef.current?.abort();
@@ -575,10 +655,14 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   }, []);
 
   const speak = useCallback(
-    (text: string, options?: { onEnd?: () => void }) => {
+    (text: string, speakOptions?: { onEnd?: () => void; engine?: 'auto' | 'server' | 'browser' }) => {
       const clean = text.trim();
       if (!clean) return;
-      if (!synthesisAvailable() && !serverTtsRef.current) return;
+      const browserForced = speakOptions?.engine === 'browser';
+      const useServer = browserForced
+        ? false
+        : serverTtsRef.current || speakOptions?.engine === 'server';
+      if (!synthesisAvailable() && !useServer) return;
 
       // The answer is not recorded by the microphone it interrupts.
       const recognition = recognitionRef.current;
@@ -586,11 +670,11 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       recognitionRef.current = null;
       setListening(false);
       setInterim('');
-      primeVoice();
+      if (!browserForced) primeVoice();
 
       speechToken.current += 1;
       const token = speechToken.current;
-      speechEnd.current = options?.onEnd ?? null;
+      speechEnd.current = speakOptions?.onEnd ?? null;
       clearVisemeTimer();
       clearChunkTimer();
       releaseServerAudio();
@@ -603,9 +687,11 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
         speakActiveRef.current = false;
         return;
       }
+      if (qaEnabledRef.current) resetQa(useServer ? 'server' : 'browser');
       speakActiveRef.current = true;
 
       const finishSpeech = (runEnd: boolean) => {
+        markQaEnd(qaRef.current.error ? 'error' : runEnd ? 'ended' : 'stopped');
         speakActiveRef.current = false;
         clearVisemeTimer();
         clearChunkTimer();
@@ -629,8 +715,10 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       };
 
       const startBrowser = (startIndex: number) => {
+        if (qaEnabledRef.current && qaRef.current.engine !== 'browser') emitQa({ engine: 'browser' });
         if (!synthesisAvailable()) {
           setTtsProblem(ttsFailureNote(lang, 'generation'));
+          if (qaEnabledRef.current) emitQa({ error: ttsFailureNote(lang, 'generation') });
           finishSpeech(false);
           return;
         }
@@ -682,6 +770,19 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
             setProblem(null);
             setTtsProblem(null);
             activity.onSpeech(Date.now());
+            if (qaEnabledRef.current) {
+              const current = qaRef.current;
+              if (current.audioStartAt === null && current.requestedAt !== null) {
+                const started = qaNow();
+                emitQa({
+                  speaking: true,
+                  audioStartAt: started,
+                  startLatencyMs: Math.round(started - current.requestedAt),
+                });
+              } else {
+                emitQa({ speaking: true });
+              }
+            }
             setMouth(visemeForBoundary(spokenText, 0));
             clearVisemeTimer();
             const startedAt = Date.now();
@@ -724,6 +825,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
             // A cancel is this code interrupting itself, not a device failure.
             if (reason !== 'interrupted' && reason !== 'canceled') {
               setTtsProblem(ttsFailureNote(lang, 'generation'));
+              if (qaEnabledRef.current) emitQa({ error: ttsFailureNote(lang, 'generation') });
             }
             finishSpeech(false);
           };
@@ -743,6 +845,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
             return;
           }
           setTtsProblem(ttsFailureNote(lang, 'playback'));
+          if (qaEnabledRef.current) emitQa({ error: ttsFailureNote(lang, 'playback') });
           finishSpeech(false);
         };
         const createJob = (index: number) => {
@@ -828,7 +931,12 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               }
               try {
                 // Real PCM amplitude drives the mouth on every browser, including iOS Safari.
-                setMouth(poseToViseme(mouth.sample()));
+                const sample = mouth.sampleWithRms();
+                setMouth(poseToViseme(sample.pose));
+                if (qaEnabledRef.current) {
+                  const peak = Math.max(qaRef.current.peakRms, sample.rms);
+                  emitQa({ rms: sample.rms, peakRms: peak });
+                }
               } catch {
                 setMouth('rest');
               }
@@ -863,6 +971,16 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               // ignore
             }
             return false;
+          }
+          if (qaEnabledRef.current) {
+            const requested = qaRef.current.requestedAt;
+            const started = qaNow();
+            emitQa({
+              engine: 'server',
+              speaking: true,
+              audioStartAt: started,
+              startLatencyMs: requested !== null ? Math.round(started - requested) : null,
+            });
           }
           setSpeaking(true);
           setProblem(null);
@@ -913,7 +1031,12 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               }
               if (analyser) {
                 try {
-                  setMouth(poseToViseme(analyser.sample()));
+                  const sample = analyser.sampleWithRms();
+                  setMouth(poseToViseme(sample.pose));
+                  if (qaEnabledRef.current) {
+                    const peak = Math.max(qaRef.current.peakRms, sample.rms);
+                    emitQa({ rms: sample.rms, peakRms: peak });
+                  }
                 } catch {
                   setMouth('rest');
                 }
@@ -953,6 +1076,17 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
           };
           audio.onplaying = () => {
             if (speechToken.current !== token) return;
+            if (qaEnabledRef.current) {
+              const requested = qaRef.current.requestedAt;
+              const started = qaNow();
+              emitQa({
+                engine: 'server',
+                speaking: true,
+                audioStartAt: qaRef.current.audioStartAt ?? started,
+                startLatencyMs:
+                  qaRef.current.startLatencyMs ?? (requested !== null ? Math.round(started - requested) : null),
+              });
+            }
             setSpeaking(true);
             setProblem(null);
             setTtsProblem(null);
@@ -1021,6 +1155,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
                 return;
               }
               setTtsProblem(ttsFailureNote(lang, 'generation'));
+              if (qaEnabledRef.current) emitQa({ error: ttsFailureNote(lang, 'generation') });
               finishSpeech(false);
               return;
             }
@@ -1031,10 +1166,10 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
         playChunk(startIndex);
       };
 
-      if (serverTtsRef.current) startServer(0);
+      if (useServer) startServer(0);
       else startBrowser(0);
     },
-    [lang, locale, primeVoice, setMouth, forceRest, clearVisemeTimer, clearChunkTimer, releaseServerAudio, ensureAudioElement, ensureMouthAnalyser, ensureWebMouth, ensureAudioContext, decodeChunk],
+    [lang, locale, primeVoice, setMouth, forceRest, clearVisemeTimer, clearChunkTimer, releaseServerAudio, ensureAudioElement, ensureMouthAnalyser, ensureWebMouth, ensureAudioContext, decodeChunk, emitQa, resetQa, markQaEnd],
   );
 
   const chooseVoice = useCallback(
@@ -1207,6 +1342,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     canSpeak,
     usingServerVoice: serverTts,
     primeVoice,
+    qa,
     startListening,
     stopListening,
     speak,

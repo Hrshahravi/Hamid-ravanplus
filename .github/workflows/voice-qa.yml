@@ -14,6 +14,7 @@ on:
       - 'src/api/ttsClient.test.ts'
       - 'src/components/CompanionChatPage.tsx'
       - 'src/components/ConsultationPage.tsx'
+      - 'src/components/VoiceQaPanel.tsx'
       - 'server/tts.ts'
       - 'server/edgeTts.ts'
       - 'worker/index.ts'
@@ -21,6 +22,7 @@ on:
       - 'server/tts.test.ts'
       - 'server/edgeTts.test.ts'
       - 'e2e/chat.spec.ts'
+      - 'e2e/voice-qa.spec.ts'
       - '.github/workflows/voice-qa.yml'
 
 jobs:
@@ -52,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          npx playwright test e2e/chat.spec.ts --grep "configured server voice|server voice plays|read-aloud stops|no Persian voice" 2>&1 | tee voice-output.log
+          npx playwright test e2e/voice-qa.spec.ts e2e/chat.spec.ts --grep "voice QA panel|configured server voice|server voice plays|read-aloud stops|no Persian voice" 2>&1 | tee voice-output.log
       - name: Upload the Playwright report
         if: always()
         uses: actions/upload-artifact@v4
