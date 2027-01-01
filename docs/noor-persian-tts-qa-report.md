@@ -41,7 +41,9 @@ Related report: `docs/noor-persian-tts-report.md`
 - **Single persistent AudioContext and audio resources:** one AudioContext, one WebAudio mouth and
   one audio element are reused across sentences instead of creating/closing an AudioContext for
   every sentence (less CPU/battery and no iOS audio-session churn). Object URLs and source nodes
-  are revoked/disconnected on end or stop.
+  are revoked/disconnected on end or stop. Priming runs only when the configured server voice is
+  active (`01cc5d3`), so a device that uses the browser voice or written answers creates no
+  AudioContext at all.
 - **iOS audio unlock:** `primeVoice()` is called from real user gestures (send, mic, read-aloud
   and hands-free toggles, and the hook's `speak`). It creates/resumes the AudioContext in the
   gesture and plays a 50 ms silent clip once on the persistent audio element for the fallback
@@ -102,10 +104,12 @@ Related report: `docs/noor-persian-tts-report.md`
 ## 3. Test results
 
 ### Automated
-- **Typecheck + all unit tests + Vite build: PASS** at `e4a211b` (job `164632133461`, 34 s).
-  Previous build at `2dd5a1f` (job `164615858277`, 29 s) and `e077a5b` (job `164631333765`, 32 s)
-  also passed; all suites include the new normalization/retry/audio tests.
-- **Voice QA browser suite (Chromium headless): PASS** at `e4a211b`, job `164632132520` (1 m 27 s):
+- **Typecheck + all unit tests + Vite build: PASS** at `01cc5d3` (job `164638590410`, 28 s) and
+  `e4a211b` (job `164632133461`, 34 s). Previous build at `2dd5a1f` (job `164615858277`, 29 s)
+  and `e077a5b` (job `164631333765`, 32 s) also passed; all suites include the new
+  normalization/retry/audio tests.
+- **Voice QA browser suite (Chromium headless): PASS** at `01cc5d3`, job `164638590205`; also
+  PASS at `e4a211b`, job `164632132520` (1 m 27 s):
   - `a configured server voice says the clinic voice is active and enables read-aloud` — PASS
   - `the server voice plays the answer audio, never falls back to browser speech, and ends cleanly` — PASS
   - `read-aloud stops at once when turned off and does not replay the answer later` — PASS
@@ -114,7 +118,12 @@ Related report: `docs/noor-persian-tts-report.md`
 - **Full E2E suite:** at `2dd5a1f` job `164615857973` failed on two 404-stub issues from
   `/tts/status` in `consult.spec.ts` / origin-only chat test plus the new voice test reading the
   English welcome first; all three were fixed (`200ec18`, `e4a211b`) and the focused voice suite
-  passed. Full E2E at `e4a211b` (job `164632132108`) was still running when this report was written.
+  passed. Full E2E at `e4a211b` (job `164632132108`): 103 passed, 2 skipped, 1 failed
+  (`one message at a time` — the hologram's 3 s «thinking» window elapsed on the loaded runner
+  because every send created an AudioContext even when the server voice was not configured).
+  Fixed in `01cc5d3` (prime only when the configured server voice is active); **full E2E PASS
+  at `01cc5d3`**, job `164638590746` (10 m 23 s, 103 passed, 2 skipped), together with build
+  PASS (`164638590410`), Voice QA PASS (`164638590205`), Pages deploy PASS (`164638790914`).
 - **Worker deploy:** PASS at `2dd5a1f`, job `164615858103` (47 s); live `/health` reports
   `tts:true`, `/tts/status` reports `{"ok":true,"configured":true,"provider":"edge","voice":"fa-IR-DilaraNeural"}`.
   Later commits changed only frontend/tests/docs, so the deployed Worker code is unchanged.
@@ -137,6 +146,7 @@ Mobile/15E148 Safari/604.1` (the app's in-app Safari/WebKit browser on the user'
 | First-chunk latency | measured | tap→speaking 1.9 s including network; `/tts` fetch 1.15–1.43 s to headers + 0.19–0.25 s body on this session; prefetch removes inter-sentence fetch gap |
 | CORS from live GitHub Pages origin | PASS | `GET /tts/status` 200; `POST /tts` 200 `audio/mpeg` readable as a Blob |
 | TTS failure keeps text | PASS (code + tests) | `ttsProblem` only; answer stays written; server failure retries once then falls back or shows speech-only note |
+| Stop and continuation | PASS | Off tap stops immediately and no further `/tts` request or replay happens (Chromium E2E + iPhone Safari); consecutive sentences continue after punctuation pauses; turning read-aloud on again restarts the current answer from its first sentence (there is no mid-sentence pause control in the UI) |
 
 ### Android Chrome — real device
 - **NOT TESTED on a physical Android device in this environment.** No Android device is reachable
@@ -164,10 +174,13 @@ Mobile/15E148 Safari/604.1` (the app's in-app Safari/WebKit browser on the user'
 
 ## 5. Live addresses and commits
 
-- Live site: `https://hrshahravi.github.io/Hamid-ravanplus/` (Pages deployed at `e4a211b`)
-- Worker: `https://ravanplus-chat.hrshahravi.workers.dev` (`/health` `tts:true`, `/tts/status`
-  `configured:true, provider:"edge", voice:"fa-IR-DilaraNeural"`)
+- Commit: `01cc5d3` — `perf(voice): prime mobile audio only when the server voice is active`
+  (current production frontend/Worker after the QA mission); Worker production code at
+  `73a3014`, Pages at `01cc5d3`.
+- Live addresses: `https://hrshahravi.github.io/Hamid-ravanplus/` and
+  `https://ravanplus-chat.hrshahravi.workers.dev`.
 - Commits: `2dd5a1f` (hardening/prefetch/retry/normalization), `200ec18` (e2e status stubs +
   Voice QA workflow), `e077a5b` (Web Audio decoded playback + real iOS lip sync),
   `e4a211b` (localized welcome speech + server-voice e2e ordering), `73a3014` (language-aware
-  Edge text sanitising for English digits).
+  Edge text sanitising for English digits), `01cc5d3` (prime mobile audio only when the server
+  voice is active).
