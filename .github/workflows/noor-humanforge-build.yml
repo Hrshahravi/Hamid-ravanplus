@@ -37,7 +37,7 @@ jobs:
             @gltf-transform/functions@4.5.1
       - run: npx playwright install --with-deps chromium
       - name: Bundle the export page
-        run: npx esbuild scripts/humanforge-page.mjs --bundle --format=esm --outfile=scripts/humanforge-page.bundle.js --platform=browser --target=es2022
+        run: npx esbuild scripts/humanforge-page.mjs --bundle --format=esm --outfile=scripts/humanforge-page.bundle.js --platform=browser --target=es2022 --external:node:fs --external:node:path
       - name: Export the CC0 Noor GLB and preview renders
         run: node scripts/humanforge-export.mjs
       - name: Audit the generated GLB
