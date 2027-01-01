@@ -414,6 +414,9 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   /** Must run inside a tap/keypress handler on iOS so later playback is allowed. */
   const primeVoice = useCallback(() => {
     if (typeof window === 'undefined') return;
+    // Only the server voice uses Web Audio / the persistent audio element.
+    // A device without a configured server voice pays nothing for priming.
+    if (!serverTtsRef.current) return;
     const context = ensureAudioContext();
     if (context && context.state === 'suspended') {
       void context.resume().catch(() => undefined);
