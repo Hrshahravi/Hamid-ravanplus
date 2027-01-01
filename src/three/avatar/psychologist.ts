@@ -644,6 +644,16 @@ export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void
       }
       return;
     }
+    if (raw.startsWith('mixamorig')) {
+      /*
+       * HumanForge builds every bone with +Y down the limb, so the local Z axis
+       * stays forward and the arm lowers in the vertical plane. Its rest pose
+       * is a T-pose: negative Z lowers the left arm and positive the right.
+       */
+      if (leftArm) bone.rotation.z -= 1.15;
+      else if (rightArm) bone.rotation.z += 1.15;
+      return;
+    }
     if (leftArm) bone.rotation.z += amount;
     else if (rightArm) bone.rotation.z -= amount;
     else if (leftFore || rightFore) bone.rotation.x += amount * 0.25;

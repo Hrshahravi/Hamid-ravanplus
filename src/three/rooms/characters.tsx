@@ -150,6 +150,8 @@ interface Pose {
   height: number;
   /** The model's own height, so the clone's scale is known. */
   ownHeight: number;
+  /** HumanForge Noor already has relaxed arms from relaxPsychologistArms. */
+  hf?: boolean;
 }
 
 /**
@@ -161,7 +163,7 @@ interface Pose {
  * figure is then lifted if any part of it would pass through the floor, so no
  * limb sinks into the furniture or the boards.
  */
-function pose(model: THREE.Group, { seat = 0, height, ownHeight }: Pose): void {
+function pose(model: THREE.Group, { seat = 0, height, ownHeight, hf = false }: Pose): void {
   const scale = height / ownHeight;
   const turn = (node: THREE.Object3D | null, x: number, y: number, z: number) => {
     if (!node) return;
@@ -189,14 +191,16 @@ function pose(model: THREE.Group, { seat = 0, height, ownHeight }: Pose): void {
         turn(bone(model, `${side}Thigh`), 1.5, 0, 0);
         turn(bone(model, `${side}Shin`), -1.45, 0, 0);
         turn(bone(model, `${side}Foot`), 0.28, 0, 0);
-        // The upper arms rest beside the body, the forearms fold onto the lap.
-        turn(bone(model, `${side}Arm`), 0, 0, (side === 'left' ? 1 : -1) * 0.18);
-        turn(bone(model, `${side}ForeArm`), 0.55, 0, -0.1);
+        if (!hf) {
+          // The upper arms rest beside the body, the forearms fold onto the lap.
+          turn(bone(model, `${side}Arm`), 0, 0, (side === 'left' ? 1 : -1) * 0.18);
+          turn(bone(model, `${side}ForeArm`), 0.55, 0, -0.1);
+        }
       }
       // A person who is sitting leans back a little rather than perching upright.
       turn(bone(model, 'spine'), -0.06, 0, 0);
     }
-  } else if (!rocketbox) {
+  } else if (!rocketbox && !hf) {
     for (const side of ['left', 'right'] as const) {
       // The arms come down out of the rest pose towards the body.
       turn(bone(model, `${side}Arm`), 0, 0, (side === 'left' ? 1 : -1) * 0.26);
@@ -294,7 +298,12 @@ export function Avatar({
       relaxPsychologistArms(clone);
     }
     const ownHeight = asset.height ?? spec.height;
-    pose(clone, { seat, height: spec.height, ownHeight });
+    pose(clone, {
+      seat,
+      height: spec.height,
+      ownHeight,
+      hf: human === 'therapist' && asset.level === 'hf',
+    });
     if (human === 'therapist') {
       spineBone.current = bone(clone, 'spine') as THREE.Bone | null;
       if (spineBone.current) spineBase.current.copy(spineBone.current.rotation);
