@@ -5,6 +5,9 @@ Repository: `Hamid-ravanplus`
 Production Worker: `https://ravanplus-chat.hrshahravi.workers.dev`
 Production site: `https://hrshahravi.github.io/Hamid-ravanplus/`
 
+> QA, optimization, iPhone Safari playback/lip-sync findings and the Web Audio decoded playback
+> change are recorded in `docs/noor-persian-tts-qa-report.md`.
+
 ## 1. Audit: root cause of the warning and the Petros TTS answer
 
 The warning
