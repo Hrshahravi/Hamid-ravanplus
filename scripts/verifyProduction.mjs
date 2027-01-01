@@ -90,6 +90,49 @@ async function main() {
     models.status === 200 && Array.isArray(models.body?.models) && models.body.models.includes('petros-auto');
   record('GET /models', modelsOk, JSON.stringify(models.body));
 
+  const authStatus = await request('/auth/status');
+  const authStatusOk =
+    authStatus.status === 200 &&
+    authStatus.body?.ok === true &&
+    authStatus.body?.configured === (health.body?.google === true) &&
+    authStatus.body?.signedIn === false;
+  record('GET /auth/status matches /health google flag', authStatusOk, JSON.stringify(authStatus.body));
+
+  const googleStart = await request('/auth/google', { redirect: 'manual' });
+  const csp = googleStart.headers.get('content-security-policy') ?? '';
+  const frame = googleStart.headers.get('x-frame-options') ?? '';
+  const frameOk = frame === 'DENY';
+  if (health.body?.google === true) {
+    const location = googleStart.headers.get('location') ?? '';
+    let target = null;
+    try {
+      target = new URL(location);
+    } catch {
+      target = null;
+    }
+    const pkceOk =
+      googleStart.status === 302 &&
+      target?.origin === 'https://accounts.google.com' &&
+      target.searchParams.get('code_challenge_method') === 'S256' &&
+      /^[A-Za-z0-9_-]{43}$/.test(target.searchParams.get('code_challenge') ?? '') &&
+      Boolean(target.searchParams.get('state'));
+    record('Google OAuth start with PKCE', pkceOk && frameOk, `HTTP ${googleStart.status}, frame=${frameOk}`);
+  } else {
+    const honest = googleStart.status === 503 && googleStart.text.includes('تنظیم نشده');
+    record(
+      'Google OAuth start honest when unconfigured',
+      honest && frameOk && csp.includes("default-src 'none'"),
+      `HTTP ${googleStart.status}, CSP=${Boolean(csp)}`,
+    );
+  }
+
+  const foreign = await request('/session', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+    body: '{}',
+  });
+  record('foreign-origin POST /session is refused', foreign.status === 403, `HTTP ${foreign.status}`);
+
   const identity = await request('/chat', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -247,9 +290,12 @@ async function main() {
           exportResult.body.messages.length >= 2;
         record('account export', exportOk, `HTTP ${exportResult.status}`);
 
-        const remove = await request('/me/account', { method: 'DELETE', headers: { cookie } });
+        const remove = await request('/me/account', {
+          method: 'DELETE',
+          headers: { cookie, origin: 'https://hrshahravi.github.io' },
+        });
         cleanup = remove.status === 200;
-        record('account deletion cleanup', cleanup, `HTTP ${remove.status}`);
+        record('account deletion cleanup (allowed origin)', cleanup, `HTTP ${remove.status}`);
       } finally {
         if (!cleanup) {
           await request('/me/account', { method: 'DELETE', headers: { cookie } }).catch(() => {});
