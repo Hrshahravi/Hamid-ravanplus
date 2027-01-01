@@ -295,7 +295,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [chatOpen, activeScreen, companionRoom, consultRoom, lang]);
+  }, [chatOpen, activeScreen, companionRoom, consultRoom]);
   const [scheduleItems, setScheduleItems] = useState<ScheduleItem[]>(INITIAL_SCHEDULE);
 
   // Social & Warmth state

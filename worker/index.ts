@@ -961,6 +961,9 @@ async function handleAccount(
       await env.DB.prepare('UPDATE case_shares SET user_id = ? WHERE user_id = ?')
         .bind(user.id, anon.id)
         .run();
+      await env.DB.prepare('UPDATE share_access_log SET user_id = ? WHERE user_id = ?')
+        .bind(user.id, anon.id)
+        .run();
       await env.DB.prepare(
         'INSERT INTO account_merges (id, anonymous_id, user_id, merged_at) VALUES (?, ?, ?, ?)',
       )
@@ -1229,8 +1232,10 @@ async function handleAccount(
     await db.prepare('DELETE FROM messages WHERE user_id = ?').bind(user.id).run();
     await db.prepare('DELETE FROM conversations WHERE user_id = ?').bind(user.id).run();
     await db.prepare('DELETE FROM profiles WHERE user_id = ?').bind(user.id).run();
-    await db
-      .prepare('DELETE FROM account_merges WHERE anonymous_id = ? OR user_id = ?')
+    await db.prepare('DELETE FROM account_merges WHERE anonymous_id = ? OR user_id = ?')
+      .bind(user.id, user.id)
+      .run();
+    await db.prepare('DELETE FROM account_merge_requests WHERE anonymous_id = ? OR target_id = ?')
       .bind(user.id, user.id)
       .run();
     await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();

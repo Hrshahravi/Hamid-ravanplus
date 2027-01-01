@@ -408,6 +408,7 @@ export function CompanionChatPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Optional Google sign-in: anonymous use stays the default. */}
             <GoogleAccountPill lang={lang} />
             <button
               type="button"
