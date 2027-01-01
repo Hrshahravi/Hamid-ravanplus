@@ -55,3 +55,19 @@ test('the interface does not mix the two languages', async ({ page }) => {
   expect(english).toMatch(/Welcome to a quiet space|Daily check-in|check-in/i);
   expect(english).not.toMatch(/[\u0600-\u06FF]/);
 });
+
+test("Noor's opening greeting is Persian on a first visit and English only when chosen", async ({
+  page,
+}) => {
+  await page.goto('/#/chat');
+  const welcome = page.getByTestId('chat-message').filter({ hasText: 'سلام، من نور هستم' });
+  await expect(welcome).toBeVisible();
+  await expect(welcome).toContainText('روان‌شناس هوش مصنوعی روان‌پلاس');
+  await expect(welcome).toContainText('دوست داری از کجا شروع کنیم؟');
+  await expect(welcome).not.toContainText('Hello, I am Noor');
+
+  await page.getByTestId('language-toggle-button').click();
+  const englishWelcome = page.getByTestId('chat-message').first();
+  await expect(englishWelcome).toContainText('Hello, I am Noor');
+  await expect(englishWelcome).not.toContainText('سلام، من نور هستم');
+});

@@ -30,6 +30,7 @@ import {
 } from './api/accountClient';
 import { useCheckIn } from './hooks/useCheckIn';
 import { localizePathway, UI_STRINGS } from './i18n/translations';
+import { NOOR_WELCOME_FA } from './data/noorGreeting';
 import {
   AudioRoom,
   ChatMessage,
@@ -74,7 +75,7 @@ const INITIAL_MESSAGES: ChatMessage[] = [
   {
     id: 'msg-welcome',
     sender: 'companion',
-    text: 'Welcome to a quiet space. Tap any feeling below or share a quick thought—no pressure to explain everything.',
+    text: NOOR_WELCOME_FA,
     timestamp: '09:00',
   },
 ];

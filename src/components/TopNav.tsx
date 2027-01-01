@@ -52,7 +52,7 @@ export function TopNav({
 
           {/* Zone 2: Clean single-line tabs with icons */}
           <nav
-            aria-label="Primary navigation"
+            aria-label={lang === 'fa' ? 'مسیر اصلی' : 'Primary navigation'}
             className="hidden lg:flex items-center gap-3"
           >
             {navItems.map(({ id, label, Icon }) => {
@@ -109,7 +109,7 @@ export function TopNav({
 
       {/* Mobile bottom bar (< 15% mobile viewport height) */}
       <nav
-        aria-label="Mobile navigation"
+        aria-label={lang === 'fa' ? 'ناوبری موبایل' : 'Mobile navigation'}
         className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 bg-[#070b14]/90 backdrop-blur-2xl lg:hidden"
       >
         {navItems.map(({ id, label, Icon }) => {

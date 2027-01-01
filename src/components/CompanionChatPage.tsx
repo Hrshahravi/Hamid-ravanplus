@@ -23,6 +23,7 @@ import {
   consultantStarters,
 } from '../data/consultants';
 import { UI_STRINGS } from '../i18n/translations';
+import { noorWelcome } from '../data/noorGreeting';
 import type { ChatMessage, LocaleCode } from '../types/mindsync';
 import { DoctorHologram, type HologramState } from '../three/doctor/DoctorHologram';
 import { useSpeechVoice } from '../voice/useSpeechVoice';
@@ -78,8 +79,6 @@ interface CompanionChatPageProps {
 }
 
 const QUICK_FEEL_ICONS = [Wind, Brain, Moon, Feather];
-const WELCOME_FA =
-  'به این فضای آرام خوش آمدید. هر کدام از حس‌های پایین را لمس کنید یا فکرتان را بنویسید—نیازی به توضیح کامل نیست.';
 
 export function CompanionChatPage({
   lang,
@@ -147,8 +146,8 @@ export function CompanionChatPage({
   }, [visible]);
   const lastAnswerId = lastAnswer?.id ?? null;
   const lastAnswerText = lastAnswer
-    ? lastAnswer.id === 'msg-welcome' && fa
-      ? WELCOME_FA
+    ? lastAnswer.id === 'msg-welcome'
+      ? noorWelcome(lang)
       : lastAnswer.text
     : '';
 
@@ -624,7 +623,7 @@ export function CompanionChatPage({
 
             {visible.map((msg) => {
               const displayText =
-                msg.id === 'msg-welcome' && fa ? WELCOME_FA : msg.text;
+                msg.id === 'msg-welcome' ? noorWelcome(lang) : msg.text;
               const sourceLabel = sourceLabelFor(msg);
               return (
                 <div
