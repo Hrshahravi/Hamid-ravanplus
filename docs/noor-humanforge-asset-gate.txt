@@ -1,4 +1,4 @@
-File: public/models/ravanplus-noor-hf.glb (2973772 bytes)
+File: public/models/ravanplus-noor-hf.glb (2973660 bytes)
 Generator: glTF-Transform v4.5.1
 Geometry: 42594 triangles · 32024 vertices · 9 primitives · 9 meshes
 Rig: 9 skins · 468 joints · 0 animations
