@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2027-01-01T20:35:23.986Z",
+  "measuredAt": "2027-01-01T21:14:38.003Z",
   "environment": "GitHub Actions Chromium, headless, software WebGL (SwiftShader) unless reported otherwise",
   "physicalDevice": false,
   "targetFrameRates": {
@@ -14,11 +14,11 @@
         "height": 844
       },
       "hash": "/chat",
-      "frames": 87,
+      "frames": 77,
       "seconds": 5,
-      "fps": 17.4,
-      "avgFrameMs": 58.7,
-      "p95FrameMs": 166.6,
+      "fps": 15.4,
+      "avgFrameMs": 64.9,
+      "p95FrameMs": 216.6,
       "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "deviceMemory": 16,
       "hardwareConcurrency": 4,
@@ -28,8 +28,8 @@
         "height": 188
       },
       "memory": {
-        "usedJSHeapMB": 32,
-        "totalJSHeapMB": 43
+        "usedJSHeapMB": 40,
+        "totalJSHeapMB": 48
       },
       "errors": []
     },
@@ -40,22 +40,22 @@
         "height": 800
       },
       "hash": "/chat",
-      "frames": 42,
+      "frames": 40,
       "seconds": 5,
-      "fps": 8.4,
-      "avgFrameMs": 120.3,
-      "p95FrameMs": 633.3,
+      "fps": 8,
+      "avgFrameMs": 129.1,
+      "p95FrameMs": 650,
       "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "deviceMemory": 16,
       "hardwareConcurrency": 4,
       "nodeLevel": "hf",
       "canvas": {
-        "width": 221,
-        "height": 192
+        "width": 258,
+        "height": 224
       },
       "memory": {
-        "usedJSHeapMB": 40,
-        "totalJSHeapMB": 48
+        "usedJSHeapMB": 32,
+        "totalJSHeapMB": 40
       },
       "errors": []
     },
@@ -66,11 +66,11 @@
         "height": 844
       },
       "hash": "/consult",
-      "frames": 77,
+      "frames": 67,
       "seconds": 5,
-      "fps": 15.4,
-      "avgFrameMs": 66.2,
-      "p95FrameMs": 183.4,
+      "fps": 13.4,
+      "avgFrameMs": 77,
+      "p95FrameMs": 216.7,
       "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
       "deviceMemory": 16,
       "hardwareConcurrency": 4,
