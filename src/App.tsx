@@ -230,6 +230,8 @@ export default function App() {
   } | null>(null);
   /** The anonymous conversation this browser's session continues, per room. */
   const conversationByRoom = useRef<Record<string, string>>({});
+  /** Set when a stored conversation is opened explicitly, so auto-restore skips its own load. */
+  const skipAutoRestore = useRef<string | null>(null);
 
   /*
    * Anonymous by default: on opening the companion's page the Worker creates
@@ -241,6 +243,11 @@ export default function App() {
     const onConsult = activeScreen === 'consult' && !chatOpen;
     if ((!chatOpen && !onConsult) || !hasLiveChat()) return;
     const room = onConsult ? consultRoom : companionRoom;
+    const roomKey = room ?? 'general';
+    if (skipAutoRestore.current === roomKey) {
+      skipAutoRestore.current = null;
+      return;
+    }
     let cancelled = false;
     void (async () => {
       const session = await ensureAnonymousSession();
@@ -251,7 +258,7 @@ export default function App() {
         (conversation) => (conversation.room ?? null) === room,
       );
       if (!latest) return;
-      conversationByRoom.current[room ?? 'general'] = latest.id;
+      conversationByRoom.current[roomKey] = latest.id;
       const stored = await listConversationMessages(latest.id);
       if (cancelled || !stored.ok) return;
       setMessages((prev) => {
@@ -585,6 +592,53 @@ export default function App() {
   };
 
   /**
+   * Open one concrete stored conversation from the consultation history, not
+   * merely the newest one in its room. Its saved turns replace the room's view
+   * and later messages continue the same conversation.
+   */
+  const handleOpenConsultConversation = (conversation: {
+    id: string;
+    room: string | null;
+  }) => {
+    const room = conversation.room ?? null;
+    const roomKey = room ?? 'general';
+    const sameRoom = activeScreen === 'consult' && (consultRoom ?? null) === room;
+    if (!sameRoom) skipAutoRestore.current = roomKey;
+    setConsultRoom(room);
+    conversationByRoom.current[roomKey] = conversation.id;
+    if (!hasLiveChat()) return;
+    void (async () => {
+      const stored = await listConversationMessages(conversation.id);
+      if (!stored.ok) return;
+      const restored: ChatMessage[] = (stored.messages ?? [])
+        .filter((row) => row && typeof row.text === 'string')
+        .map((row) => ({
+          id: row.id,
+          sender: row.sender === 'user' ? 'user' : 'companion',
+          text: row.text,
+          timestamp: new Date(row.created_at ?? Date.now()).toLocaleTimeString(
+            lang === 'fa' ? 'fa-IR' : [],
+            { hour: '2-digit', minute: '2-digit' },
+          ),
+          source:
+            row.sender === 'companion'
+              ? row.source === 'model'
+                ? 'model'
+                : 'safety'
+              : undefined,
+          room: row.room ?? null,
+        }));
+      setMessages((prev) => [
+        ...prev.filter((message) => message.id === 'msg-welcome'),
+        ...restored,
+        ...prev.filter(
+          (message) => message.id !== 'msg-welcome' && (message.room ?? null) !== room,
+        ),
+      ]);
+    })();
+  };
+
+  /**
    * Clear one conversation, after the visitor confirmed it.
    *
    * Only this room's turns are removed and nothing else is touched; the
@@ -863,6 +917,7 @@ export default function App() {
               onCancelChat={handleCancelCompanionMessage}
               onResetRoom={() => resetRoomConversation(consultRoom)}
               onSelectRoom={setConsultRoom}
+              onOpenConversation={handleOpenConsultConversation}
               onBack={() => navigate(hashFor('today'))}
               hasLiveChat={hasLiveChat()}
             />

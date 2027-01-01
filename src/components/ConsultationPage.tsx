@@ -51,6 +51,8 @@ interface ConsultationPageProps {
   onCancelChat?: () => void;
   onResetRoom: () => void;
   onSelectRoom: (room: string | null) => void;
+  /** Opens a concrete stored conversation instead of just its newest room thread. */
+  onOpenConversation?: (conversation: StoredConversation) => void;
   onBack: () => void;
   hasLiveChat: boolean;
 }
@@ -66,6 +68,7 @@ export function ConsultationPage({
   onCancelChat,
   onResetRoom,
   onSelectRoom,
+  onOpenConversation,
   onBack,
   hasLiveChat,
 }: ConsultationPageProps) {
@@ -691,7 +694,11 @@ export function ConsultationPage({
                 <li key={conversation.id} className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => onSelectRoom(conversation.room ?? null)}
+                    onClick={() =>
+                      onOpenConversation
+                        ? onOpenConversation(conversation)
+                        : onSelectRoom(conversation.room ?? null)
+                    }
                     className="liquid-pill min-h-[40px] min-w-0 flex-1 rounded-xl px-3 text-start text-xs text-slate-100 hover:bg-white/15"
                   >
                     {conversation.room
