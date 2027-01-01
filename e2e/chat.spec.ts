@@ -65,6 +65,14 @@ const useStubApi = async (page: Page) => {
       });
       return;
     }
+    if (path === '/auth/status' && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"configured":false,"signedIn":false,"name":null,"email":null}',
+      });
+      return;
+    }
     await route.fulfill({
       status: 404,
       contentType: 'application/json',
@@ -335,6 +343,35 @@ test('one tap asks for microphone permission and starts listening immediately', 
   expect(counts.recognitionStarts).toBe(1);
 });
 
+test('Google sign-in is offered when configured and explains when it is not', async ({ page }) => {
+  await useStubApi(page);
+  await page.route('https://chat.invalid.test/auth/status', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{"ok":true,"configured":true,"signedIn":false,"name":null,"email":null}',
+    });
+  });
+  await page.goto('/#/chat');
+  const signIn = page.getByTestId('google-signin');
+  await expect(signIn).toBeVisible();
+  const href = await signIn.getAttribute('href');
+  expect(href).toContain('https://chat.invalid.test/auth/google?next=');
+  expect(decodeURIComponent(href ?? '')).toContain('#/chat');
+
+  await page.unroute('https://chat.invalid.test/auth/status');
+  await page.route('https://chat.invalid.test/auth/status', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{"ok":true,"configured":false,"signedIn":false,"name":null,"email":null}',
+    });
+  });
+  await page.reload();
+  await page.getByTestId('google-signin').click();
+  await expect(page.getByTestId('google-note')).toContainText('فعال نشده');
+});
+
 test('the doctor hologram and the voice controls are on the chat page', async ({ page }) => {
   await useStubApi(page);
   await page.route(CHAT, async (route) => {
@@ -433,6 +470,14 @@ test('an origin-only chat address is still sent to the Worker /chat endpoint', a
         status: 200,
         contentType: 'application/json',
         body: '{"ok":true,"configured":false,"provider":null}',
+      });
+      return;
+    }
+    if (path === '/auth/status' && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"configured":false,"signedIn":false,"name":null,"email":null}',
       });
       return;
     }

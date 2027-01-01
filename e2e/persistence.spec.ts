@@ -50,6 +50,10 @@ test('room conversations are separate, stored on the Worker and restored after a
       await json(200, { ok: true, existing: false });
       return;
     }
+    if (url.pathname === '/auth/status' && method === 'GET') {
+      await json(200, { ok: true, configured: false, signedIn: false });
+      return;
+    }
     if (url.pathname === '/me/conversations' && method === 'GET') {
       await json(200, {
         ok: true,

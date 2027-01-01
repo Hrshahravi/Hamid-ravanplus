@@ -27,6 +27,7 @@ import { useSpeechVoice } from '../voice/useSpeechVoice';
 import { expressionForTurn } from '../voice/avatarExpression';
 import { PrivateCasePanel } from './PrivateCasePanel';
 import { VoicePicker } from './VoicePicker';
+import { GoogleAccountPill } from './GoogleAccountPill';
 
 /*
  * The consultation page: a large 3D assistant, a compact transcript, one clear
@@ -352,6 +353,7 @@ export function ConsultationPage({
             <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
             <span>{fa ? 'پروندهٔ خصوصی من' : 'My private case file'}</span>
           </button>
+          <GoogleAccountPill lang={lang} />
         </div>
       </header>
 
@@ -667,12 +669,12 @@ export function ConsultationPage({
       {panel === 'history' && (
         <section className="spatial-glass space-y-2 rounded-3xl p-4" data-testid="consult-history">
           <h2 className="text-sm font-semibold text-slate-50">
-            {fa ? 'گفت‌وگوهای این مرورگر' : 'Conversations in this browser'}
+            {fa ? 'گفت‌وگوهای من' : 'My conversations'}
           </h2>
           <p className="text-[11px] text-slate-400">
             {fa
-              ? 'فقط گفت‌وگوهای همین حساب بی‌نام؛ حساب دیگری دیده نمی‌شود.'
-              : 'Only this anonymous account’s conversations; no other account is shown.'}
+              ? 'فقط گفت‌وگوهای همین حساب؛ با ورود اختیاری گوگل، تاریخچه در دستگاه‌های دیگر هم همین‌جاست.'
+              : 'Only this account’s conversations; with optional Google sign-in the same history is here on your other devices.'}
           </p>
           {historyNote && (
             <p role="status" data-testid="consult-history-note" className="text-xs text-amber-200">

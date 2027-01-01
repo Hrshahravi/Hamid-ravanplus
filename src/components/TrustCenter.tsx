@@ -80,8 +80,8 @@ export function TrustCenter({ lang }: { lang: LocaleCode }) {
             </li>
             <li>
               {fa
-                ? 'پروفایل شخصی کاملاً اختیاری است. در بخش «پروندهٔ خصوصی من» می‌توانید داده‌های حساب را به‌صورت JSON دانلود یا کل حساب بی‌نام را حذف کنید.'
-                : 'The personal profile is entirely optional. In “My private case file” you can download your account data as JSON or delete the whole anonymous account.'}
+                ? 'پروفایل شخصی کاملاً اختیاری است. در بخش «پروندهٔ خصوصی من» می‌توانید داده‌های حساب را به‌صورت JSON دانلود یا کل حساب را حذف کنید.'
+                : 'The personal profile is entirely optional. In “My private case file” you can download your account data as JSON or delete the whole account.'}
             </li>
             <li>
               {fa
@@ -90,8 +90,8 @@ export function TrustCenter({ lang }: { lang: LocaleCode }) {
             </li>
             <li>
               {fa
-                ? 'ورود با گوگل کاملاً اختیاری است و هیچ عضویت یا ورود اجباری وجود ندارد.'
-                : 'Google sign-in is optional; there is no mandatory account or login.'}
+                ? 'ورود با گوگل کاملاً اختیاری است؛ اگر بخواهید تاریخچهٔ گفت‌وگوها روی حسابتان بماند و در دستگاه‌های دیگر هم باز شود، می‌توانید با گوگل وارد شوید. حساب بی‌نام همچنان پیش‌فرض است و هیچ ورود اجباری وجود ندارد.'
+                : 'Google sign-in is optional: use it if you want your conversation history kept with your account and available on other devices. Anonymous use remains the default; there is no mandatory login.'}
             </li>
           </ul>
         </article>

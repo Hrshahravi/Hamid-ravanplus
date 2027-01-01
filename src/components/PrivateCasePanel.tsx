@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Check, Download, KeyRound, Link2, Loader2, LogIn, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, Download, KeyRound, Loader2, LogIn, LogOut, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   accountProblem,
   correctCaseRecord,
@@ -10,7 +10,6 @@ import {
   ensureAnonymousSession,
   exportAccountData,
   generateCaseSummary,
-  googleAccountUrl,
   listShares,
   listTherapistCases,
   loadCaseRecord,
@@ -26,6 +25,7 @@ import {
 import { THERAPIST_LIST } from '../data/therapists';
 import type { LocaleCode } from '../types/mindsync';
 import { buildCaseExportHtml, caseExportFilename } from '../utils/caseExport';
+import { GoogleAccountPill } from './GoogleAccountPill';
 
 /*
  * The visitor's private case file and the secure sharing workflow.
@@ -413,7 +413,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
       setProfile({ ...EMPTY_PROFILE });
       setTherapistNameSignedIn(null);
       setTherapistCases([]);
-      setAccountNote(fa ? 'حساب بی‌نام و همهٔ داده‌های آن حذف شد.' : 'Your anonymous account and all its data were deleted.');
+      setAccountNote(fa ? 'حساب و همهٔ داده‌های آن حذف شد.' : 'Your account and all its data were deleted.');
     })();
   };
 
@@ -460,8 +460,8 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
           </h3>
           <p className="text-[11px] leading-relaxed text-slate-400">
             {fa
-              ? 'همهٔ خانه‌ها اختیاری‌اند و فقط در حساب بی‌نام شما روی سرور کلینیک ذخیره می‌شوند. هر زمان می‌توانید آن‌ها را ویرایش یا با خالی گذاشتن خانه پاک کنید. این اطلاعات خودکار با درمانگر به اشتراک گذاشته نمی‌شود.'
-              : 'Every field is optional and is stored only in your anonymous account on the clinic server. You can edit or clear any field at any time. This information is not shared with a therapist automatically.'}
+              ? 'همهٔ خانه‌ها اختیاری‌اند و فقط در حساب شما روی سرور کلینیک ذخیره می‌شوند. هر زمان می‌توانید آن‌ها را ویرایش یا با خالی گذاشتن خانه پاک کنید. این اطلاعات خودکار با درمانگر به اشتراک گذاشته نمی‌شود.'
+              : 'Every field is optional and is stored only in your account on the clinic server. You can edit or clear any field at any time. This information is not shared with a therapist automatically.'}
           </p>
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -809,16 +809,7 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
         </>
       )}
 
-      {googleAccountUrl() && (
-        <a
-          href={googleAccountUrl()}
-          data-testid="case-google-link"
-          className="inline-flex min-h-[40px] items-center gap-1.5 text-xs text-sky-200 hover:underline"
-        >
-          <Link2 aria-hidden="true" className="h-3.5 w-3.5" />
-          <span>{fa ? 'اتصال اختیاری حساب گوگل' : 'Optional Google account link'}</span>
-        </a>
-      )}
+      <GoogleAccountPill lang={lang} showHint />
 
       <div className="space-y-2 border-t border-white/10 pt-3" data-testid="account-data-panel">
         <h3 className="text-xs font-semibold text-slate-100">
@@ -826,8 +817,8 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
         </h3>
         <p className="text-[11px] leading-relaxed text-slate-400">
           {fa
-            ? 'همهٔ داده‌های حساب بی‌نام خود را یک‌جا دانلود کنید یا کل حساب و گفت‌وگوها و پرونده را حذف کنید. '
-            : 'Download every record of your anonymous account, or delete the whole account and its conversations and case file. '}
+            ? 'همهٔ داده‌های حسابتان را یک‌جا دانلود کنید یا کل حساب و گفت‌وگوها و پرونده را حذف کنید. '
+            : 'Download every record of your account, or delete the whole account and its conversations and case file. '}
           <a href="#/trust" className="text-sky-200 underline hover:text-sky-100">
             {fa ? 'اعتماد و حریم خصوصی' : 'Trust & privacy'}
           </a>
@@ -860,13 +851,13 @@ export function PrivateCasePanel({ lang }: { lang: LocaleCode }) {
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-300/20 px-3 text-xs font-semibold text-rose-100 hover:bg-rose-300/30 disabled:opacity-40"
           >
             <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
-            <span>{fa ? 'حذف کل حساب بی‌نام' : 'Delete my anonymous account'}</span>
+            <span>{fa ? 'حذف کل حساب' : 'Delete my account'}</span>
           </button>
         </div>
         {confirmAccountDelete && (
           <div
             role="dialog"
-            aria-label={fa ? 'حذف کل حساب بی‌نام' : 'Delete the anonymous account'}
+            aria-label={fa ? 'حذف کل حساب' : 'Delete the account'}
             data-testid="account-delete-confirm"
             className="space-y-2 rounded-2xl border border-rose-300/35 bg-rose-400/10 p-3"
           >

@@ -362,6 +362,91 @@ test('Google sign-in stays optional and honest without credentials', async () =>
     envWith(db, { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' }),
   );
   assert.equal(invalid.status, 400);
+
+  // The return target stays inside the app's own base path; the flow remembers
+  // the page and the configured app URL instead of the bare origin.
+  const nextTarget = encodeURIComponent('https://hrshahravi.github.io/Hamid-ravanplus/#/consult');
+  const withNext = await worker.fetch(
+    new Request(`https://worker.test/auth/google?next=${nextTarget}`, {
+      headers: { 'cf-connecting-ip': '203.0.113.7' },
+    }),
+    envWith(db, { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' }),
+  );
+  assert.equal(withNext.status, 302);
+  assert.match(withNext.headers.get('set-cookie') ?? '', /rp_oauth_next=/);
+
+  const hostile = await worker.fetch(
+    new Request('https://worker.test/auth/google?next=https%3A%2F%2Fevil.example%2Fsteal', {
+      headers: { 'cf-connecting-ip': '203.0.113.8' },
+    }),
+    envWith(db, { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' }),
+  );
+  assert.equal(hostile.status, 302);
+  assert.doesNotMatch(decodeURIComponent(hostile.headers.get('set-cookie') ?? ''), /evil\.example/);
+});
+
+test('Google status reports the linked account and logout starts a fresh anonymous session', async () => {
+  const { sqlite, db } = database();
+  const env = envWith(db);
+  const first = await makeSession(db, sqlite, '198.51.100.40');
+
+  const before = await worker.fetch(
+    new Request('https://worker.test/auth/status', { headers: { cookie: first.cookie } }),
+    env,
+  );
+  assert.equal(before.status, 200);
+  const beforeBody = (await before.json()) as {
+    configured?: boolean;
+    signedIn?: boolean;
+  };
+  assert.equal(beforeBody.configured, false);
+  assert.equal(beforeBody.signedIn, false);
+
+  sqlite
+    .prepare('UPDATE users SET google_sub = ?, email = ?, name = ?, linked_at = ? WHERE id = ?')
+    .run('google-sub-status', 'sara@example.com', 'سارا', Date.now(), first.userId);
+  const linked = await worker.fetch(
+    new Request('https://worker.test/auth/status', { headers: { cookie: first.cookie } }),
+    envWith(db, { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' }),
+  );
+  const linkedBody = (await linked.json()) as {
+    configured?: boolean;
+    signedIn?: boolean;
+    name?: string;
+    email?: string;
+  };
+  assert.equal(linkedBody.configured, true);
+  assert.equal(linkedBody.signedIn, true);
+  assert.equal(linkedBody.name, 'سارا');
+  assert.equal(linkedBody.email, 'sara@example.com');
+
+  const logout = await worker.fetch(
+    new Request('https://worker.test/auth/logout', {
+      method: 'POST',
+      headers: { cookie: first.cookie, 'content-type': 'application/json' },
+      body: '{}',
+    }),
+    env,
+  );
+  assert.equal(logout.status, 200);
+  const fresh = cookieFrom(logout, 'rp_session');
+  assert.ok(fresh);
+  assert.notEqual(fresh, first.cookie);
+  const old = await worker.fetch(
+    new Request('https://worker.test/me/profile', { headers: { cookie: first.cookie } }),
+    env,
+  );
+  assert.equal(old.status, 401);
+  const freshStatus = await worker.fetch(
+    new Request('https://worker.test/auth/status', { headers: { cookie: fresh } }),
+    env,
+  );
+  assert.equal(((await freshStatus.json()) as { signedIn?: boolean }).signedIn, false);
+  // Signing out never deletes the Google account or its saved history.
+  const kept = sqlite
+    .prepare('SELECT google_sub FROM users WHERE id = ?')
+    .get(first.userId) as { google_sub?: string } | undefined;
+  assert.equal(kept?.google_sub, 'google-sub-status');
 });
 
 test('anonymous profile persists, validates input and is isolated between sessions', async () => {

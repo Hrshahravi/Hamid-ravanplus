@@ -49,6 +49,14 @@ async function useStubApi(page: Page, configured: boolean) {
       });
       return;
     }
+    if (path === '/auth/status' && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"configured":false,"signedIn":false,"name":null,"email":null}',
+      });
+      return;
+    }
     await route.fulfill({
       status: 404,
       contentType: 'application/json',

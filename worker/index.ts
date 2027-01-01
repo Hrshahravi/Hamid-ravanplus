@@ -103,6 +103,7 @@ interface D1Database {
 export interface Env {
   DB?: D1Database;
   ALLOWED_ORIGIN?: string;
+  APP_URL?: string;
   PETROS_API_KEY?: string;
   PETROS_BASE_URL?: string;
   PETROS_MODEL?: string;
@@ -171,7 +172,7 @@ const html = (status: number, body: string, origin: string, cookies: string[] = 
   const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', ...cors(origin) });
   for (const cookie of cookies) headers.append('set-cookie', cookie);
   return new Response(
-    `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RavanPlus</title><body style="font-family:system-ui;max-width:34rem;margin:3rem auto;padding:0 1rem;line-height:1.9">${body}</body></html>`,
+    `<!doctype html><html lang="fa-IR" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RavanPlus</title><body style="font-family:system-ui;max-width:34rem;margin:3rem auto;padding:0 1rem;line-height:1.9">${body}</body></html>`,
     { status, headers },
   );
 };
@@ -181,6 +182,45 @@ const redirect = (location: string, origin: string, cookies: string[] = []): Res
   for (const cookie of cookies) headers.append('set-cookie', cookie);
   return new Response(null, { status: 302, headers });
 };
+
+const OAUTH_NEXT_COOKIE = 'rp_oauth_next';
+
+/**
+ * The public app address the OAuth flow returns to. The live GitHub Pages site
+ * lives under /Hamid-ravanplus/, so returning to the bare origin landed on a
+ * different page; APP_URL can override it, and the site path is the default.
+ */
+const appBaseUrl = (env: Env, origin: string): string => {
+  const configured = (env.APP_URL ?? '').trim();
+  if (configured) {
+    try {
+      const url = new URL(configured);
+      if (url.protocol === 'https:') return `${url.toString().replace(/\/+$/, '')}/`;
+    } catch {
+      // fall through to the documented Pages path
+    }
+  }
+  return `${origin.replace(/\/+$/, '')}/Hamid-ravanplus/`;
+};
+
+/** Only a path inside the app's own origin and base path is accepted as `next`. */
+const oauthReturnUrl = (env: Env, origin: string, candidate: string | null): string => {
+  const base = appBaseUrl(env, origin);
+  if (!candidate) return base;
+  try {
+    const baseUrl = new URL(base);
+    const url = new URL(candidate, baseUrl);
+    if (url.protocol !== 'https:' || url.origin !== baseUrl.origin) return base;
+    if (!url.pathname.startsWith(baseUrl.pathname)) return base;
+    return url.toString();
+  } catch {
+    return base;
+  }
+};
+
+const oauthNextCookie = (value: string): string =>
+  `${OAUTH_NEXT_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`;
+const clearOauthNextCookie = `${OAUTH_NEXT_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
 const textOf = (value: unknown, max: number): string | null => {
   if (typeof value !== 'string') return null;
@@ -675,14 +715,16 @@ async function handleAccount(
   if (method === 'GET' && path === '/auth/google') {
     const clientId = (env.GOOGLE_CLIENT_ID ?? '').trim();
     const clientSecret = (env.GOOGLE_CLIENT_SECRET ?? '').trim();
+    const back = appBaseUrl(env, origin);
     if (!clientId || !clientSecret) {
       return html(
         503,
-        '<h1>ورود با گوگل هنوز تنظیم نشده است</h1><p>این سرویس به شناسه و رمز کارخواه Google Cloud نیاز دارد. تا آن زمان، حساب بی‌نام کار می‌کند و هیچ ورود ساختگی نشان داده نمی‌شود.</p>',
+        `<h1>ورود با گوگل هنوز تنظیم نشده است</h1><p>این سرویس به شناسه و رمز کارخواه Google Cloud نیاز دارد. تا آن زمان، حساب بی‌نام کار می‌کند و هیچ ورود ساختگی نشان داده نمی‌شود.</p><p><a href="${back}">بازگشت به روان‌پلاس</a></p>`,
         origin,
       );
     }
     const state = randomToken(16);
+    const next = oauthReturnUrl(env, origin, url.searchParams.get('next'));
     const target = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     target.searchParams.set('client_id', clientId);
     target.searchParams.set('redirect_uri', `${url.origin}/auth/google/callback`);
@@ -692,6 +734,7 @@ async function handleAccount(
     target.searchParams.set('prompt', 'select_account');
     return redirect(target.toString(), origin, [
       `${OAUTH_STATE_COOKIE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
+      oauthNextCookie(next),
     ]);
   }
 
@@ -701,8 +744,19 @@ async function handleAccount(
     const state = url.searchParams.get('state') ?? '';
     const code = url.searchParams.get('code') ?? '';
     const expected = cookieValue(request.headers.get('cookie'), OAUTH_STATE_COOKIE);
+    let storedNext = cookieValue(request.headers.get('cookie'), OAUTH_NEXT_COOKIE) ?? '';
+    try {
+      storedNext = decodeURIComponent(storedNext);
+    } catch {
+      storedNext = '';
+    }
+    const returnUrl = oauthReturnUrl(env, origin, storedNext);
     if (!clientId || !clientSecret) {
-      return html(503, '<h1>ورود با گوگل هنوز تنظیم نشده است</h1>', origin);
+      return html(
+      503,
+      '<h1>ورود با گوگل هنوز تنظیم نشده است</h1>',
+      origin,
+    );
     }
     if (!code || !expected || state !== expected) {
       return html(400, '<h1>پاسخ گوگل نامعتبر بود</h1><p>هیچ حسابی تغییر نکرد.</p>', origin);
@@ -742,7 +796,13 @@ async function handleAccount(
     const name = typeof profile.name === 'string' ? profile.name : null;
     if (!sub) return html(502, '<h1>شناسهٔ گوگل نیامد</h1>', origin);
 
-    if (!env.DB) return html(503, `<h1>ورود با گوگل هنوز تنظیم نشده است</h1><p>${DB_MISSING}</p>`, origin);
+    if (!env.DB) {
+      return html(
+        503,
+        `<h1>ورود با گوگل هنوز تنظیم نشده است</h1><p>${DB_MISSING}</p><p><a href="${returnUrl}">بازگشت به روان‌پلاس</a></p>`,
+        origin,
+      );
+    }
     const db = env.DB;
     const anonymous = await sessionOf(request, env);
     const existing = await db
@@ -753,7 +813,31 @@ async function handleAccount(
 
     if (existing) {
       if (anonymous && anonymous.user.id !== existing.id) {
-        // Two records exist: merge only after the visitor confirms.
+        // A brand-new empty anonymous record (the page may create one before
+        // the visitor taps Google) needs no merge prompt; only a record with
+        // actual history asks before anything is combined.
+        const counts = await db
+          .prepare(
+            `SELECT (
+               (SELECT COUNT(*) FROM conversations WHERE user_id = ?) +
+               (SELECT COUNT(*) FROM messages WHERE user_id = ?) +
+               (SELECT COUNT(*) FROM profiles WHERE user_id = ?) +
+               (SELECT COUNT(*) FROM case_summaries WHERE user_id = ?)
+             ) AS total`,
+          )
+          .bind(anonymous.user.id, anonymous.user.id, anonymous.user.id, anonymous.user.id)
+          .first<{ total?: number }>();
+        if (Number(counts?.total ?? 0) === 0) {
+          await db
+            .prepare('DELETE FROM account_merges WHERE anonymous_id = ?')
+            .bind(anonymous.user.id)
+            .run();
+          await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(anonymous.user.id).run();
+          await db.prepare('DELETE FROM users WHERE id = ?').bind(anonymous.user.id).run();
+          const session = await newSession(env, existing.id);
+          return redirect(returnUrl, origin, [clearState, clearOauthNextCookie, session.cookie]);
+        }
+        // Two records with history exist: merge only after the visitor confirms.
         const pending = JSON.stringify({ anonymous: anonymous.user.id, target: existing.id });
         return html(
           200,
@@ -761,12 +845,13 @@ async function handleAccount(
           origin,
           [
             clearState,
+            oauthNextCookie(returnUrl),
             `rp_link=${encodeURIComponent(pending)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
           ],
         );
       }
       const session = await newSession(env, existing.id);
-      return redirect(`${origin}/`, origin, [clearState, session.cookie]);
+      return redirect(returnUrl, origin, [clearState, clearOauthNextCookie, session.cookie]);
     }
 
     if (anonymous) {
@@ -776,7 +861,7 @@ async function handleAccount(
         .bind(sub, email, name, Date.now(), anonymous.user.id)
         .run();
       const session = await newSession(env, anonymous.user.id);
-      return redirect(`${origin}/`, origin, [clearState, session.cookie]);
+      return redirect(returnUrl, origin, [clearState, clearOauthNextCookie, session.cookie]);
     }
     const id = newAnonymousId();
     const now = Date.now();
@@ -785,7 +870,7 @@ async function handleAccount(
       .bind(id, sub, email, name, now, now)
       .run();
     const session = await newSession(env, id);
-    return redirect(`${origin}/`, origin, [clearState, session.cookie]);
+    return redirect(returnUrl, origin, [clearState, clearOauthNextCookie, session.cookie]);
   }
 
   if (method === 'POST' && path === '/auth/google/merge') {
@@ -864,13 +949,61 @@ async function handleAccount(
       await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(anon.id).run();
     }
     const clearLink = 'rp_link=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0';
-    return redirect(`${origin}/`, origin, [clearLink, session.cookie]);
+    let mergeNext = cookieValue(request.headers.get('cookie'), OAUTH_NEXT_COOKIE) ?? '';
+    try {
+      mergeNext = decodeURIComponent(mergeNext);
+    } catch {
+      mergeNext = '';
+    }
+    const mergeReturn = oauthReturnUrl(env, origin, mergeNext);
+    return redirect(mergeReturn, origin, [clearLink, clearOauthNextCookie, session.cookie]);
+  }
+
+  if (method === 'GET' && path === '/auth/status') {
+    const configured = Boolean(
+      env.DB &&
+        (env.GOOGLE_CLIENT_ID ?? '').trim() &&
+        (env.GOOGLE_CLIENT_SECRET ?? '').trim(),
+    );
+    if (!env.DB) {
+      return respond(
+        200,
+        { ok: true, configured, signedIn: false, name: null, email: null, db: false },
+        origin,
+      );
+    }
+    const current = await sessionOf(request, env);
+    return respond(
+      200,
+      {
+        ok: true,
+        configured,
+        signedIn: Boolean(current?.user.google_sub),
+        name: current?.user.name ?? null,
+        email: current?.user.email ?? null,
+        db: true,
+      },
+      origin,
+      current?.renew ? [current.renew] : [],
+    );
   }
 
   if (!env.DB) {
     return respond(503, { kind: 'unavailable', problem: DB_MISSING }, origin);
   }
   const db = env.DB;
+
+  if (path === '/auth/logout' && method === 'POST') {
+    const token = cookieValue(request.headers.get('cookie'), SESSION_COOKIE);
+    if (isSessionToken(token)) {
+      await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await hashCode(token)).run();
+    }
+    const id = newAnonymousId();
+    const now = Date.now();
+    await db.prepare('INSERT INTO users (id, created_at) VALUES (?, ?)').bind(id, now).run();
+    const session = await newSession(env, id);
+    return respond(200, { ok: true, signedIn: false }, origin, [session.cookie]);
+  }
 
   if (path === '/session' && method === 'POST') {
     const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';

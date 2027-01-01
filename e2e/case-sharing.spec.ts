@@ -63,6 +63,10 @@ test('a case file is corrected, shared only with consent, read by its therapist 
       await json(200, { ok: true, existing: false });
       return;
     }
+    if (url.pathname === '/auth/status' && method === 'GET') {
+      await json(200, { ok: true, configured: false, signedIn: false });
+      return;
+    }
     if (url.pathname === '/me/conversations' && method === 'GET') {
       await json(200, { ok: true, conversations: [] });
       return;
@@ -296,7 +300,7 @@ test('a case file is corrected, shared only with consent, read by its therapist 
   await page.getByTestId('account-delete').click();
   await expect(page.getByTestId('account-delete-confirm')).toBeVisible();
   await page.getByTestId('account-delete-confirm-button').click();
-  await expect(page.getByTestId('account-note')).toContainText('حساب بی‌نام و همهٔ داده‌های آن حذف شد');
+  await expect(page.getByTestId('account-note')).toContainText('حساب و همهٔ داده‌های آن حذف شد');
   await expect(page.getByTestId('profile-nickname')).toHaveValue('');
 
   expect(errors).toEqual([]);

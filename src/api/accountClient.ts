@@ -56,6 +56,7 @@ export function accountProblem(problem: string, fa: boolean): string {
     [/no messages of the visitor/i, 'هنوز پیام نوشته‌شده‌ای برای ساختن خلاصه نیست.'],
     [/model (could not be reached|answered with nothing)/i, 'مدل در این لحظه پاسخ نداد؛ دوباره تلاش کنید.'],
     [/No such endpoint/i, 'این سرویس در این نسخه در دسترس نیست.'],
+    [/Google.*(not configured|sign-in)/i, 'ورود با گوگل هنوز روی سرور فعال نشده است.'],
   ];
   for (const [pattern, message] of known) {
     if (pattern.test(problem)) return message;
@@ -242,7 +243,27 @@ export function listTherapistCases(): Promise<AccountResult<{ cases: TherapistCa
   return call('/therapist/cases', { method: 'GET' });
 }
 
+/** Whether Google sign-in is available, and who this session belongs to. */
+export interface AuthStatus {
+  configured: boolean;
+  signedIn: boolean;
+  name: string | null;
+  email: string | null;
+  db?: boolean;
+}
+
+export function googleAuthStatus(): Promise<AccountResult<AuthStatus>> {
+  return call<AuthStatus>('/auth/status', { method: 'GET' });
+}
+
+/** Signs out of the Google account and starts a fresh anonymous session. */
+export function googleLogout(): Promise<AccountResult<{}>> {
+  return call('/auth/logout', { method: 'POST', body: '{}' });
+}
+
 /** The optional Google link: its address starts the real OAuth redirect. */
-export function googleAccountUrl(): string {
-  return accountApiUrl ? `${accountApiUrl}/auth/google` : '';
+export function googleAccountUrl(next?: string): string {
+  if (!accountApiUrl) return '';
+  const base = `${accountApiUrl}/auth/google`;
+  return next ? `${base}?next=${encodeURIComponent(next)}` : base;
 }

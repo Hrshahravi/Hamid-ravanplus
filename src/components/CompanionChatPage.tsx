@@ -31,6 +31,7 @@ import { missingVoiceNote, voiceProblem } from '../voice/persianVoice';
 import { expressionForTurn } from '../voice/avatarExpression';
 import { VoicePicker } from './VoicePicker';
 import { VoiceQaPanel } from './VoiceQaPanel';
+import { GoogleAccountPill } from './GoogleAccountPill';
 
 /*
  * The companion's own page.
@@ -406,16 +407,19 @@ export function CompanionChatPage({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setConfirmReset(true)}
-            disabled={chatPending}
-            data-testid="chat-reset"
-            className="liquid-pill inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-slate-100 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
-            <span>{fa ? 'گفت‌وگوی تازه' : 'Start over'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <GoogleAccountPill lang={lang} />
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              disabled={chatPending}
+              data-testid="chat-reset"
+              className="liquid-pill inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-slate-100 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <RotateCcw aria-hidden="true" className="h-3.5 w-3.5 text-sky-300" />
+              <span>{fa ? 'گفت‌وگوی تازه' : 'Start over'}</span>
+            </button>
+          </div>
         </div>
 
         {confirmReset && (
@@ -819,7 +823,7 @@ export function CompanionChatPage({
               </div>
               <p className="text-[11px] text-slate-400">
                 {fa
-                  ? 'Enter می‌فرستد؛ Shift+Enter خط تازه می‌سازد. تا پاسخ نرسد، پیام تازه‌ای فرستاده نمی‌شود.'
+                  ? 'کلید اینتر می‌فرستد؛ شیفت+اینتر خط تازه می‌سازد. تا پاسخ نرسد، پیام تازه‌ای فرستاده نمی‌شود.'
                   : 'Enter sends; Shift+Enter starts a new line. One message is sent at a time.'}
               </p>
             </form>

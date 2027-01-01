@@ -32,6 +32,9 @@ database_id = "00000000-0000-0000-0000-000000000000"
 
 [vars]
 ALLOWED_ORIGIN = "https://hrshahravi.github.io"
+# Where Google sign-in returns the visitor. The live site is under
+# /Hamid-ravanplus/, never the bare github.io origin.
+APP_URL = "https://hrshahravi.github.io/Hamid-ravanplus/"
 # Backend setting for the Central AI Gateway's default model. Change it here (or
 # as a Worker variable) to switch models without touching any code.
 PETROS_MODEL = "petros-auto"

@@ -49,6 +49,14 @@ async function openConsult(page: import('@playwright/test').Page) {
       });
       return;
     }
+    if (url.endsWith('/auth/status')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, configured: false, signedIn: false }),
+      });
+      return;
+    }
     await route.fulfill({
       status: 404,
       contentType: 'application/json',
@@ -168,6 +176,10 @@ test('a stored conversation can be deleted from the history list', async ({ page
     }
     if (url.pathname === '/tts/status' && method === 'GET') {
       await json(200, { ok: true, configured: false, provider: null });
+      return;
+    }
+    if (url.pathname === '/auth/status' && method === 'GET') {
+      await json(200, { ok: true, configured: false, signedIn: false });
       return;
     }
     await json(404, { ok: false, problem: 'not mocked' });
