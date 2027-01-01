@@ -182,6 +182,18 @@ export function ConsultationPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room]);
 
+  // Opening a stored conversation replaces the transcript in the same room;
+  // its older last answer must not suddenly be read aloud.
+  const transcriptHead = visible[0]?.id ?? '';
+  const transcriptHeadRef = useRef(transcriptHead);
+  useEffect(() => {
+    if (transcriptHeadRef.current === transcriptHead) return;
+    transcriptHeadRef.current = transcriptHead;
+    spokenId.current = lastAnswerId;
+    stopSpeaking();
+    stopListening();
+  }, [transcriptHead, lastAnswerId, stopSpeaking, stopListening]);
+
   useEffect(() => {
     const element = streamRef.current;
     if (element) element.scrollTop = element.scrollHeight;
