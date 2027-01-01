@@ -120,10 +120,20 @@ This was independent of the AI gateway and did not block `/chat`. **Status 2026-
    (until then `booking:false, clinic:false` and `/api/requests*` answer 503).
 3. Payment/refund and video-call providers are not integrated; those remain owner decisions and
    external credentials.
+4. Optional Google sign-in for keeping history across devices needs a Google Cloud OAuth Web
+   client: add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as GitHub repository secrets
+   (authorized redirect URI `https://ravanplus-chat.hrshahravi.workers.dev/auth/google/callback`,
+   authorized JavaScript origin `https://hrshahravi.github.io`). The Worker deploy workflow copies
+   them to Worker secrets automatically; until then the Google pill in the app explains that
+   sign-in is not switched on yet.
 
 ## 6. Current verified state
 
 - Production persistence status and actual promotion checks are recorded in `docs/production-persistence-report.md`; the Petros gateway record is in `docs/petros-ai-integration.md`.
 - Current live state: `GET /health` reports `ai:true, gateway:true, db:true, booking:false, clinic:false`; the production verification workflow at `0af1693` (job `163922514272`) passed **22/22** including `/session`, profile, conversation save/recovery, Petros case summary, consent share/revoke, account export and account deletion cleanup.
 - Remaining live blockers are the clinic secrets (`CLINIC_CONTACT_KEY`, `CLINIC_API_TOKEN`) and the therapist portal access code (`THERAPIST_ACCESS_CODE`), not D1.
-- Noor: Rocketbox is still the production avatar/fallback; MetaHuman is **not** integrated and Persian lip-sync is **not** declared complete (no physical-device spoken-audio test yet). See `docs/noor-metahuman-pipeline.md` and `docs/noor-lipsync-test-plan.md`.
+- Noor currently renders as a CC0 HumanForge digital-woman hologram (Rocketbox and the previous
+  Grab3D GLB remain as fallbacks), with one-tap microphone permission, ARKit-mapped Persian
+  lip-sync and the latest verification report in `docs/noor-polish-and-google-login-report.md`.
+  Physical-device spoken-audio/visual inspection is still tracked separately in
+  `docs/noor-lipsync-test-plan.md`.

@@ -95,6 +95,27 @@ new provider was introduced.
 
 ## 4. Verification
 
-To be filled after the final CI run (build/lint/unit tests, Worker tests,
-Playwright E2E including new Google pill and mic tests, and visual render
-inspection).
+- `npm run lint`, all unit tests (including new Worker schema/account/Google
+  status/logout tests) and `npm run build` passed on the final code commit
+  (deploy build job `164770690971`).
+- Worker deployed with the new schema and endpoints; live
+  `GET /auth/status` returns `{"ok":true,"configured":false,"signedIn":false,
+  "name":null,"email":null,"db":true}` and the deployed chat page shows the
+  Google pill and its honest Persian note when tapped.
+- Voice QA workflow passed (job `164770690789`) with the hologram avatar and
+  one-tap microphone flow.
+- Chat visual renders were regenerated and inspected: the bright clean cyan
+  hologram digital woman, projector ring, motes, Persian RTL chat and layout
+  are all rendered correctly (screenshots: `visual-review/chat-mobile-390.png`,
+  `chat-hologram-mobile-390.png`, `chat-face-mobile-390.png`).
+- Full Playwright E2E suite: **PASS** (13m25s, job `164770690643`) — including
+  new Google pill tests, one-tap microphone test, history restore, consultation,
+  directory, booking, vault and all eight rooms.
+- Live Google sign-in still needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
+  configured as GitHub repository secrets (the existing Worker deploy workflow
+  copies them to Worker secrets; live `/health` reports `google:false` until
+  then). The button and full OAuth/merge/logout flow are ready and tested
+  against the Worker contract.
+- Physical-device microphone permission prompt and real-device frame rate were
+  not re-tested here; the browser API path, automated stub test and CI
+  SwiftShader render were verified.
