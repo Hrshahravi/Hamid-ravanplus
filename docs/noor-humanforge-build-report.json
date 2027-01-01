@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2027-01-01T18:07:27.492Z",
+  "generatedAt": "2027-01-01T18:24:00.191Z",
   "source": "humanforge@0.9.0 (MakeHuman/MPFB CC0 assets)",
   "license": "CC0-1.0 assets, MIT code",
   "config": {
@@ -15,32 +15,33 @@
     "asian": 0.22,
     "caucasian": 0.62,
     "detail": {
-      "headOval": 0.22,
-      "faceFat": -0.08,
+      "headOval": 0.26,
+      "faceFat": -0.1,
       "jaw": -0.05,
       "chinWidth": -0.04,
-      "cheekBones": 0.1,
+      "cheekBones": 0.14,
       "eyeTilt": 0.06,
-      "eyeOpening": 0.04,
-      "eyeSize": 0.03,
+      "eyeOpening": 0.05,
+      "eyeSize": 0.04,
       "eyeFold": 0.04,
-      "browHeight": 0.03,
-      "browAngle": -0.02,
+      "browHeight": 0.04,
+      "browAngle": 0.01,
       "browDepth": 0.08,
-      "noseWidth": -0.06,
+      "noseWidth": -0.1,
       "noseLength": 0.02,
       "noseDepth": 0.08,
       "noseHump": 0.12,
-      "noseBridge": -0.04,
+      "noseBridge": -0.05,
       "noseTip": -0.04,
-      "noseTipWidth": -0.04,
-      "mouthWidth": -0.03,
-      "upperLip": 0.04,
-      "lowerLip": 0.04,
+      "noseTipWidth": -0.06,
+      "mouthWidth": 0.02,
+      "mouthCorners": 0.1,
+      "upperLip": 0,
+      "lowerLip": -0.02,
       "neckWidth": -0.04
     },
     "skin": "young_caucasian_female",
-    "skinTint": "#e0b592",
+    "skinTint": "#e7c3a1",
     "eyes": "brown",
     "eyebrows": "eyebrow002",
     "eyebrowColor": "#1b1412",
@@ -52,7 +53,7 @@
       "shoes02"
     ],
     "garmentColors": {
-      "outfit": "#3a3f47"
+      "outfit": "#343a42"
     }
   },
   "expressionNames": [
@@ -161,7 +162,7 @@
     ""
   ],
   "triangles": 46702,
-  "glbBytes": 2973788,
+  "glbBytes": 2973772,
   "previews": [
     "docs/noor-hf-front.png",
     "docs/noor-hf-bust.png",
