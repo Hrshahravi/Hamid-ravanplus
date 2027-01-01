@@ -682,7 +682,9 @@ export function useSpeechVoice(
       setTtsProblem(null);
 
       const spoken = speechTextForTts(clean.slice(0, 6000), lang);
-      const chunks = splitForSpeech(spoken);
+      // Shorter server chunks start the first sentence sooner; prefetch hides
+      // the fetch time of the following chunks behind the current playback.
+      const chunks = splitForSpeech(spoken, useServer ? 120 : 220);
       if (chunks.length === 0) {
         speakActiveRef.current = false;
         return;

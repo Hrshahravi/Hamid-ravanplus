@@ -148,6 +148,14 @@ export function VoiceQaPanel({
           <span className="text-slate-400">
             صدای سرور پیش‌فرض: {voice.usingServerVoice ? 'فعال' : 'غیرفعال'}
           </span>
+          <span className="text-slate-400" data-testid="qa-browser-voice">
+            صدای فارسی مرورگر:{' '}
+            {voice.voiceName
+              ? voice.voiceName
+              : voice.missingVoice
+                ? 'روی این دستگاه نصب نیست'
+                : 'نامشخص'}
+          </span>
           {(voice.ttsProblem || qa?.error) && (
             <span
               className="rounded-full border border-rose-300/40 bg-rose-300/10 px-2 py-1 text-rose-100"
@@ -242,7 +250,10 @@ export function VoiceQaPanel({
             توقف پخش
           </button>
           {activeSample && (
-            <span className="text-[11px] text-slate-400">نمونهٔ فعال: {activeSample}</span>
+            <span className="text-[11px] text-slate-400">
+              نمونهٔ فعال:{' '}
+              {VOICE_QA_SAMPLES.find((sample) => sample.id === activeSample)?.label ?? activeSample}
+            </span>
           )}
         </div>
 
@@ -335,9 +346,11 @@ export function VoiceQaPanel({
           </div>
           <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
             صدای مرورگر از SpeechSynthesis نمونهٔ صوتی (PCM) در اختیار نمی‌گذارد؛ RMS فقط برای صدای
-            سرور اندازه‌گیری می‌شود و شکل لب مرورگر از مرزهای متن می‌آید. این پنل موقت است و با
-            حذف <code className="rounded bg-white/10 px-1">?qa=voice</code> از نشانی، برای کاربران
-            عادی دیده نمی‌شود.
+            سرور اندازه‌گیری می‌شود و شکل لب مرورگر از مرزهای متن می‌آید. «تأخیر شروع حرکت لب» از
+            لحظهٔ شروع پخش فایل محاسبه می‌شود؛ اگر فایل ابتدا سکوت داشته باشد این عدد بزرگ‌تر دیده
+            می‌شود (فایل Edge حدود ۲۰۰ میلی‌ثانیه سکوت ابتدایی دارد و لب با اولین صدای شنیدنی باز
+            می‌شود). این پنل موقت است و با حذف <code className="rounded bg-white/10 px-1">?qa=voice</code> از
+            نشانی، برای کاربران عادی دیده نمی‌شود.
           </p>
         </div>
       </section>
