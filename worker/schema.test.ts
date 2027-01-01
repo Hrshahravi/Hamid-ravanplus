@@ -14,6 +14,7 @@ import { test } from 'node:test';
 const schema = readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 
 const EXPECTED_TABLES = [
+  'account_merge_requests',
   'account_merges',
   'booking_requests',
   'case_shares',

@@ -1085,7 +1085,13 @@ test('the optional Google merge only works for the anonymous session that owns i
       'INSERT INTO messages (id, conversation_id, user_id, sender, text, room, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     )
     .run('msg_merge', 'conv_merge', a.userId, 'user', 'پیام ادغام', 'anxiety-stress', now);
-  const link = encodeURIComponent(JSON.stringify({ anonymous: a.userId, target: targetId }));
+  const mergeToken = 'c'.repeat(64);
+  sqlite
+    .prepare(
+      'INSERT INTO account_merge_requests (token_hash, anonymous_id, target_id, expires_at) VALUES (?, ?, ?, ?)',
+    )
+    .run(await hashCode(mergeToken), a.userId, targetId, now + 600_000);
+  const link = mergeToken;
 
   const forged = await worker.fetch(
     new Request('https://worker.test/auth/google/merge', {

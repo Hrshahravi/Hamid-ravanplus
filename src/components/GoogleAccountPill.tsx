@@ -166,8 +166,8 @@ export function GoogleAccountPill({
         onClick={() =>
           setNote(
             fa
-              ? 'ورود با گوگل هنوز روی سرور فعال نشده است؛ گفت‌وگوها روی همین مرورگر ذخیره می‌شوند.'
-              : 'Google sign-in is not switched on yet; conversations stay in this browser.',
+              ? 'ورود با گوگل هنوز روی سرور فعال نشده است؛ گفت‌وگوها در همین حساب بی‌نام و مرورگر می‌مانند.'
+              : 'Google sign-in is not switched on yet; conversations stay in this anonymous account and browser.',
           )
         }
         data-testid="google-signin"

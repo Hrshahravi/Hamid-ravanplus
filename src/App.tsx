@@ -276,7 +276,13 @@ export default function App() {
             room: row.room ?? null,
           });
         }
-        return restored.length > 0 ? [...restored, ...prev] : prev;
+        return restored.length > 0
+          ? [
+              ...prev.filter((message) => message.id === 'msg-welcome'),
+              ...restored,
+              ...prev.filter((message) => message.id !== 'msg-welcome'),
+            ]
+          : prev;
       });
     })();
     return () => {

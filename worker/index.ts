@@ -838,7 +838,18 @@ async function handleAccount(
           return redirect(returnUrl, origin, [clearState, clearOauthNextCookie, session.cookie]);
         }
         // Two records with history exist: merge only after the visitor confirms.
-        const pending = JSON.stringify({ anonymous: anonymous.user.id, target: existing.id });
+        const mergeToken = randomToken();
+        await db
+          .prepare(
+            'INSERT INTO account_merge_requests (token_hash, anonymous_id, target_id, expires_at) VALUES (?, ?, ?, ?)',
+          )
+          .bind(
+            await hashCode(mergeToken),
+            anonymous.user.id,
+            existing.id,
+            Date.now() + 10 * 60 * 1000,
+          )
+          .run();
         return html(
           200,
           '<h1>دو سابقه در این مرورگر هست</h1><p>یک حساب بی‌نام در این مرورگر و یک حساب گوگل با این نشانی وجود دارد. تا وقتی خودتان تأیید نکنید، هیچ‌کدام ادغام نمی‌شود و رکوردهای حساب گوگل دست نمی‌خورد.</p><form method="post" action="/auth/google/merge"><input type="hidden" name="confirm" value="no"><button name="confirm" value="yes" type="submit">تأیید ادغام سابقه‌ها</button> <button name="confirm" value="no" type="submit">فقط وارد حساب گوگل شوم</button></form>',
@@ -846,7 +857,7 @@ async function handleAccount(
           [
             clearState,
             oauthNextCookie(returnUrl),
-            `rp_link=${encodeURIComponent(pending)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
+            `rp_link=${mergeToken}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
           ],
         );
       }
@@ -874,34 +885,44 @@ async function handleAccount(
   }
 
   if (method === 'POST' && path === '/auth/google/merge') {
-    const raw = cookieValue(request.headers.get('cookie'), 'rp_link');
-    if (!raw) return html(400, '<h1>درخواست ادغام منقضی شده است</h1>', origin);
-    let pending: { anonymous?: string; target?: string } = {};
-    try {
-      pending = JSON.parse(decodeURIComponent(raw)) as typeof pending;
-    } catch {
-      pending = {};
+    const token = cookieValue(request.headers.get('cookie'), 'rp_link');
+    if (!token || !/^[a-f0-9]{64}$/.test(token)) {
+      return html(400, '<h1>درخواست ادغام منقضی شده است</h1>', origin);
     }
-    if (!env.DB || !pending.anonymous || !pending.target) {
+    if (!env.DB) {
+      return html(400, '<h1>درخواست ادغام نامعتبر است</h1>', origin);
+    }
+    const tokenHash = await hashCode(token);
+    const pending = await env.DB.prepare(
+      'SELECT anonymous_id, target_id, expires_at FROM account_merge_requests WHERE token_hash = ?',
+    )
+      .bind(tokenHash)
+      .first<{ anonymous_id: string; target_id: string; expires_at: number }>();
+    if (!pending || Number(pending.expires_at) < Date.now()) {
       return html(400, '<h1>درخواست ادغام نامعتبر است</h1>', origin);
     }
     // The merge belongs to the anonymous account that is signed in for this
-    // request; a forged rp_link cookie alone cannot move or delete another user.
+    // request and is resolved from the database, never from a client id.
     const currentAnonymous = await sessionOf(request, env);
-    if (!currentAnonymous || currentAnonymous.user.id !== pending.anonymous) {
+    if (!currentAnonymous || currentAnonymous.user.id !== pending.anonymous_id) {
       return html(400, '<h1>نشست بی‌نام این درخواست با ادغام هم‌خوان نیست</h1>', origin);
     }
     const form = new URLSearchParams(await request.text());
     const confirmed = form.get('confirm') === 'yes';
+    const targetId = pending.target_id;
+    const anonId = pending.anonymous_id;
     const user = await env.DB.prepare('SELECT id FROM users WHERE id = ?')
-      .bind(pending.target)
+      .bind(targetId)
       .first<{ id: string }>();
     const anon = await env.DB.prepare('SELECT id FROM users WHERE id = ?')
-      .bind(pending.anonymous)
+      .bind(anonId)
       .first<{ id: string }>();
-    if (!user || !anon || pending.anonymous === pending.target) {
+    if (!user || !anon || anonId === targetId) {
       return html(400, '<h1>سابقهٔ ادغام یافت نشد</h1>', origin);
     }
+    await env.DB.prepare('DELETE FROM account_merge_requests WHERE token_hash = ?')
+      .bind(tokenHash)
+      .run();
     const session = await newSession(env, user.id);
     if (confirmed) {
       await env.DB.prepare('UPDATE conversations SET user_id = ? WHERE user_id = ?')
@@ -945,6 +966,9 @@ async function handleAccount(
       )
         .bind(`merge_${crypto.randomUUID()}`, anon.id, user.id, Date.now())
         .run();
+      await env.DB.prepare('DELETE FROM account_merge_requests WHERE anonymous_id = ?')
+        .bind(anon.id)
+        .run();
       await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(anon.id).run();
       await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(anon.id).run();
     }
@@ -956,7 +980,11 @@ async function handleAccount(
       mergeNext = '';
     }
     const mergeReturn = oauthReturnUrl(env, origin, mergeNext);
-    return redirect(mergeReturn, origin, [clearLink, clearOauthNextCookie, session.cookie]);
+    return redirect(mergeReturn, origin, [
+      clearLink,
+      clearOauthNextCookie,
+      session.cookie,
+    ]);
   }
 
   if (method === 'GET' && path === '/auth/status') {

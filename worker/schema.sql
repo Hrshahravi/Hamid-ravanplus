@@ -120,6 +120,17 @@ CREATE TABLE IF NOT EXISTS account_merges (
   merged_at INTEGER NOT NULL
 );
 
+-- A pending "merge this anonymous browser history into that Google account?"
+-- confirmation. The cookie carries only a random token; its hash is stored here
+-- with the two ids and a short expiry, so a forged cookie cannot choose another
+-- account id.
+CREATE TABLE IF NOT EXISTS account_merge_requests (
+  token_hash TEXT PRIMARY KEY,
+  anonymous_id TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
 -- The clinic's booking requests. The visitor's name and mobile number are
 -- sealed with AES-GCM under CLINIC_CONTACT_KEY and bound to the reference; the
 -- clinic's list query never reads the contact column.
