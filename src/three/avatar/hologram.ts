@@ -10,7 +10,8 @@ import * as THREE from 'three';
  *
  * It is a MeshStandardMaterial with a small shader injection, so skinning,
  * morph targets, facial expressions and Persian lip-sync continue to work on
- * every browser the app supports.
+ * every browser the app supports. The scan-line clock is shared by the chat,
+ * consultation and clinic-room instances so one Noor animates everywhere.
  */
 
 export type HologramPart = 'skin' | 'clothes' | 'hair' | 'detail';
