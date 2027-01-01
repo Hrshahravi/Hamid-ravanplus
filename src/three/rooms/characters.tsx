@@ -16,6 +16,7 @@ import {
   type PsychologistAsset,
   type PsychologistLevel,
 } from '../avatar/psychologist';
+import { updateNoorHologramTime } from '../avatar/hologram';
 
 /*
  * The people of the clinic rooms.
@@ -367,6 +368,7 @@ export function Avatar({
 
   useFrame((state, delta) => {
     if (!figure) return;
+    if (human === 'therapist') updateNoorHologramTime(state.clock.elapsedTime);
     if (mixer.current) {
       mixer.current.update(delta);
       return;

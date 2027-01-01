@@ -3,6 +3,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { QualityProfile } from '../quality';
+import {
+  createNoorHologramMaterial,
+  partForNoorMaterial,
+  renderOrderForHologramPart,
+} from './hologram';
 
 /*
  * One RavanPlus psychologist: Noor.
@@ -244,11 +249,39 @@ function loadFile(
           });
           if (level !== 'hf') tunePremiumMaterials(gltf.scene);
         }
+        applyPsychologistHologram(gltf.scene);
         resolve({ scene: gltf.scene, level });
       },
       undefined,
       () => resolve(null),
     );
+  });
+}
+
+/**
+ * Turns Noor into the shared cyan digital-woman hologram: every mesh keeps its
+ * geometry, skeleton and facial blendshapes, and gets the holographic shader
+ * with the original map kept for hair alpha cut and facial texture detail.
+ */
+function applyPsychologistHologram(root: THREE.Object3D): void {
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const convert = (material: THREE.Material): THREE.Material => {
+      const source = material as THREE.MeshStandardMaterial;
+      const part = partForNoorMaterial(mesh.name ?? '', material.name ?? '');
+      const hologram = createNoorHologramMaterial(part, source.map ?? null);
+      mesh.renderOrder = renderOrderForHologramPart(part);
+      material.dispose();
+      return hologram;
+    };
+    if (Array.isArray(mesh.material)) {
+      mesh.material = mesh.material.map(convert);
+    } else if (mesh.material) {
+      mesh.material = convert(mesh.material);
+    }
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
   });
 }
 

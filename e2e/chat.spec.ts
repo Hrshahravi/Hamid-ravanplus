@@ -288,6 +288,53 @@ test('Shift+Enter starts a new line, and Enter sends the whole message', async (
   await expect(input).toHaveValue('');
 });
 
+test('one tap asks for microphone permission and starts listening immediately', async ({ page }) => {
+  await useStubApi(page);
+  await page.addInitScript(() => {
+    const state = { micCalls: 0, recognitionStarts: 0 };
+    (window as unknown as { __MIC_TEST__: typeof state }).__MIC_TEST__ = state;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          state.micCalls += 1;
+          return { getTracks: () => [{ stop: () => undefined }] };
+        },
+      },
+    });
+    class FakeRecognition {
+      lang = '';
+      interimResults = false;
+      continuous = false;
+      maxAlternatives = 1;
+      onstart: (() => void) | null = null;
+      onresult: ((event: unknown) => void) | null = null;
+      onerror: ((event: { error: string }) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        state.recognitionStarts += 1;
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.onend?.();
+      }
+    }
+    (window as unknown as { SpeechRecognition: typeof FakeRecognition }).SpeechRecognition = FakeRecognition;
+  });
+
+  await page.goto('/#/chat');
+  await page.getByTestId('voice-input').click();
+  await expect(page.getByTestId('voice-status')).toContainText('میکروفون باز است');
+  const counts = await page.evaluate(
+    () => (window as unknown as { __MIC_TEST__: { micCalls: number; recognitionStarts: number } }).__MIC_TEST__,
+  );
+  expect(counts.micCalls).toBe(1);
+  expect(counts.recognitionStarts).toBe(1);
+});
+
 test('the doctor hologram and the voice controls are on the chat page', async ({ page }) => {
   await useStubApi(page);
   await page.route(CHAT, async (route) => {

@@ -103,6 +103,8 @@ export interface SpeechVoiceApi {
   recognitionSupported: boolean;
   synthesisSupported: boolean;
   listening: boolean;
+  /** True while the browser's microphone permission prompt is open. */
+  requestingPermission: boolean;
   speaking: boolean;
   /** What has been heard so far, before the engine marks it final. */
   interim: string;
@@ -153,6 +155,7 @@ export function useSpeechVoice(
   const [recognitionSupported, setRecognitionSupported] = useState(false);
   const [synthesisSupported, setSynthesisSupported] = useState(false);
   const [listening, setListening] = useState(false);
+  const [requestingPermission, setRequestingPermission] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [interim, setInterim] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
@@ -165,6 +168,11 @@ export function useSpeechVoice(
 
   const recognitionRef = useRef<RecognitionLike | null>(null);
   const onFinalRef = useRef<((text: string) => void) | null>(null);
+  /** True once this page has been granted the microphone; later taps skip the prompt. */
+  const permissionGrantedRef = useRef(false);
+  const permissionPendingRef = useRef(false);
+  /** Invalidates an async permission wait when listening is stopped or restarted. */
+  const listenSession = useRef(0);
   const visemeTimer = useRef<number | null>(null);
   const speechToken = useRef(0);
   /** Called once when all spoken pieces finished; cleared on any cancel or stop. */
@@ -624,6 +632,8 @@ export function useSpeechVoice(
       speechToken.current += 1;
       speechEnd.current = null;
       speakActiveRef.current = false;
+      listenSession.current += 1;
+      permissionPendingRef.current = false;
       clearVisemeTimer();
       clearChunkTimer();
       disposeServerAudio();
@@ -648,6 +658,9 @@ export function useSpeechVoice(
   }, [markQaEnd, clearVisemeTimer, clearChunkTimer, releaseServerAudio, forceRest]);
 
   const stopListening = useCallback(() => {
+    listenSession.current += 1;
+    permissionPendingRef.current = false;
+    setRequestingPermission(false);
     recognitionRef.current?.abort();
     recognitionRef.current = null;
     setListening(false);
@@ -1237,6 +1250,40 @@ export function useSpeechVoice(
     [lang, locale, clearVisemeTimer, releaseServerAudio, forceRest],
   );
 
+  /**
+   * Asks for the microphone permission once, inside the visitor's tap, and
+   * releases the temporary stream before speech recognition starts. That
+   * removes the second tap the browser otherwise needed after its permission
+   * prompt interrupted the first recognition attempt.
+   */
+  const ensureMicrophonePermission = useCallback(async (): Promise<{
+    ok: boolean;
+    code?: string;
+  }> => {
+    if (permissionGrantedRef.current) return { ok: true };
+    if (typeof navigator === 'undefined') return { ok: true };
+    const media = navigator.mediaDevices;
+    if (!media || typeof media.getUserMedia !== 'function') {
+      // Older browsers let the speech engine ask for the microphone itself.
+      return { ok: true };
+    }
+    try {
+      const stream = await media.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      permissionGrantedRef.current = true;
+      return { ok: true };
+    } catch (error) {
+      const name =
+        error && typeof error === 'object' && 'name' in error
+          ? String((error as { name?: string }).name ?? '')
+          : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        permissionGrantedRef.current = false;
+      }
+      return { ok: false, code: name || 'not-allowed' };
+    }
+  }, []);
+
   const startListening = useCallback(
     (onFinal: (text: string) => void) => {
       const Ctor = recognitionCtor();
@@ -1244,6 +1291,8 @@ export function useSpeechVoice(
         setProblem(voiceProblem('unsupported', lang));
         return;
       }
+      if (permissionPendingRef.current) return;
+      const session = ++listenSession.current;
 
       // Talking over the answer: the speaker stops first, so the microphone
       // hears the visitor and not the hologram.
@@ -1260,65 +1309,108 @@ export function useSpeechVoice(
 
       const previous = recognitionRef.current;
       if (previous) previous.abort();
+      recognitionRef.current = null;
+      setListening(false);
+      setInterim('');
 
-      const recognition = new Ctor();
-      recognition.lang = locale;
-      recognition.interimResults = true;
-      recognition.continuous = false;
-      recognition.maxAlternatives = 1;
-      onFinalRef.current = onFinal;
-      /** One final transcript per microphone session; never submit a sentence twice. */
-      let delivered = false;
+      const begin = () => {
+        if (session !== listenSession.current) return;
+        const recognition = new Ctor();
+        recognition.lang = locale;
+        recognition.interimResults = true;
+        recognition.continuous = false;
+        recognition.maxAlternatives = 1;
+        onFinalRef.current = onFinal;
+        /** One final transcript per microphone session; never submit a sentence twice. */
+        let delivered = false;
 
-      recognition.onstart = () => {
-        if (recognitionRef.current !== recognition) return;
-        setListening(true);
-        setProblem(null);
-        setInterim('');
-      };
-      recognition.onresult = (event) => {
-        if (recognitionRef.current !== recognition) return;
-        const finals: string[] = [];
-        let heard = '';
-        for (let index = event.resultIndex; index < event.results.length; index += 1) {
-          const result = event.results[index];
-          const transcript = result?.[0]?.transcript ?? '';
-          if (!transcript) continue;
-          if (result.isFinal) finals.push(transcript);
-          else heard += transcript;
-        }
-        if (heard) setInterim(heard);
-        const text = finals.join(' ').trim();
-        if (text && !delivered) {
-          delivered = true;
+        recognition.onstart = () => {
+          if (recognitionRef.current !== recognition) return;
+          setListening(true);
+          setProblem(null);
           setInterim('');
-          onFinalRef.current?.(text);
+        };
+        recognition.onresult = (event) => {
+          if (recognitionRef.current !== recognition) return;
+          const finals: string[] = [];
+          let heard = '';
+          for (let index = event.resultIndex; index < event.results.length; index += 1) {
+            const result = event.results[index];
+            const transcript = result?.[0]?.transcript ?? '';
+            if (!transcript) continue;
+            if (result.isFinal) finals.push(transcript);
+            else heard += transcript;
+          }
+          if (heard) setInterim(heard);
+          const text = finals.join(' ').trim();
+          if (text && !delivered) {
+            delivered = true;
+            setInterim('');
+            onFinalRef.current?.(text);
+          }
+        };
+        recognition.onerror = (event) => {
+          if (recognitionRef.current !== recognition) return;
+          setListening(false);
+          setInterim('');
+          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            permissionGrantedRef.current = false;
+          }
+          // An abort is this code closing the microphone, not a failure.
+          if (event.error !== 'aborted') setProblem(voiceProblem(event.error, lang));
+        };
+        recognition.onend = () => {
+          if (recognitionRef.current !== recognition) return;
+          recognitionRef.current = null;
+          setListening(false);
+          setInterim('');
+        };
+
+        recognitionRef.current = recognition;
+        try {
+          recognition.start();
+        } catch {
+          recognitionRef.current = null;
+          setListening(false);
+          setProblem(voiceProblem('start-failed', lang));
         }
       };
-      recognition.onerror = (event) => {
-        if (recognitionRef.current !== recognition) return;
-        setListening(false);
-        setInterim('');
-        // An abort is this code closing the microphone, not a failure.
-        if (event.error !== 'aborted') setProblem(voiceProblem(event.error, lang));
-      };
-      recognition.onend = () => {
-        if (recognitionRef.current !== recognition) return;
-        recognitionRef.current = null;
-        setListening(false);
-        setInterim('');
-      };
 
-      recognitionRef.current = recognition;
-      try {
-        recognition.start();
-      } catch {
-        recognitionRef.current = null;
-        setListening(false);
-        setProblem(voiceProblem('start-failed', lang));
+      const needsExplicitPermission =
+        !permissionGrantedRef.current &&
+        typeof navigator !== 'undefined' &&
+        Boolean(navigator.mediaDevices?.getUserMedia);
+      if (!needsExplicitPermission) {
+        setProblem(null);
+        begin();
+        return;
       }
+
+      permissionPendingRef.current = true;
+      setRequestingPermission(true);
+      setProblem(null);
+      void (async () => {
+        const result = await ensureMicrophonePermission();
+        if (session !== listenSession.current) return;
+        permissionPendingRef.current = false;
+        setRequestingPermission(false);
+        if (!result.ok) {
+          setProblem(voiceProblem(result.code, lang));
+          return;
+        }
+        begin();
+      })();
     },
-    [lang, locale, primeVoice, clearVisemeTimer, clearChunkTimer, releaseServerAudio, forceRest],
+    [
+      lang,
+      locale,
+      primeVoice,
+      clearVisemeTimer,
+      clearChunkTimer,
+      releaseServerAudio,
+      forceRest,
+      ensureMicrophonePermission,
+    ],
   );
 
   const browserMissingPersian =
@@ -1330,6 +1422,7 @@ export function useSpeechVoice(
     recognitionSupported,
     synthesisSupported,
     listening,
+    requestingPermission,
     speaking,
     interim,
     problem,

@@ -170,9 +170,10 @@ export function CompanionChatPage({
       ? 'آفلاین — هوش مصنوعی متصل نیست'
       : 'Offline — AI not connected';
 
-  const hologramState: HologramState = voice.listening
-    ? 'listening'
-    : chatPending
+  const hologramState: HologramState =
+    voice.listening || voice.requestingPermission
+      ? 'listening'
+      : chatPending
       ? 'thinking'
       : voice.speaking
         ? 'speaking'
@@ -258,7 +259,7 @@ export function CompanionChatPage({
 
   const handleMic = () => {
     if (chatPending) return;
-    if (voice.listening) {
+    if (voice.listening || voice.requestingPermission) {
       stopListening();
       return;
     }
@@ -272,7 +273,7 @@ export function CompanionChatPage({
    */
   autoListenRef.current = () => {
     if (!handsFreeRef.current || !voiceOutRef.current || pendingRef.current) return;
-    if (!voice.recognitionSupported || voice.listening) return;
+    if (!voice.recognitionSupported || voice.listening || voice.requestingPermission) return;
     beginListening();
   };
 
@@ -312,23 +313,27 @@ export function CompanionChatPage({
 
   const voiceStatus = voice.problem
     ? voice.problem
-    : voice.interim
+    : voice.requestingPermission
       ? fa
-        ? `شنیده شد: ${voice.interim}`
-        : `Heard: ${voice.interim}`
-      : voice.ttsProblem
-        ? voice.ttsProblem
-        : voice.missingVoice
-          ? missingVoiceNote(lang)
-        : !voice.recognitionSupported
-          ? voiceProblem('unsupported', lang)
-          : voice.listening
-            ? fa
-              ? 'میکروفون باز است؛ آرام صحبت کنید.'
-              : 'The microphone is open; speak slowly.'
-            : fa
-              ? 'میکروفون و خواندن با صدا فقط روی همین دستگاه کار میکنند و هر زمان میشود خاموششان کرد.'
-              : 'The microphone and the spoken answers work on this device alone, and either can be turned off at any time.';
+        ? 'در حال دریافت مجوز میکروفون… لطفاً اجازه دهید.'
+        : 'Asking for microphone permission… please allow it.'
+      : voice.interim
+        ? fa
+          ? `شنیده شد: ${voice.interim}`
+          : `Heard: ${voice.interim}`
+        : voice.ttsProblem
+          ? voice.ttsProblem
+          : voice.missingVoice
+            ? missingVoiceNote(lang)
+            : !voice.recognitionSupported
+              ? voiceProblem('unsupported', lang)
+              : voice.listening
+                ? fa
+                  ? 'میکروفون باز است؛ آرام صحبت کنید.'
+                  : 'The microphone is open; speak slowly.'
+                : fa
+                  ? 'میکروفون و خواندن با صدا فقط روی همین دستگاه کار میکنند و هر زمان میشود خاموششان کرد.'
+                  : 'The microphone and the spoken answers work on this device alone, and either can be turned off at any time.';
 
   const sourceLabelFor = (msg: ChatMessage): string | null => {
     if (msg.sender !== 'companion' || !msg.source) return null;
@@ -745,27 +750,36 @@ export function CompanionChatPage({
                   type="button"
                   onClick={handleMic}
                   disabled={chatPending || !voice.recognitionSupported}
-                  aria-pressed={voice.listening}
+                  aria-pressed={voice.listening || voice.requestingPermission}
                   aria-label={
-                    voice.listening
+                    voice.requestingPermission
                       ? fa
-                        ? 'توقف میکروفون'
-                        : 'Stop the microphone'
-                      : fa
-                        ? 'شنیدن با میکروفون'
-                        : 'Listen with the microphone'
+                        ? 'لغو درخواست مجوز میکروفون'
+                        : 'Cancel the microphone permission request'
+                      : voice.listening
+                        ? fa
+                          ? 'توقف میکروفون'
+                          : 'Stop the microphone'
+                        : fa
+                          ? 'شنیدن با میکروفون'
+                          : 'Listen with the microphone'
                   }
                   data-testid="voice-input"
                   className={`inline-flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl px-3 transition-colors ${
                     voice.listening
                       ? 'border border-rose-300/50 bg-rose-300/20 text-rose-100'
-                      : 'liquid-pill text-sky-300 hover:bg-white/15'
+                      : voice.requestingPermission
+                        ? 'border border-sky-300/50 bg-sky-300/20 text-sky-100'
+                        : 'liquid-pill text-sky-300 hover:bg-white/15'
                   } disabled:cursor-not-allowed disabled:opacity-40`}
                 >
                   {voice.listening ? (
                     <MicOff aria-hidden="true" className="h-4 w-4" />
                   ) : (
-                    <Mic aria-hidden="true" className="h-4 w-4" />
+                    <Mic
+                      aria-hidden="true"
+                      className={`h-4 w-4 ${voice.requestingPermission ? 'animate-pulse' : ''}`}
+                    />
                   )}
                 </button>
 

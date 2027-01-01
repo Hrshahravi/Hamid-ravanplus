@@ -29,6 +29,7 @@ import {
   subscribePsychologistUpgrade,
   type PsychologistAsset,
 } from '../avatar/psychologist';
+import { updateNoorHologramTime } from '../avatar/hologram';
 
 /*
  * The RavanPlus psychologist avatar is the shared premium Noor: Microsoft
@@ -409,6 +410,7 @@ function HumanFigure({
 
   useFrame((frame, delta) => {
     const time = frame.clock.elapsedTime;
+    updateNoorHologramTime(time);
     const state = stateRef.current;
     const ease = 1 - Math.exp(-delta * 3.4);
     const breath = Math.sin(time * 1.12);
@@ -754,6 +756,29 @@ function StageCamera({ view }: { view: StageView }) {
   return null;
 }
 
+function HologramProjector() {
+  const ring = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    if (ring.current) ring.current.rotation.z = clock.elapsedTime * 0.35;
+  });
+  return (
+    <group position={[0, 0.018, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.3, 0.335, 64]} />
+        <meshBasicMaterial color="#63fff5" transparent opacity={0.55} side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.42, 0.45, 64, 1, 0, Math.PI * 1.45]} />
+        <meshBasicMaterial color="#2bdfe9" transparent opacity={0.42} side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.29, 48]} />
+        <meshBasicMaterial color="#0c4a56" transparent opacity={0.22} side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
 function Scene({
   stateRef,
   visemeRef,
@@ -794,6 +819,7 @@ function Scene({
       <QualityWatcher profile={profile} onChange={onQualityChange} />
       <StageCamera view={view} />
       <ClinicStage accentHex={accentHex} />
+      <HologramProjector />
       <HumanFigure
         stateRef={stateRef}
         visemeRef={visemeRef}
@@ -814,28 +840,85 @@ function StillConsultant({ label, testId }: { label: string; testId: string }) {
       data-testid={testId}
       role="img"
       aria-label={label}
-      className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-3xl bg-[linear-gradient(180deg,#e8dfd0_0%,#d3c2ad_62%,#806e5b_62%,#6f5a47_100%)]"
+      className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-3xl bg-[radial-gradient(circle_at_50%_38%,#0d3038_0%,#07151d_58%,#040b10_100%)]"
     >
-      <svg viewBox="0 0 160 200" className="h-full max-h-[320px] w-auto" aria-hidden="true">
+      <svg viewBox="0 0 200 240" className="h-full max-h-[340px] w-auto" aria-hidden="true">
         <defs>
-          <linearGradient id="consult-coat" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ebe5d8" />
-            <stop offset="100%" stopColor="#d4c9b5" />
+          <radialGradient id="holo-halo" cx="50%" cy="42%" r="55%">
+            <stop offset="0%" stopColor="#5ffbf2" stopOpacity="0.28" />
+            <stop offset="55%" stopColor="#2bd8e4" stopOpacity="0.08" />
+            <stop offset="100%" stopColor="#2bd8e4" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="holo-line" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#c8fffb" />
+            <stop offset="55%" stopColor="#55f7ee" />
+            <stop offset="100%" stopColor="#1aa9c4" />
+          </linearGradient>
+          <linearGradient id="holo-fill" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#7efff5" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="#117c94" stopOpacity="0.07" />
           </linearGradient>
         </defs>
-        <path d="M48 58c-5-29 9-48 32-48s37 19 32 49l-2 47H49z" fill="#35271f" />
-        <circle cx="80" cy="45" r="27" fill="#c99a78" />
-        <path d="M53 43c3-24 15-34 28-34 16 0 28 13 29 34-11-9-18-13-29-13s-18 5-28 13z" fill="#35271f" />
-        <circle cx="70" cy="47" r="3" fill="#f5f0e8" />
-        <circle cx="90" cy="47" r="3" fill="#f5f0e8" />
-        <circle cx="70" cy="47" r="1.4" fill="#3a2917" />
-        <circle cx="90" cy="47" r="1.4" fill="#3a2917" />
-        <path d="M64 37h12M84 37h12" stroke="#35271f" strokeWidth="2.5" strokeLinecap="round" />
-        <path d="M80 51v10" stroke="#b08060" strokeWidth="2.5" strokeLinecap="round" />
-        <path d="M73 69q7 4 14 0" fill="none" stroke="#8f5a52" strokeWidth="2.5" strokeLinecap="round" />
-        <path d="M67 73h26l8 24H59z" fill="#c08d6c" />
-        <path d="M39 126c6-18 25-27 41-27s35 9 41 27l8 62H31z" fill="url(#consult-coat)" />
-        <path d="M80 101l-12 22 12 11 12-11z" fill="#b49a7c" />
+        <circle cx="100" cy="95" r="82" fill="url(#holo-halo)" />
+        <circle cx="100" cy="93" r="72" fill="none" stroke="#52f7ee" strokeOpacity="0.24" strokeWidth="1" />
+        <circle
+          cx="100"
+          cy="93"
+          r="84"
+          fill="none"
+          stroke="#52f7ee"
+          strokeOpacity="0.16"
+          strokeWidth="1"
+          strokeDasharray="4 9"
+        />
+        {/* long dark hair as luminous hologram outline */}
+        <path
+          d="M55 91c-7-44 16-66 45-66s52 22 45 66c5 39 13 71 7 122-16-11-24-42-27-79-4 17-12 31-25 41-13-10-21-24-25-41-3 37-11 68-27 79-6-51 2-83 7-122z"
+          fill="url(#holo-fill)"
+          stroke="url(#holo-line)"
+          strokeWidth="1.5"
+        />
+        {/* face oval */}
+        <path
+          d="M68 88c0-30 13-47 32-47s32 17 32 47c0 34-14 62-32 62s-32-28-32-62z"
+          fill="url(#holo-fill)"
+          stroke="#a7fffa"
+          strokeWidth="1.6"
+        />
+        {/* hairline */}
+        <path
+          d="M70 80c4-24 15-35 30-35s26 11 30 35c-9-12-18-17-30-17s-21 5-30 17z"
+          fill="#0a2b35"
+          stroke="#68fbf1"
+          strokeOpacity="0.7"
+          strokeWidth="1.1"
+        />
+        {/* brows and luminous eyes */}
+        <path d="M77 92c5-3 11-3 16 0M107 92c5-3 11-3 16 0" stroke="#8efff7" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+        <path d="M78 101c4-4 11-4 15 0-4 4-11 4-15 0zM107 101c4-4 11-4 15 0-4 4-11 4-15 0z" fill="#d9fffd" stroke="#6efcf3" strokeWidth="1" />
+        <circle cx="85.5" cy="101" r="2.1" fill="#0b4a58" />
+        <circle cx="114.5" cy="101" r="2.1" fill="#0b4a58" />
+        {/* nose and lips */}
+        <path d="M100 104c-1 8-3 14-5 18 3 2 7 2 10 0" fill="none" stroke="#7bf9f0" strokeOpacity="0.8" strokeWidth="1.2" strokeLinecap="round" />
+        <path d="M90 133c6-3 14-3 20 0-5 6-15 6-20 0z" fill="#7efff5" fillOpacity="0.32" stroke="#a9fffa" strokeWidth="1.2" />
+        {/* neck, shoulders and hologram projector lines */}
+        <path d="M90 148v15M110 148v15" stroke="#6ff9ef" strokeOpacity="0.55" strokeWidth="1.4" />
+        <path
+          d="M40 240c3-36 25-57 60-59 35 2 57 23 60 59"
+          fill="url(#holo-fill)"
+          stroke="url(#holo-line)"
+          strokeWidth="1.6"
+        />
+        {[168, 180, 192, 204, 216, 228].map((y) => (
+          <path
+            key={y}
+            d={`M28 ${y}h144`}
+            stroke="#7afff5"
+            strokeOpacity={y % 24 === 0 ? 0.16 : 0.08}
+            strokeWidth="1"
+          />
+        ))}
+        <ellipse cx="100" cy="230" rx="64" ry="6" fill="#5dfcf2" fillOpacity="0.18" />
       </svg>
       <span className="sr-only">{label}</span>
     </div>
@@ -961,6 +1044,8 @@ export function ConsultantAvatar({
                 view={view}
               />
             </Canvas>
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_43%,rgba(70,250,238,0.18)_0%,rgba(34,150,170,0.05)_40%,transparent_64%)]" />
+            <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(140,255,248,0.045)_0px,rgba(140,255,248,0.045)_1px,transparent_1px,transparent_4px)] opacity-60" />
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_38%,transparent_48%,rgba(8,12,10,0.45)_100%)]" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-[#0a1512]/50 to-transparent" />
           </SceneBoundary>

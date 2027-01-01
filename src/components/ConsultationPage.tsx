@@ -108,9 +108,10 @@ export function ConsultationPage({
   const lastAnswerText = lastAnswer?.text ?? '';
   const lastWasError = visible.length > 0 && visible[visible.length - 1].source === 'error';
 
-  const avatarState: ConsultState = voice.listening
-    ? 'listening'
-    : chatPending
+  const avatarState: ConsultState =
+    voice.listening || voice.requestingPermission
+      ? 'listening'
+      : chatPending
       ? 'thinking'
       : voice.speaking
         ? 'speaking'
@@ -219,7 +220,7 @@ export function ConsultationPage({
 
   const handleMic = () => {
     if (chatPending) return;
-    if (voice.listening) {
+    if (voice.listening || voice.requestingPermission) {
       stopListening();
       return;
     }
@@ -228,7 +229,7 @@ export function ConsultationPage({
 
   autoListenRef.current = () => {
     if (!handsFreeRef.current || !voiceOutRef.current || pendingRef.current) return;
-    if (!voice.recognitionSupported || voice.listening) return;
+    if (!voice.recognitionSupported || voice.listening || voice.requestingPermission) return;
     beginListening();
   };
 
@@ -461,36 +462,49 @@ export function ConsultationPage({
                 type="button"
                 onClick={handleMic}
                 disabled={chatPending || !voice.recognitionSupported}
-                aria-pressed={voice.listening}
+                aria-pressed={voice.listening || voice.requestingPermission}
                 aria-label={
-                  voice.listening
+                  voice.requestingPermission
                     ? fa
-                      ? 'توقف میکروفون'
-                      : 'Stop the microphone'
-                    : fa
-                      ? 'گفت‌وگوی صوتی با میکروفون'
-                      : 'Speak with the microphone'
+                      ? 'لغو درخواست مجوز میکروفون'
+                      : 'Cancel the microphone permission request'
+                    : voice.listening
+                      ? fa
+                        ? 'توقف میکروفون'
+                        : 'Stop the microphone'
+                      : fa
+                        ? 'گفت‌وگوی صوتی با میکروفون'
+                        : 'Speak with the microphone'
                 }
                 data-testid="consult-mic"
                 className={`inline-flex h-12 min-w-[44px] flex-1 items-center justify-center gap-2 rounded-2xl px-4 text-sm font-semibold ${
                   voice.listening
                     ? 'border border-rose-300/50 bg-rose-300/20 text-rose-100'
-                    : 'bg-sky-200 text-slate-950 hover:bg-sky-100'
+                    : voice.requestingPermission
+                      ? 'border border-sky-300/50 bg-sky-300/20 text-sky-100'
+                      : 'bg-sky-200 text-slate-950 hover:bg-sky-100'
                 } disabled:cursor-not-allowed disabled:opacity-40`}
               >
                 {voice.listening ? (
                   <MicOff aria-hidden="true" className="h-4 w-4" />
                 ) : (
-                  <Mic aria-hidden="true" className="h-4 w-4" />
+                  <Mic
+                    aria-hidden="true"
+                    className={`h-4 w-4 ${voice.requestingPermission ? 'animate-pulse' : ''}`}
+                  />
                 )}
                 <span>
-                  {voice.listening
+                  {voice.requestingPermission
                     ? fa
-                      ? 'توقف شنیدن'
-                      : 'Stop listening'
-                    : fa
-                      ? 'حرف بزنید'
-                      : 'Speak'}
+                      ? 'مجوز میکروفون…'
+                      : 'Allow mic…'
+                    : voice.listening
+                      ? fa
+                        ? 'توقف شنیدن'
+                        : 'Stop listening'
+                      : fa
+                        ? 'حرف بزنید'
+                        : 'Speak'}
                 </span>
               </button>
               <button
@@ -623,19 +637,27 @@ export function ConsultationPage({
               </div>
             </form>
 
-            {(voice.problem || voice.interim || voice.ttsProblem || voice.missingVoice) && (
+            {(voice.problem ||
+              voice.requestingPermission ||
+              voice.interim ||
+              voice.ttsProblem ||
+              voice.missingVoice) && (
               <p role="status" data-testid="consult-voice-status" className="text-[11px] text-amber-200">
                 {voice.problem
                   ? voice.problem
-                  : voice.interim
+                  : voice.requestingPermission
                     ? fa
-                      ? `شنیده شد: ${voice.interim}`
-                      : `Heard: ${voice.interim}`
-                    : voice.ttsProblem
-                      ? voice.ttsProblem
-                      : fa
-                        ? 'این دستگاه صدای فارسیِ مرورگر را ندارد؛ پاسخ‌ها نوشته می‌شوند.'
-                        : 'This device has no Persian browser voice; answers stay written.'}
+                      ? 'در حال دریافت مجوز میکروفون… لطفاً اجازه دهید.'
+                      : 'Asking for microphone permission… please allow it.'
+                    : voice.interim
+                      ? fa
+                        ? `شنیده شد: ${voice.interim}`
+                        : `Heard: ${voice.interim}`
+                      : voice.ttsProblem
+                        ? voice.ttsProblem
+                        : fa
+                          ? 'این دستگاه صدای فارسیِ مرورگر را ندارد؛ پاسخ‌ها نوشته می‌شوند.'
+                          : 'This device has no Persian browser voice; answers stay written.'}
               </p>
             )}
           </section>
