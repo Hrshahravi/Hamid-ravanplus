@@ -6,12 +6,10 @@ import { ConsultantAvatar } from '../consult/ConsultantAvatar';
 /*
  * The chat page's 3D companion.
  *
- * It is the same Noor as the consultation page and the eight clinic rooms:
- * the Microsoft Rocketbox Business_Female_01 (MIT) premium rig built by
- * scripts/buildPremiumAvatar.py into public/models/ravanplus-noor-lite.glb
- * (1024 KTX2 maps, then progressively ravanplus-noor-hd.glb on capable
- * devices), with real ARKit and Persian viseme blendshapes. The previous
- * CC0 Grab3D woman is kept only as the fallback. It is an AI assistant, not a
+ * It is the same Noor as the consultation page and the eight clinic rooms, now
+ * rendered as a luminous cyan digital-woman hologram on the CC0 HumanForge rig
+ * (with the older Rocketbox and Grab3D GLBs as fallbacks). The real ARKit and
+ * Persian vowel lip-sync targets stay live. It is an AI assistant, not a
  * licensed psychologist. The chat page keeps its own `doctor-hologram` test
  * ids and its compact stage; the state still follows the conversation: idle,
  * listening, thinking or speaking.

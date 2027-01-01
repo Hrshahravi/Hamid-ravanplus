@@ -280,8 +280,12 @@ function applyPsychologistHologram(root: THREE.Object3D): void {
     } else if (mesh.material) {
       mesh.material = convert(mesh.material);
     }
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
+    const materialList = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const hologramOnly = materialList.every((material) => material?.name.startsWith('noor-hologram'));
+    if (hologramOnly) {
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+    }
   });
 }
 

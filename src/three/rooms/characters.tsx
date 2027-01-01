@@ -290,8 +290,10 @@ export function Avatar({
     clone.traverse((node) => {
       const mesh = node as THREE.Mesh;
       if (mesh.isMesh) {
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const hologram = materials.every((material) => material?.name?.startsWith('noor-hologram'));
+        mesh.castShadow = !hologram;
+        mesh.receiveShadow = !hologram;
       }
     });
     if (human === 'therapist') {

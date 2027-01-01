@@ -28,14 +28,14 @@ export interface ExpressionTargets {
 
 export const EXPRESSION_TARGETS: Record<AvatarExpression, ExpressionTargets> = {
   neutral: {
-    smile: 0.14,
-    browInnerUp: 0.07,
+    smile: 0.24,
+    browInnerUp: 0.09,
     browDown: 0,
-    browOuterUp: 0.03,
-    cheekSquint: 0.1,
+    browOuterUp: 0.05,
+    cheekSquint: 0.16,
     eyeWide: 0,
     mouthPress: 0,
-    headTilt: 0,
+    headTilt: 0.01,
   },
   empathetic: {
     smile: 0.08,

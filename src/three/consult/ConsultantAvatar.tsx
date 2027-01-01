@@ -32,19 +32,14 @@ import {
 import { updateNoorHologramTime } from '../avatar/hologram';
 
 /*
- * The RavanPlus psychologist avatar is the shared premium Noor: Microsoft
- * Rocketbox Business_Female_01 (MIT), built by scripts/buildPremiumAvatar.py
- * into public/models/ravanplus-noor-lite.glb and progressively upgraded to
- * ravanplus-noor-hd.glb. The lite rig loads first and the previous CC0 Grab3D
- * woman (ravanplus-clinician.glb) remains the fallback. It is an AI assistant,
- * not a licensed person.
+ * The RavanPlus psychologist avatar is the shared Noor: a CC0 HumanForge adult
+ * woman (with the earlier Rocketbox and Grab3D GLBs as fallbacks), rendered as
+ * a luminous cyan digital-woman hologram. The real skeleton, facial blendshapes
+ * and expression/lip-sync targets stay live; the hologram material replaces
+ * only the surface. It is an AI assistant, not a licensed person.
  *
- * Premium Noor has 80 bones (body, fingers and facial bones), 52 ARKit facial
- * targets and five Persian visemes. The real morph targets drive blinking,
- * eye gaze, brows, cheeks, jaw, lips and the smile/listening states; the
- * fallback GLB keeps its runtime mouth/smile/blink targets. The model is
- * lazy-loaded, adapts its pixel ratio to measured FPS, and reduced motion,
- * missing WebGL or a failed asset shows a still card.
+ * The model is lazy-loaded, adapts its pixel ratio to measured FPS, and reduced
+ * motion, missing WebGL or a failed asset shows a hologram still card.
  */
 
 export type ConsultState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
@@ -285,8 +280,10 @@ function HumanFigure({
       }
       const mesh = node as THREE.Mesh;
       if (mesh.isMesh) {
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const hologram = materials.every((material) => material?.name?.startsWith('noor-hologram'));
+        mesh.castShadow = !hologram;
+        mesh.receiveShadow = !hologram;
         const dictionary = mesh.morphTargetDictionary;
         if (dictionary && mesh.morphTargetInfluences) {
           const addViseme = (key: string, control: FaceControl) => {
@@ -757,9 +754,9 @@ function StageCamera({ view }: { view: StageView }) {
 }
 
 function HologramProjector() {
-  const ring = useRef<THREE.Mesh>(null);
+  const ring = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
-    if (ring.current) ring.current.rotation.z = clock.elapsedTime * 0.35;
+    if (ring.current) ring.current.rotation.y = clock.elapsedTime * 0.35;
   });
   return (
     <group position={[0, 0.018, 0]}>
@@ -767,15 +764,54 @@ function HologramProjector() {
         <ringGeometry args={[0.3, 0.335, 64]} />
         <meshBasicMaterial color="#63fff5" transparent opacity={0.55} side={THREE.DoubleSide} toneMapped={false} />
       </mesh>
-      <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.42, 0.45, 64, 1, 0, Math.PI * 1.45]} />
-        <meshBasicMaterial color="#2bdfe9" transparent opacity={0.42} side={THREE.DoubleSide} toneMapped={false} />
-      </mesh>
+      <group ref={ring}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.42, 0.45, 64, 1, 0, Math.PI * 1.45]} />
+          <meshBasicMaterial color="#2bdfe9" transparent opacity={0.42} side={THREE.DoubleSide} toneMapped={false} />
+        </mesh>
+      </group>
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.29, 48]} />
         <meshBasicMaterial color="#0c4a56" transparent opacity={0.22} side={THREE.DoubleSide} toneMapped={false} />
       </mesh>
     </group>
+  );
+}
+
+/** Soft floating data motes around the hologram, cheap on software WebGL. */
+function HologramMotes() {
+  const motes = useMemo(() => {
+    const count = 34;
+    const positions = new Float32Array(count * 3);
+    for (let index = 0; index < count; index += 1) {
+      const angle = index * 2.399963 + 0.4;
+      const radius = 0.36 + ((index * 13) % 17) / 60;
+      positions[index * 3] = Math.cos(angle) * radius;
+      positions[index * 3 + 1] = 0.55 + ((index * 7) % 23) / 16;
+      positions[index * 3 + 2] = Math.sin(angle) * radius * 0.6;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    return geometry;
+  }, []);
+  const cloud = useRef<THREE.Points>(null);
+  useEffect(() => () => motes.dispose(), [motes]);
+  useFrame(({ clock }) => {
+    if (!cloud.current) return;
+    cloud.current.rotation.y = clock.elapsedTime * 0.14;
+  });
+  return (
+    <points ref={cloud} geometry={motes} renderOrder={0}>
+      <pointsMaterial
+        color="#8ffcf4"
+        size={0.018}
+        sizeAttenuation
+        transparent
+        opacity={0.55}
+        depthWrite={false}
+        toneMapped={false}
+      />
+    </points>
   );
 }
 
@@ -820,6 +856,7 @@ function Scene({
       <StageCamera view={view} />
       <ClinicStage accentHex={accentHex} />
       <HologramProjector />
+      <HologramMotes />
       <HumanFigure
         stateRef={stateRef}
         visemeRef={visemeRef}
@@ -1044,8 +1081,8 @@ export function ConsultantAvatar({
                 view={view}
               />
             </Canvas>
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_43%,rgba(70,250,238,0.18)_0%,rgba(34,150,170,0.05)_40%,transparent_64%)]" />
-            <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(140,255,248,0.045)_0px,rgba(140,255,248,0.045)_1px,transparent_1px,transparent_4px)] opacity-60" />
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,rgba(90,252,240,0.2)_0%,rgba(42,165,185,0.06)_40%,transparent_64%)]" />
+            <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(0deg,rgba(150,255,248,0.03)_0px,rgba(150,255,248,0.03)_1px,transparent_1px,transparent_4px)] opacity-55" />
             <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_38%,transparent_48%,rgba(8,12,10,0.45)_100%)]" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-[#0a1512]/50 to-transparent" />
           </SceneBoundary>
