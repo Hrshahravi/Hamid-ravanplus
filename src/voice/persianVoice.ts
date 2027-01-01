@@ -197,6 +197,41 @@ export function splitForSpeech(text: string, maxLen = 220): string[] {
   return chunks;
 }
 
+/**
+ * Prepares the answer text for speech without changing what the page shows.
+ *
+ * Markdown markers, links, bare URLs, emoji and code fences are not words and
+ * are removed before reading; for Persian, Arabic letter forms and Arabic or
+ * Latin digits are written in Persian form so the neural voice pronounces them
+ * as Persian. The Persian half-space (ZWNJ) is kept, because it is part of the
+ * spelling and the pronunciation.
+ */
+export function speechTextForTts(text: string, lang: LocaleCode): string {
+  let value = text.replace(/\r\n?/g, '\n');
+  value = value.replace(/```[^\n]*\n?/g, '\n');
+  value = value.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1');
+  value = value.replace(/\[([^\]]+)\]\((?:https?:\/\/|\/)[^)]*\)/g, '$1');
+  value = value.replace(/https?:\/\/\S+/g, ' ');
+  value = value.replace(/^\s{0,3}#{1,6}\s+/gm, '');
+  value = value.replace(/^\s{0,3}>\s?/gm, '');
+  value = value.replace(/^\s{0,3}[-*+•]\s+/gm, '');
+  value = value.replace(/^\s*([-*_]\s*){3,}$/gm, ' ');
+  value = value.replace(/[*_`~|]/g, ' ');
+  value = value.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ');
+  value = value.replace(/\.{3,}/g, '…');
+  if (lang === 'fa') {
+    value = value
+      .replace(/ي/g, 'ی')
+      .replace(/ك/g, 'ک')
+      .replace(/ى/g, 'ی')
+      .replace(/[\u0660-\u0669]/g, (digit) =>
+        String.fromCharCode(digit.charCodeAt(0) - 0x0660 + 0x06f0),
+      )
+      .replace(/[0-9]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 48 + 0x06f0));
+  }
+  return value.replace(/\s+([،؛:!؟?.…])/g, '$1').replace(/\s+/g, ' ').trim();
+}
+
 /** A natural pause after a spoken piece, by its closing punctuation. */
 export function pauseAfterChunk(previous: string): number {
   const text = previous.trim();

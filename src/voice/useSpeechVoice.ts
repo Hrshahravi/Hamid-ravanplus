@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocaleCode } from '../types/mindsync';
-import { speechLocale, voiceProblem, missingVoiceNote, ttsFailureNote, chosenVoice, voicesFor, rankVoicesFor, readVoiceChoice, writeVoiceChoice, splitForSpeech, pauseAfterChunk } from './persianVoice';
+import { speechLocale, voiceProblem, missingVoiceNote, ttsFailureNote, chosenVoice, voicesFor, rankVoicesFor, readVoiceChoice, writeVoiceChoice, splitForSpeech, speechTextForTts, pauseAfterChunk } from './persianVoice';
 import { visemeAtTime, visemeForBoundary, type AvatarViseme } from './avatarVisemes';
 import { AudioMouthAnalyser, poseToViseme, SpeechActivityTracker } from './audioLipSync';
-import { fetchTtsStatus, synthesizeServerSpeech } from '../api/ttsClient';
+import { fetchTtsStatus, synthesizeServerSpeech, type ServerTtsOutcome } from '../api/ttsClient';
 
 /*
  * The visitor's voice, on the device alone.
@@ -68,6 +68,36 @@ function synthesisAvailable(): boolean {
   );
 }
 
+/**
+ * A 50 ms silent clip, played once inside a user gesture so iOS Safari unlocks
+ * the persistent audio element for the answer spoken later.
+ */
+function silentClipUrl(): string {
+  const sampleRate = 8000;
+  const samples = 400;
+  const buffer = new ArrayBuffer(44 + samples);
+  const view = new DataView(buffer);
+  const write = (offset: number, text: string) => {
+    for (let index = 0; index < text.length; index += 1) view.setUint8(offset + index, text.charCodeAt(index));
+  };
+  write(0, 'RIFF');
+  view.setUint32(4, 36 + samples, true);
+  write(8, 'WAVE');
+  write(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  write(36, 'data');
+  view.setUint32(40, samples, true);
+  const bytes = new Uint8Array(buffer);
+  for (let index = 0; index < samples; index += 1) bytes[44 + index] = 128;
+  return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+}
+
 export interface SpeechVoiceApi {
   recognitionSupported: boolean;
   synthesisSupported: boolean;
@@ -95,6 +125,8 @@ export interface SpeechVoiceApi {
   canSpeak: boolean;
   /** True when the independent Worker voice is configured and used. */
   usingServerVoice: boolean;
+  /** Unlocks mobile audio playback during a user gesture (safe to call repeatedly). */
+  primeVoice: () => void;
   startListening: (onFinal: (text: string) => void) => void;
   stopListening: () => void;
   /** Reads the text aloud; onEnd runs only when the whole answer finished (not on a stop). */
@@ -130,16 +162,36 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   serverTtsRef.current = serverTts;
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioUrlRef = useRef<string | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioUnlockedRef = useRef(false);
   const mouthRef = useRef<AudioMouthAnalyser | null>(null);
   const mouthTimer = useRef<number | null>(null);
   const ttsAbort = useRef<AbortController | null>(null);
+  const prefetchRef = useRef<{
+    index: number;
+    controller: AbortController;
+    promise: Promise<ServerTtsOutcome>;
+  } | null>(null);
   const chunkTimer = useRef<number | null>(null);
+  const lastVisemeRef = useRef<AvatarViseme>('rest');
+  const speakActiveRef = useRef(false);
 
   const clearVisemeTimer = useCallback(() => {
     if (visemeTimer.current !== null) {
       window.clearInterval(visemeTimer.current);
       visemeTimer.current = null;
     }
+  }, []);
+
+  const setMouth = useCallback((next: AvatarViseme) => {
+    if (lastVisemeRef.current === next) return;
+    lastVisemeRef.current = next;
+    setViseme(next);
+  }, []);
+
+  const forceRest = useCallback(() => {
+    lastVisemeRef.current = 'rest';
+    setViseme('rest');
   }, []);
 
   const clearChunkTimer = useCallback(() => {
@@ -149,24 +201,66 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     }
   }, []);
 
-  /** Releases the server audio player, real-audio analyser and pending fetch. */
-  const releaseServerAudio = useCallback(() => {
+  const ensureAudioElement = useCallback((): HTMLAudioElement | null => {
+    if (audioRef.current) return audioRef.current;
+    if (typeof Audio === 'undefined') return null;
+    try {
+      const element = new Audio();
+      element.preload = 'auto';
+      element.setAttribute('playsinline', '');
+      audioRef.current = element;
+      return element;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const ensureAudioContext = useCallback((): AudioContext | null => {
+    if (audioContextRef.current) return audioContextRef.current;
+    if (typeof window === 'undefined') return null;
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    try {
+      audioContextRef.current = new Ctor();
+      return audioContextRef.current;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  /** One analyser per audio element/context, reused across sentences to save CPU. */
+  const ensureMouthAnalyser = useCallback(
+    (audio: HTMLAudioElement): AudioMouthAnalyser | null => {
+      if (mouthRef.current) return mouthRef.current;
+      const context = ensureAudioContext();
+      if (!context) return null;
+      try {
+        const analyser = new AudioMouthAnalyser(audio, context);
+        mouthRef.current = analyser;
+        void analyser.resume();
+        return analyser;
+      } catch {
+        mouthRef.current = null;
+        return null;
+      }
+    },
+    [ensureAudioContext],
+  );
+
+  /** Stops the current clip and releases its URL, keeping the shared player for the next piece. */
+  const releaseAudioSource = useCallback(() => {
     if (mouthTimer.current !== null) {
       window.clearInterval(mouthTimer.current);
       mouthTimer.current = null;
     }
-    const mouth = mouthRef.current;
-    mouthRef.current = null;
-    if (mouth) {
-      try {
-        mouth.stop();
-        mouth.dispose();
-      } catch {
-        // already closed
-      }
+    try {
+      mouthRef.current?.stop();
+    } catch {
+      // already stopped
     }
     const audio = audioRef.current;
-    audioRef.current = null;
     if (audio) {
       try {
         audio.onended = null;
@@ -199,6 +293,99 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     }
   }, []);
 
+  /** Releases the player, analyser and any prefetched audio request. */
+  const releaseServerAudio = useCallback(() => {
+    releaseAudioSource();
+    const prefetched = prefetchRef.current;
+    prefetchRef.current = null;
+    if (prefetched) {
+      try {
+        prefetched.controller.abort();
+      } catch {
+        // ignore
+      }
+    }
+  }, [releaseAudioSource]);
+
+  /** Frees the persistent audio resources when the page closes. */
+  const disposeServerAudio = useCallback(() => {
+    releaseServerAudio();
+    const mouth = mouthRef.current;
+    mouthRef.current = null;
+    if (mouth) {
+      try {
+        mouth.dispose();
+      } catch {
+        // already closed
+      }
+    }
+    const audio = audioRef.current;
+    audioRef.current = null;
+    if (audio) {
+      try {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      } catch {
+        // ignore
+      }
+    }
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context) {
+      try {
+        void context.close().catch(() => undefined);
+      } catch {
+        // ignore
+      }
+    }
+  }, [releaseServerAudio]);
+
+  /** Must run inside a tap/keypress handler on iOS so later playback is allowed. */
+  const primeVoice = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const context = ensureAudioContext();
+    if (context && context.state === 'suspended') {
+      void context.resume().catch(() => undefined);
+    }
+    if (audioUnlockedRef.current || speakActiveRef.current) return;
+    const audio = ensureAudioElement();
+    if (!audio || !audio.paused) return;
+    if (typeof URL === 'undefined' || typeof Blob === 'undefined') return;
+    try {
+      const url = silentClipUrl();
+      audio.src = url;
+      const cleanup = (unlocked: boolean) => {
+        if (unlocked) audioUnlockedRef.current = true;
+        try {
+          if (audioRef.current === audio && !speakActiveRef.current && audio.src === url) {
+            audio.pause();
+            audio.removeAttribute('src');
+            audio.load();
+          }
+        } catch {
+          // ignore
+        }
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore
+        }
+      };
+      const played = audio.play();
+      if (played && typeof played.then === 'function') {
+        void played.then(
+          () => cleanup(true),
+          () => cleanup(false),
+        );
+      } else {
+        window.setTimeout(() => cleanup(true), 80);
+      }
+    } catch {
+      // Playback priming is best-effort; the answer is still written.
+    }
+  }, [ensureAudioContext, ensureAudioElement]);
+
   const locale = speechLocale(lang);
 
   useEffect(() => {
@@ -206,16 +393,33 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     setSynthesisSupported(synthesisAvailable());
   }, []);
 
-  // Ask the Worker once whether an independent Persian server voice is configured.
+  // Ask the Worker once whether an independent Persian server voice is configured,
+  // and ask again after a short failure or when the connection comes back.
   useEffect(() => {
     let cancelled = false;
-    void fetchTtsStatus().then((status) => {
-      if (cancelled) return;
-      setServerTts(status.configured);
-      serverTtsRef.current = status.configured;
-    });
+    let retryTimer: number | null = null;
+    const check = (attempt: number) => {
+      void fetchTtsStatus().then((status) => {
+        if (cancelled) return;
+        setServerTts(status.configured);
+        serverTtsRef.current = status.configured;
+        if (!status.configured && attempt < 1) {
+          retryTimer = window.setTimeout(() => {
+            retryTimer = null;
+            if (!cancelled) check(attempt + 1);
+          }, 2500);
+        }
+      });
+    };
+    check(0);
+    const onOnline = () => {
+      if (!cancelled) check(1);
+    };
+    window.addEventListener('online', onOnline);
     return () => {
       cancelled = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      window.removeEventListener('online', onOnline);
     };
   }, []);
 
@@ -267,28 +471,28 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     () => () => {
       speechToken.current += 1;
       speechEnd.current = null;
-      if (visemeTimer.current !== null) window.clearInterval(visemeTimer.current);
-      visemeTimer.current = null;
-      if (chunkTimer.current !== null) window.clearTimeout(chunkTimer.current);
-      chunkTimer.current = null;
-      releaseServerAudio();
+      speakActiveRef.current = false;
+      clearVisemeTimer();
+      clearChunkTimer();
+      disposeServerAudio();
       recognitionRef.current?.abort();
       recognitionRef.current = null;
       if (synthesisAvailable()) window.speechSynthesis.cancel();
     },
-    [releaseServerAudio],
+    [clearVisemeTimer, clearChunkTimer, disposeServerAudio],
   );
 
   const stopSpeaking = useCallback(() => {
     speechToken.current += 1;
     speechEnd.current = null;
+    speakActiveRef.current = false;
     clearVisemeTimer();
     clearChunkTimer();
     releaseServerAudio();
     if (synthesisAvailable()) window.speechSynthesis.cancel();
     setSpeaking(false);
-    setViseme('rest');
-  }, [clearVisemeTimer, clearChunkTimer, releaseServerAudio]);
+    forceRest();
+  }, [clearVisemeTimer, clearChunkTimer, releaseServerAudio, forceRest]);
 
   const stopListening = useCallback(() => {
     recognitionRef.current?.abort();
@@ -309,6 +513,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       recognitionRef.current = null;
       setListening(false);
       setInterim('');
+      primeVoice();
 
       speechToken.current += 1;
       const token = speechToken.current;
@@ -319,15 +524,21 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       if (synthesisAvailable()) window.speechSynthesis.cancel();
       setTtsProblem(null);
 
-      const chunks = splitForSpeech(clean.slice(0, 6000));
-      if (chunks.length === 0) return;
+      const spoken = speechTextForTts(clean.slice(0, 6000), lang);
+      const chunks = splitForSpeech(spoken);
+      if (chunks.length === 0) {
+        speakActiveRef.current = false;
+        return;
+      }
+      speakActiveRef.current = true;
 
       const finishSpeech = (runEnd: boolean) => {
+        speakActiveRef.current = false;
         clearVisemeTimer();
         clearChunkTimer();
         releaseServerAudio();
         setSpeaking(false);
-        setViseme('rest');
+        forceRest();
         const done = runEnd ? speechEnd.current : null;
         speechEnd.current = null;
         if (done) {
@@ -390,7 +601,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
             if (speechToken.current !== token) return;
             sawBoundary = true;
             activity.onSpeech(Date.now());
-            setViseme(visemeForBoundary(spokenText, event.charIndex));
+            setMouth(visemeForBoundary(spokenText, event.charIndex));
           };
           utterance.onstart = () => {
             if (speechToken.current !== token) return;
@@ -398,7 +609,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
             setProblem(null);
             setTtsProblem(null);
             activity.onSpeech(Date.now());
-            setViseme(visemeForBoundary(spokenText, 0));
+            setMouth(visemeForBoundary(spokenText, 0));
             clearVisemeTimer();
             const startedAt = Date.now();
             visemeTimer.current = window.setInterval(() => {
@@ -409,11 +620,11 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               const now = Date.now();
               if (!activity.isSpeaking(now)) {
                 // Silence, pause or engine buffering: the mouth closes.
-                setViseme('rest');
+                setMouth('rest');
                 return;
               }
               if (!sawBoundary) {
-                setViseme(visemeAtTime(spokenText, (now - startedAt) / 1000));
+                setMouth(visemeAtTime(spokenText, (now - startedAt) / 1000));
               }
             }, 60);
           };
@@ -421,7 +632,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
             if (speechToken.current !== token) return;
             clearVisemeTimer();
             activity.onEnd();
-            setViseme('rest');
+            setMouth('rest');
             if (index + 1 < chunks.length) {
               // A short natural pause between spoken sentences.
               chunkTimer.current = window.setTimeout(() => {
@@ -449,6 +660,60 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       };
 
       const startServer = (startIndex: number) => {
+        const playbackFallback = (index: number) => {
+          // A failed play may mean iOS released the element; the next gesture re-primes it.
+          audioUnlockedRef.current = false;
+          releaseServerAudio();
+          if (browserCanRead()) {
+            setTtsProblem(null);
+            startBrowser(index);
+            return;
+          }
+          setTtsProblem(ttsFailureNote(lang, 'playback'));
+          finishSpeech(false);
+        };
+        const takeJob = (index: number) => {
+          const existing = prefetchRef.current;
+          if (existing && existing.index === index) {
+            prefetchRef.current = null;
+            return existing;
+          }
+          if (existing) {
+            prefetchRef.current = null;
+            try {
+              existing.controller.abort();
+            } catch {
+              // ignore
+            }
+          }
+          const controller = new AbortController();
+          return {
+            index,
+            controller,
+            promise: synthesizeServerSpeech(chunks[index], lang, { signal: controller.signal }),
+          };
+        };
+        const prefetchNext = (fromIndex: number) => {
+          const next = fromIndex + 1;
+          if (speechToken.current !== token || next >= chunks.length) return;
+          if (prefetchRef.current && prefetchRef.current.index === next) return;
+          const previous = prefetchRef.current;
+          prefetchRef.current = null;
+          if (previous) {
+            try {
+              previous.controller.abort();
+            } catch {
+              // ignore
+            }
+          }
+          const controller = new AbortController();
+          prefetchRef.current = {
+            index: next,
+            controller,
+            promise: synthesizeServerSpeech(chunks[next], lang, { signal: controller.signal }),
+          };
+        };
+
         const playChunk = (index: number) => {
           if (speechToken.current !== token) return;
           const piece = chunks[index];
@@ -456,17 +721,18 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
             finishSpeech(true);
             return;
           }
-          const abort = new AbortController();
-          ttsAbort.current = abort;
-          void synthesizeServerSpeech(piece, lang, { signal: abort.signal }).then((result) => {
+          const job = takeJob(index);
+          ttsAbort.current = job.controller;
+          void job.promise.then((result) => {
             if (speechToken.current !== token) return;
-            ttsAbort.current = null;
+            if (ttsAbort.current === job.controller) ttsAbort.current = null;
             if (!result.ok) {
               if (result.kind === 'cancelled') return;
               if (result.kind === 'not-configured') {
                 setServerTts(false);
                 serverTtsRef.current = false;
                 setTtsProblem(null);
+                releaseServerAudio();
                 startBrowser(index);
                 return;
               }
@@ -480,34 +746,20 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               finishSpeech(false);
               return;
             }
+            const audio = ensureAudioElement();
+            if (!audio) {
+              playbackFallback(index);
+              return;
+            }
             let url = '';
             try {
               url = URL.createObjectURL(result.audio);
             } catch {
-              setTtsProblem(ttsFailureNote(lang, 'playback'));
-              finishSpeech(false);
+              playbackFallback(index);
               return;
             }
             audioUrlRef.current = url;
-            let audio: HTMLAudioElement;
-            try {
-              audio = new Audio(url);
-            } catch {
-              setTtsProblem(ttsFailureNote(lang, 'playback'));
-              finishSpeech(false);
-              return;
-            }
-            audioRef.current = audio;
-            audio.preload = 'auto';
-            let analyser: AudioMouthAnalyser | null = null;
-            try {
-              analyser = new AudioMouthAnalyser(audio);
-              mouthRef.current = analyser;
-              void analyser.resume();
-            } catch {
-              analyser = null;
-              mouthRef.current = null;
-            }
+            const analyser = ensureMouthAnalyser(audio);
             const stopMouth = () => {
               if (mouthTimer.current !== null) {
                 window.clearInterval(mouthTimer.current);
@@ -529,15 +781,15 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
                   return;
                 }
                 if (audio.paused || audio.ended) {
-                  setViseme('rest');
+                  setMouth('rest');
                   return;
                 }
                 if (analyser) {
                   try {
                     // Real audio amplitude drives the mouth when Web Audio is available.
-                    setViseme(poseToViseme(analyser.sample()));
+                    setMouth(poseToViseme(analyser.sample()));
                   } catch {
-                    setViseme('rest');
+                    setMouth('rest');
                   }
                   return;
                 }
@@ -545,20 +797,33 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
                   Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : estimated;
                 const ratio = Math.min(1, Math.max(0, audio.currentTime / Math.max(0.05, duration)));
                 const elapsed = ratio * estimated || (Date.now() - startedAt) / 1000;
-                setViseme(visemeAtTime(piece, elapsed));
+                setMouth(visemeAtTime(piece, elapsed));
               }, 50);
+            };
+            const detachClip = () => {
+              try {
+                audio.onplaying = null;
+                audio.onended = null;
+                audio.onerror = null;
+                audio.pause();
+                audio.removeAttribute('src');
+                audio.load();
+              } catch {
+                // ignore
+              }
+              if (audioUrlRef.current === url) {
+                audioUrlRef.current = null;
+                try {
+                  URL.revokeObjectURL(url);
+                } catch {
+                  // ignore
+                }
+              }
             };
             const fallback = () => {
               stopMouth();
-              setViseme('rest');
-              if (browserCanRead()) {
-                setTtsProblem(null);
-                releaseServerAudio();
-                startBrowser(index);
-              } else {
-                setTtsProblem(ttsFailureNote(lang, 'playback'));
-                finishSpeech(false);
-              }
+              setMouth('rest');
+              playbackFallback(index);
             };
             audio.onplaying = () => {
               if (speechToken.current !== token) return;
@@ -566,12 +831,13 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               setProblem(null);
               setTtsProblem(null);
               startMouth();
+              prefetchNext(index);
             };
             audio.onended = () => {
               if (speechToken.current !== token) return;
               stopMouth();
-              setViseme('rest');
-              releaseServerAudio();
+              setMouth('rest');
+              detachClip();
               if (index + 1 < chunks.length) {
                 chunkTimer.current = window.setTimeout(() => {
                   chunkTimer.current = null;
@@ -586,8 +852,10 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               fallback();
             };
             try {
+              audio.src = url;
+              audio.load();
               const played = audio.play();
-              if (played && typeof played.catch === 'function') {
+              if (played && typeof played.then === 'function') {
                 void played.catch(() => {
                   if (speechToken.current !== token) return;
                   fallback();
@@ -604,7 +872,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       if (serverTtsRef.current) startServer(0);
       else startBrowser(0);
     },
-    [lang, locale, clearVisemeTimer, clearChunkTimer, releaseServerAudio],
+    [lang, locale, primeVoice, setMouth, forceRest, clearVisemeTimer, clearChunkTimer, releaseServerAudio, ensureAudioElement, ensureMouthAnalyser],
   );
 
   const chooseVoice = useCallback(
@@ -619,14 +887,15 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       setTtsProblem(null);
       speechToken.current += 1;
       speechEnd.current = null;
+      speakActiveRef.current = false;
       clearVisemeTimer();
       clearChunkTimer();
       releaseServerAudio();
       window.speechSynthesis.cancel();
       setSpeaking(false);
-      setViseme('rest');
+      forceRest();
     },
-    [lang, locale, clearVisemeTimer, clearChunkTimer, releaseServerAudio],
+    [lang, locale, clearVisemeTimer, clearChunkTimer, releaseServerAudio, forceRest],
   );
 
   /** Reads one short sentence with the named voice, without changing the choice. */
@@ -640,9 +909,11 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       speechToken.current += 1;
       const token = speechToken.current;
       speechEnd.current = null;
+      speakActiveRef.current = false;
       clearVisemeTimer();
+      releaseServerAudio();
       setSpeaking(false);
-      setViseme('rest');
+      forceRest();
       const sample =
         lang === 'fa'
           ? 'سلام، این صدای خواندن پاسخ‌هاست.'
@@ -664,7 +935,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
         setTtsProblem(ttsFailureNote(lang, 'generation'));
       }
     },
-    [lang, locale, clearVisemeTimer],
+    [lang, locale, clearVisemeTimer, releaseServerAudio, forceRest],
   );
 
   const startListening = useCallback(
@@ -677,13 +948,16 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
 
       // Talking over the answer: the speaker stops first, so the microphone
       // hears the visitor and not the hologram.
+      primeVoice();
       speechToken.current += 1;
+      speechEnd.current = null;
+      speakActiveRef.current = false;
       clearVisemeTimer();
       clearChunkTimer();
       releaseServerAudio();
       if (synthesisAvailable()) window.speechSynthesis.cancel();
       setSpeaking(false);
-      setViseme('rest');
+      forceRest();
 
       const previous = recognitionRef.current;
       if (previous) previous.abort();
@@ -745,7 +1019,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
         setProblem(voiceProblem('start-failed', lang));
       }
     },
-    [lang, locale, clearVisemeTimer, clearChunkTimer, releaseServerAudio],
+    [lang, locale, primeVoice, clearVisemeTimer, clearChunkTimer, releaseServerAudio, forceRest],
   );
 
   const browserMissingPersian =
@@ -770,6 +1044,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     missingVoice,
     canSpeak,
     usingServerVoice: serverTts,
+    primeVoice,
     startListening,
     stopListening,
     speak,

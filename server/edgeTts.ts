@@ -348,12 +348,18 @@ function escapeAttribute(text: string): string {
   return escapeXml(text).replace(/'/g, '&apos;').replace(/"/g, '&quot;');
 }
 
-/** Removes characters that are not valid in XML, including lone surrogates. */
+/** Removes characters that are not valid in XML, emoji, and Arabic letter/digit variants. */
 export function sanitizeEdgeText(text: string): string {
   return text
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, ' ')
     .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, ' ')
     .replace(/(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '$1 ')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[\u0660-\u0669]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0x0660 + 0x06f0))
+    .replace(/[0-9]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 48 + 0x06f0))
+    .replace(/\.{3,}/g, '…')
     .replace(/\s+/g, ' ')
     .trim();
 }

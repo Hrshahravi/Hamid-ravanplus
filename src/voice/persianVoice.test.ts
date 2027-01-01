@@ -10,6 +10,7 @@ import {
   rankVoicesFor,
   speechLocale,
   splitForSpeech,
+  speechTextForTts,
   ttsFailureNote,
   voiceProblem,
   voicesFor,
@@ -168,6 +169,24 @@ test('a long answer is read in calm pieces without losing or rewriting its words
   assert.ok(longPieces.length > 2);
   assert.equal(longPieces.join(' '), long);
   for (const piece of longPieces) assert.ok(piece.length <= 80);
+});
+
+test('the answer is cleaned for speech without rewriting its Persian words', () => {
+  const answer =
+    '**آرام باش** 😊\n- [راهنمای تنفس](https://example.com/help)\n- عدد 1403 و ۲۵ دقیقه\n- كلمه‌ی عربي ي دارد...';
+  const spoken = speechTextForTts(answer, 'fa');
+  assert.equal(
+    spoken,
+    'آرام باش راهنمای تنفس عدد ۱۴۰۳ و ۲۵ دقیقه کلمه‌ی عربی ی دارد…',
+  );
+  assert.equal(spoken.includes('*'), false);
+  assert.equal(spoken.includes('http'), false);
+  assert.equal(spoken.includes('😊'), false);
+  // The Persian half-space stays: it is part of the spelling.
+  assert.ok(spoken.includes('\u200c'));
+  // English speech keeps its digits, and strips the same non-words.
+  const english = speechTextForTts('**Ready** in 5 minutes. https://example.com', 'en');
+  assert.equal(english, 'Ready in 5 minutes.');
 });
 
 test('pauses between spoken pieces follow punctuation and stay bounded', () => {

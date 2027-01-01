@@ -208,6 +208,8 @@ export function CompanionChatPage({
   const send = (raw: string) => {
     const text = raw.trim();
     if (!text || chatPending || pendingRef.current) return;
+    // The send tap unlocks mobile audio for the answer that arrives later.
+    voice.primeVoice();
     // A sent message interrupts whatever the speaker or microphone was doing.
     stopSpeaking();
     stopListening();
@@ -262,6 +264,7 @@ export function CompanionChatPage({
   };
 
   const handleToggleHandsFree = () => {
+    voice.primeVoice();
     const next = !handsFree;
     setHandsFree(next);
     if (next && !voiceOut && voice.canSpeak) {
@@ -271,6 +274,7 @@ export function CompanionChatPage({
   };
 
   const handleToggleVoiceOut = () => {
+    voice.primeVoice();
     if (voiceOut) {
       stopSpeaking();
       setVoiceOut(false);

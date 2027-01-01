@@ -57,6 +57,14 @@ const useStubApi = async (page: Page) => {
       });
       return;
     }
+    if (path === '/tts/status' && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"configured":false,"provider":null}',
+      });
+      return;
+    }
     await route.fulfill({
       status: 404,
       contentType: 'application/json',
@@ -67,6 +75,30 @@ const useStubApi = async (page: Page) => {
 
 const answer = (text: string, room: string | null = null) =>
   JSON.stringify({ kind: 'answer', text, room, model: 'petros-auto' });
+
+/** A short audible tone as a real WAV, used to test the server voice player. */
+function toneWav(seconds = 1, sampleRate = 24000): Buffer {
+  const samples = Math.floor(seconds * sampleRate);
+  const buffer = Buffer.alloc(44 + samples * 2);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + samples * 2, 4);
+  buffer.write('WAVE', 8);
+  buffer.write('fmt ', 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(samples * 2, 40);
+  for (let index = 0; index < samples; index += 1) {
+    const value = Math.round(Math.sin((2 * Math.PI * 220 * index) / sampleRate) * 5000);
+    buffer.writeInt16LE(value, 44 + index * 2);
+  }
+  return buffer;
+}
 
 /** Enter in the field sends; Shift+Enter was pressed before it in its own test. */
 async function sendMessage(page: Page, text: string) {
@@ -592,6 +624,89 @@ test('a configured server voice says the clinic voice is active and enables read
   await page.goto('/#/chat');
   await expect(page.getByTestId('voice-picker-server')).toContainText('صدای فارسی سرور کلینیک فعال است');
   await expect(page.getByTestId('voice-output')).toBeEnabled();
+});
+
+test('the server voice plays the answer audio, never falls back to browser speech, and ends cleanly', async ({ page }) => {
+  await useStubApi(page);
+  const requests: string[] = [];
+  await page.route('https://chat.invalid.test/tts/status', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{"ok":true,"configured":true,"provider":"edge","voice":"fa-IR-DilaraNeural"}',
+    });
+  });
+  await page.route('https://chat.invalid.test/tts', async (route) => {
+    const body = route.request().postDataJSON() as { text?: string; lang?: string };
+    requests.push(body.text ?? '');
+    await route.fulfill({ status: 200, contentType: 'audio/wav', body: toneWav(1) });
+  });
+  await page.addInitScript(() => {
+    (window as unknown as { __browserSpoken: number }).__browserSpoken = 0;
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    try {
+      Object.defineProperty(synth, 'getVoices', { value: () => [], configurable: true });
+      synth.speak = () => {
+        (window as unknown as { __browserSpoken: number }).__browserSpoken += 1;
+      };
+    } catch {
+      // ignore
+    }
+  });
+  await page.route(CHAT, async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: answer('**سلام**. من نور هستم.') });
+  });
+
+  await page.goto('/#/chat');
+  await expect(page.getByTestId('voice-picker-server')).toBeVisible();
+  await page.getByTestId('voice-output').click();
+  await sendMessage(page, 'سلام');
+  await expect(page.getByTestId('doctor-hologram-state')).toHaveText('در حال خواندن پاسخ', { timeout: 10_000 });
+  expect(requests.length).toBeGreaterThan(0);
+  // The spoken text is cleaned before synthesis: markdown stars are not read.
+  expect(requests[0]).toContain('سلام');
+  expect(requests[0]).not.toContain('*');
+  await expect(page.getByTestId('doctor-hologram-state')).toHaveText('آماده — منتظر پیام شما', { timeout: 10_000 });
+  const browserSpoken = await page.evaluate(
+    () => (window as unknown as { __browserSpoken: number }).__browserSpoken,
+  );
+  expect(browserSpoken).toBe(0);
+});
+
+test('read-aloud stops at once when turned off and does not replay the answer later', async ({ page }) => {
+  await useStubApi(page);
+  let requests = 0;
+  await page.route('https://chat.invalid.test/tts/status', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{"ok":true,"configured":true,"provider":"edge","voice":"fa-IR-DilaraNeural"}',
+    });
+  });
+  await page.route('https://chat.invalid.test/tts', async (route) => {
+    requests += 1;
+    await route.fulfill({ status: 200, contentType: 'audio/wav', body: toneWav(2) });
+  });
+  await page.route(CHAT, async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: answer('جملهٔ اول برای خواندن. جملهٔ دوم هم برای خواندن است.'),
+    });
+  });
+
+  await page.goto('/#/chat');
+  await expect(page.getByTestId('voice-picker-server')).toBeVisible();
+  await page.getByTestId('voice-output').click();
+  await sendMessage(page, 'سلام');
+  await expect(page.getByTestId('doctor-hologram-state')).toHaveText('در حال خواندن پاسخ', { timeout: 10_000 });
+  await page.getByTestId('voice-output').click();
+  await expect(page.getByTestId('doctor-hologram-state')).toHaveText('آماده — منتظر پیام شما', { timeout: 5_000 });
+  const afterStop = requests;
+  await page.waitForTimeout(700);
+  expect(requests).toBe(afterStop);
+  await expect(page.getByTestId('doctor-hologram-state')).toHaveText('آماده — منتظر پیام شما');
 });
 
 test('a device with voices but no Persian voice is told so, and reads nothing in another voice', async ({ page }) => {

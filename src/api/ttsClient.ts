@@ -80,7 +80,14 @@ export async function fetchTtsStatus(
 export async function synthesizeServerSpeech(
   text: string,
   lang: 'fa' | 'en',
-  options: { timeoutMs?: number; fetcher?: typeof fetch; signal?: AbortSignal; apiUrl?: string } = {},
+  options: {
+    timeoutMs?: number;
+    fetcher?: typeof fetch;
+    signal?: AbortSignal;
+    apiUrl?: string;
+    retries?: number;
+    retryDelayMs?: number;
+  } = {},
 ): Promise<ServerTtsOutcome> {
   const endpoint = ttsUrlFor('/tts', options.apiUrl);
   if (!endpoint) {
@@ -88,6 +95,13 @@ export async function synthesizeServerSpeech(
       ok: false,
       kind: 'not-configured',
       problem: 'The server voice endpoint is not configured for this build.',
+    };
+  }
+  if (options.signal?.aborted) {
+    return {
+      ok: false,
+      kind: 'cancelled',
+      problem: 'The speech request was cancelled.',
     };
   }
   const controller = new AbortController();
@@ -100,53 +114,131 @@ export async function synthesizeServerSpeech(
           controller.abort();
         }, options.timeoutMs ?? 25_000)
       : null;
-  try {
-    const response = await (options.fetcher ?? fetch)(endpoint, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text, lang }),
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      let body: Record<string, unknown> = {};
-      try {
-        body = (await response.json()) as Record<string, unknown>;
-      } catch {
-        body = {};
+  const retries = Math.max(0, Math.min(2, Math.floor(options.retries ?? 1)));
+  const retryDelay = Math.max(0, options.retryDelayMs ?? 400);
+  const waitForRetry = (delayMs: number): Promise<boolean> =>
+    new Promise((resolve) => {
+      if (controller.signal.aborted) {
+        resolve(false);
+        return;
       }
-      const kind =
-        body.kind === 'not-configured'
-          ? 'not-configured'
-          : response.status === 429
-            ? 'failed'
-            : 'failed';
-      return {
-        ok: false,
-        kind,
-        status: response.status,
-        problem:
-          typeof body.problem === 'string'
-            ? body.problem
-            : `The speech service answered ${response.status}.`,
+      let finished = false;
+      let waitTimer: ReturnType<typeof setTimeout> | null = null;
+      const finish = (value: boolean) => {
+        if (finished) return;
+        finished = true;
+        if (waitTimer !== null) clearTimeout(waitTimer);
+        controller.signal.removeEventListener('abort', onAbort);
+        resolve(value);
       };
+      const onAbort = () => finish(false);
+      if (typeof setTimeout === 'function') {
+        waitTimer = setTimeout(() => finish(true), delayMs);
+      }
+      controller.signal.addEventListener('abort', onAbort, { once: true });
+    });
+  const cancelledOrTimedOut = (): ServerTtsOutcome => ({
+    ok: false,
+    kind: timedOut ? 'timeout' : 'cancelled',
+    problem: timedOut
+      ? 'The speech service took too long to answer.'
+      : 'The speech request was cancelled.',
+  });
+  try {
+    let lastFailure: ServerTtsOutcome = {
+      ok: false,
+      kind: 'failed',
+      problem: 'The speech service could not be reached.',
+    };
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      if (controller.signal.aborted) return cancelledOrTimedOut();
+      let response: Response;
+      try {
+        response = await (options.fetcher ?? fetch)(endpoint, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text, lang }),
+          signal: controller.signal,
+        });
+      } catch {
+        if (controller.signal.aborted) return cancelledOrTimedOut();
+        lastFailure = {
+          ok: false,
+          kind: 'failed',
+          problem: 'The speech service could not be reached.',
+        };
+        if (attempt < retries) {
+          if (!(await waitForRetry(retryDelay * (attempt + 1)))) return cancelledOrTimedOut();
+          continue;
+        }
+        return lastFailure;
+      }
+      if (!response.ok) {
+        let body: Record<string, unknown> = {};
+        try {
+          body = (await response.json()) as Record<string, unknown>;
+        } catch {
+          body = {};
+        }
+        const kind = body.kind === 'not-configured' ? 'not-configured' : 'failed';
+        const failure: ServerTtsOutcome = {
+          ok: false,
+          kind,
+          status: response.status,
+          problem:
+            typeof body.problem === 'string'
+              ? body.problem
+              : `The speech service answered ${response.status}.`,
+        };
+        const retryable =
+          kind !== 'not-configured' &&
+          response.status >= 500 &&
+          response.status !== 501 &&
+          response.status !== 505;
+        if (retryable && attempt < retries) {
+          if (!(await waitForRetry(retryDelay * (attempt + 1)))) return cancelledOrTimedOut();
+          continue;
+        }
+        if (controller.signal.aborted) return cancelledOrTimedOut();
+        return failure;
+      }
+      const contentType = (response.headers.get('content-type') ?? 'audio/mpeg')
+        .split(';')[0]
+        .trim();
+      let audio: Blob;
+      try {
+        audio = await response.blob();
+      } catch {
+        if (controller.signal.aborted) return cancelledOrTimedOut();
+        lastFailure = {
+          ok: false,
+          kind: 'failed',
+          problem: 'The speech audio could not be read.',
+        };
+        if (attempt < retries) {
+          if (!(await waitForRetry(retryDelay * (attempt + 1)))) return cancelledOrTimedOut();
+          continue;
+        }
+        return lastFailure;
+      }
+      if (audio.size === 0 || !contentType.toLowerCase().startsWith('audio/')) {
+        lastFailure = {
+          ok: false,
+          kind: 'failed',
+          problem:
+            audio.size === 0
+              ? 'The speech service returned empty audio.'
+              : 'The speech service returned no audio.',
+        };
+        if (attempt < retries) {
+          if (!(await waitForRetry(retryDelay * (attempt + 1)))) return cancelledOrTimedOut();
+          continue;
+        }
+        return lastFailure;
+      }
+      return { ok: true, audio, contentType };
     }
-    const contentType = (response.headers.get('content-type') ?? 'audio/mpeg').split(';')[0].trim();
-    const audio = await response.blob();
-    if (audio.size === 0) {
-      return { ok: false, kind: 'failed', problem: 'The speech service returned empty audio.' };
-    }
-    return { ok: true, audio, contentType };
-  } catch {
-    if (controller.signal.aborted) {
-      return {
-        ok: false,
-        kind: timedOut ? 'timeout' : 'cancelled',
-        problem: timedOut
-          ? 'The speech service took too long to answer.'
-          : 'The speech request was cancelled.',
-      };
-    }
-    return { ok: false, kind: 'failed', problem: 'The speech service could not be reached.' };
+    return controller.signal.aborted ? cancelledOrTimedOut() : lastFailure;
   } finally {
     if (timer !== null) clearTimeout(timer);
     unlink();

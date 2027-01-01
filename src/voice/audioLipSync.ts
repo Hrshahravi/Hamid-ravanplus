@@ -242,6 +242,7 @@ export interface AudioAnalyserLike {
 export class AudioMouthAnalyser {
   private readonly driver: AudioMouthDriver;
   private readonly context: AudioContext;
+  private readonly ownsContext: boolean;
   private readonly analyser: AnalyserNode;
   private readonly source: AudioNode | null;
   private readonly buffer: Float32Array<ArrayBuffer>;
@@ -262,6 +263,7 @@ export class AudioMouthAnalyser {
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     }
     if (!Ctor) throw new Error('Web Audio is not available in this browser.');
+    this.ownsContext = !context;
     this.context = context ?? new Ctor();
     this.driver = driver ?? new AudioMouthDriver();
     this.analyser = this.context.createAnalyser();
@@ -302,6 +304,7 @@ export class AudioMouthAnalyser {
   }
 
   stop(): MouthPose {
+    this.lastTime = 0;
     return this.driver.stop();
   }
 
@@ -309,7 +312,7 @@ export class AudioMouthAnalyser {
     try {
       this.source?.disconnect();
       this.analyser.disconnect();
-      void this.context.close().catch(() => undefined);
+      if (this.ownsContext) void this.context.close().catch(() => undefined);
     } catch {
       // Already closed.
     }

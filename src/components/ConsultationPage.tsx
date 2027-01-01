@@ -185,6 +185,7 @@ export function ConsultationPage({
   const send = (raw: string) => {
     const text = raw.trim();
     if (!text || chatPending || pendingRef.current) return;
+    voice.primeVoice();
     stopSpeaking();
     stopListening();
     clearProblem();
@@ -232,6 +233,7 @@ export function ConsultationPage({
   };
 
   const toggleHandsFree = () => {
+    voice.primeVoice();
     const next = !handsFree;
     setHandsFree(next);
     if (next && !voiceOut && voice.canSpeak) {
@@ -241,6 +243,7 @@ export function ConsultationPage({
   };
 
   const toggleVoiceOut = () => {
+    voice.primeVoice();
     if (voiceOut) {
       stopSpeaking();
       setVoiceOut(false);
