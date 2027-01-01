@@ -1432,7 +1432,7 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                         ? fa ? 'ارسال‌شده؛ در انتظار تأیید کلینیک' : 'Sent; awaiting clinic confirmation'
                         : fa ? 'فقط در همین مرورگر؛ به کلینیک نرسیده' : 'Stored here only; not sent to clinic'}
                 </span>
-                {request.status === 'pending-confirmation' && (
+                {request.status === 'pending-confirmation' && request.delivery !== 'sent-to-clinic' && (
                   <button
                     type="button"
                     onClick={() => cancel(request.reference)}
@@ -1440,6 +1440,13 @@ export function TherapistDirectory({ lang }: { lang: LocaleCode }) {
                   >
                     {fa ? 'لغو' : 'Cancel'}
                   </button>
+                )}
+                {request.status === 'pending-confirmation' && request.delivery === 'sent-to-clinic' && (
+                  <span className="text-[11px] leading-relaxed text-slate-400">
+                    {fa
+                      ? 'برای لغو این درخواست با کلینیک هماهنگ کنید؛ این فهرست فقط نسخهٔ همین مرورگر است.'
+                      : 'To cancel this request, contact the clinic; this list is only the copy in this browser.'}
+                  </span>
                 )}
               </li>
             ))}

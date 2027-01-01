@@ -12,7 +12,7 @@ and no session token is kept in `localStorage`.
 - `worker/schema.sql` — idempotent D1 tables: `users`, `sessions`,
   `therapist_sessions`, `profiles`, `conversations`, `messages`,
   `case_summaries`, `therapists`, `case_shares`, `share_access_log`,
-  `account_merges`.
+  `account_merges`, `account_merge_requests`.
 - `worker/index.ts` — endpoints on the existing Worker:
   - `POST /session` (new anonymous id + cookie), `GET /session`,
   - `GET/PATCH /me/profile` (optional fields, validated server-side),
@@ -30,17 +30,29 @@ and no session token is kept in `localStorage`.
   - `POST/DELETE /therapist/session` (access code, hashed), `GET
     /therapist/cases` (only active, consented shares assigned to that
     therapist; logs `viewed`; transcripts only when the share includes them),
-  - `GET /auth/google` and `/auth/google/callback` (code flow, state cookie,
-    Google userinfo), `POST /auth/google/merge` (an anonymous record and a
+  - `GET /auth/google` and `/auth/google/callback` (code flow with PKCE S256
+    and a state cookie, Google userinfo; the Google e-mail must be verified),
+    `POST /auth/google/merge` (an anonymous record and a
     Google account that already exists are merged only after the visitor's
     explicit confirmation; the pending ids live behind a hashed one-time token
     and the Google account's own records are never overwritten; a brand-new
     empty anonymous record needs no prompt), `GET /auth/status` (whether Google
     is configured and whether this session is linked) and `POST /auth/logout`
     (clears the session and starts a fresh anonymous one; the linked history is
-    kept on the server). The OAuth return target is validated against
+    kept on the server). Signing in or merging retires the browser's old session
+    token. The OAuth return target is validated against
     `APP_URL` (default `https://hrshahravi.github.io/Hamid-ravanplus/`) so the
     visitor returns to the live app page instead of the bare github.io origin.
+  - Every state-changing request (`POST`, `PATCH`, `DELETE`) that carries an
+    `Origin` header must come from `ALLOWED_ORIGIN` or from the Worker's own
+    origin; a foreign origin gets 403, which closes cross-site form/fetch CSRF
+    while `SameSite=None` session cookies are in use. Login, merge, summary,
+    export, account deletion, conversation writes, model discovery and deep
+    health checks have their own per-address/per-account rate limits, and the
+    in-memory rate-limit map is swept so it cannot grow without bound. OAuth
+    HTML pages send a restrictive Content-Security-Policy, `X-Frame-Options:
+    DENY` and `Referrer-Policy: no-referrer`; Google token and userinfo calls
+    time out after 8 seconds.
   - `POST /api/requests` (visitor booking request, sealed contact and D1
     storage; answers 503 when the database or `CLINIC_CONTACT_KEY` is not
     configured), `GET /api/requests` (clinic token, no name or phone number),

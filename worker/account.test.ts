@@ -1066,6 +1066,175 @@ test('account export and deletion are owner-scoped and remove every record of th
   assert.equal(Number(bMessages.count), 2);
 });
 
+test('state-changing requests from a foreign origin are refused while same-origin ones pass', async () => {
+  const { db } = database();
+  const env = envWith(db);
+  const foreign = await worker.fetch(
+    new Request('https://worker.test/session', {
+      method: 'POST',
+      headers: { origin: 'https://evil.example', 'cf-connecting-ip': '198.51.105.1' },
+    }),
+    env,
+  );
+  assert.equal(foreign.status, 403);
+  assert.equal(((await foreign.json()) as { kind?: string }).kind, 'forbidden');
+
+  const allowed = await worker.fetch(
+    new Request('https://worker.test/session', {
+      method: 'POST',
+      headers: { origin: 'https://hrshahravi.github.io', 'cf-connecting-ip': '198.51.105.2' },
+    }),
+    env,
+  );
+  assert.equal(allowed.status, 200);
+  const self = await worker.fetch(
+    new Request('https://worker.test/session', {
+      method: 'POST',
+      headers: { origin: 'https://worker.test', 'cf-connecting-ip': '198.51.105.3' },
+    }),
+    env,
+  );
+  assert.equal(self.status, 200);
+  const read = await worker.fetch(
+    new Request('https://worker.test/health', { headers: { origin: 'https://evil.example' } }),
+    env,
+  );
+  assert.equal(read.status, 200);
+});
+
+test('Google sign-in uses PKCE, requires a verified email and rotates the session token', async (t) => {
+  const originalFetch = globalThis.fetch;
+  const calls: { url: string; body: string }[] = [];
+  let verified = true;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const address = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    calls.push({ url: address, body: String(init?.body ?? '') });
+    if (address === 'https://oauth2.googleapis.com/token') {
+      return new Response(JSON.stringify({ access_token: 'google-access-token' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (address === 'https://openidconnect.googleapis.com/v1/userinfo') {
+      return new Response(
+        JSON.stringify({
+          sub: 'google-sub-live',
+          email: 'nazanin@example.com',
+          email_verified: verified,
+          name: 'نازنین',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }
+    return originalFetch(input, init);
+  }) as typeof fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const { sqlite, db } = database();
+  const env = envWith(db, { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' });
+  const start = await worker.fetch(
+    new Request('https://worker.test/auth/google?next=https%3A%2F%2Fhrshahravi.github.io%2FHamid-ravanplus%2F', {
+      headers: { 'cf-connecting-ip': '198.51.106.1' },
+    }),
+    env,
+  );
+  assert.equal(start.status, 302);
+  const target = new URL(start.headers.get('location') ?? '');
+  assert.equal(target.searchParams.get('code_challenge_method'), 'S256');
+  assert.match(target.searchParams.get('code_challenge') ?? '', /^[A-Za-z0-9_-]{43}$/);
+  const stateCookie = cookieFrom(start, 'rp_oauth_state');
+  const verifierCookie = cookieFrom(start, 'rp_oauth_verifier');
+  const state = stateCookie.split('=')[1] ?? '';
+  const verifier = verifierCookie.split('=')[1] ?? '';
+  assert.match(state, /^[a-f0-9]{32}$/);
+  assert.match(verifier, /^[a-f0-9]{64}$/);
+  assert.notEqual(target.searchParams.get('code_challenge'), verifier);
+
+  const anon = await makeSession(db, sqlite, '198.51.106.2');
+  const callback = await worker.fetch(
+    new Request(`https://worker.test/auth/google/callback?state=${state}&code=auth-code`, {
+      headers: {
+        cookie: `${stateCookie}; ${verifierCookie}; ${anon.cookie}`,
+        'cf-connecting-ip': '198.51.106.3',
+      },
+    }),
+    env,
+  );
+  assert.equal(callback.status, 302);
+  assert.equal(
+    callback.headers.get('location'),
+    'https://hrshahravi.github.io/Hamid-ravanplus/',
+  );
+  const tokenCall = calls.find((call) => call.url === 'https://oauth2.googleapis.com/token');
+  assert.ok(tokenCall);
+  assert.equal(new URLSearchParams(tokenCall.body).get('code_verifier'), verifier);
+
+  const rotated = cookieFrom(callback, 'rp_session');
+  assert.ok(rotated);
+  assert.notEqual(rotated, anon.cookie);
+  const oldSession = await worker.fetch(
+    new Request('https://worker.test/me/profile', { headers: { cookie: anon.cookie } }),
+    env,
+  );
+  assert.equal(oldSession.status, 401, 'the pre-sign-in session token is retired');
+
+  const status = await worker.fetch(
+    new Request('https://worker.test/auth/status', { headers: { cookie: rotated } }),
+    env,
+  );
+  const statusBody = (await status.json()) as {
+    signedIn?: boolean;
+    name?: string;
+    email?: string;
+  };
+  assert.equal(statusBody.signedIn, true);
+  assert.equal(statusBody.email, 'nazanin@example.com');
+  assert.equal(statusBody.name, 'نازنین');
+  const linked = sqlite
+    .prepare('SELECT id, google_sub FROM users WHERE google_sub = ?')
+    .get('google-sub-live') as { id: string; google_sub: string } | undefined;
+  assert.equal(linked?.id, anon.userId, 'the anonymous history stays on the linked account');
+
+  // An unverified Google email changes no account.
+  verified = false;
+  const start2 = await worker.fetch(
+    new Request('https://worker.test/auth/google', {
+      headers: { 'cf-connecting-ip': '198.51.106.4' },
+    }),
+    env,
+  );
+  const state2 = cookieFrom(start2, 'rp_oauth_state');
+  const verifier2 = cookieFrom(start2, 'rp_oauth_verifier');
+  const callback2 = await worker.fetch(
+    new Request(
+      `https://worker.test/auth/google/callback?state=${state2.split('=')[1]}&code=second-code`,
+      { headers: { cookie: `${state2}; ${verifier2}`, 'cf-connecting-ip': '198.51.106.5' } },
+    ),
+    env,
+  );
+  assert.equal(callback2.status, 403);
+  assert.match(await callback2.text(), /تأیید نشده/);
+});
+
+test('the session endpoint rate-limits repeated requests from one address', async () => {
+  const { db } = database();
+  const env = envWith(db);
+  let last = 0;
+  for (let index = 0; index < 11; index += 1) {
+    const response = await worker.fetch(
+      new Request('https://worker.test/session', {
+        method: 'POST',
+        headers: { 'cf-connecting-ip': '198.51.107.1' },
+      }),
+      env,
+    );
+    last = response.status;
+  }
+  assert.equal(last, 429);
+});
+
 test('the optional Google merge only works for the anonymous session that owns it', async () => {
   const { sqlite, db } = database();
   const env = envWith(db);

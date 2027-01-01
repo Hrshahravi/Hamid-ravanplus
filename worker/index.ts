@@ -131,9 +131,21 @@ const SESSION_MAX_AGE = SESSION_DAYS * 86_400;
 
 /** Per-isolate sliding window; the platform's own protection is the outer layer. */
 const hits = new Map<string, number[]>();
+const HITS_SWEEP_AT = 5000;
+let lastHitsSweep = 0;
+
+const pruneHits = (now: number): void => {
+  if (hits.size < HITS_SWEEP_AT || now - lastHitsSweep < RATE_WINDOW_MS) return;
+  lastHitsSweep = now;
+  for (const [key, times] of hits) {
+    const last = times.length > 0 ? times[times.length - 1] : 0;
+    if (now - last >= RATE_WINDOW_MS) hits.delete(key);
+  }
+};
 
 const allow = (key: string, limit = RATE_LIMIT): boolean => {
   const now = Date.now();
+  pruneHits(now);
   const recent = (hits.get(key) ?? []).filter((time) => now - time < RATE_WINDOW_MS);
   if (recent.length >= limit) {
     hits.set(key, recent);
@@ -144,6 +156,19 @@ const allow = (key: string, limit = RATE_LIMIT): boolean => {
   return true;
 };
 
+/** A cross-origin browser request carrying a cookie must come from the app's own origin. */
+const originAllowed = (request: Request, url: URL, allowedOrigin: string): boolean => {
+  if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS') return true;
+  const header = request.headers.get('origin');
+  if (!header) return true;
+  if (header.replace(/\/+$/, '') === allowedOrigin.replace(/\/+$/, '')) return true;
+  try {
+    return new URL(header).origin === url.origin;
+  } catch {
+    return false;
+  }
+};
+
 const cors = (origin: string) => ({
   'access-control-allow-origin': origin,
   'access-control-allow-credentials': 'true',
@@ -151,6 +176,8 @@ const cors = (origin: string) => ({
   'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'access-control-max-age': '86400',
   'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
   'cache-control': 'no-store',
 });
 
@@ -169,7 +196,12 @@ const respond = (
 };
 
 const html = (status: number, body: string, origin: string, cookies: string[] = []): Response => {
-  const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', ...cors(origin) });
+  const headers = new Headers({
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy':
+      "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    ...cors(origin),
+  });
   for (const cookie of cookies) headers.append('set-cookie', cookie);
   return new Response(
     `<!doctype html><html lang="fa-IR" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RavanPlus</title><body style="font-family:system-ui;max-width:34rem;margin:3rem auto;padding:0 1rem;line-height:1.9">${body}</body></html>`,
@@ -184,6 +216,25 @@ const redirect = (location: string, origin: string, cookies: string[] = []): Res
 };
 
 const OAUTH_NEXT_COOKIE = 'rp_oauth_next';
+const OAUTH_VERIFIER_COOKIE = 'rp_oauth_verifier';
+
+const base64Url = (bytes: Uint8Array): string =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+/** PKCE S256: the verifier stays in an HttpOnly cookie, only its hash goes to Google. */
+const pkceChallenge = async (verifier: string): Promise<string> => {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return base64Url(new Uint8Array(digest));
+};
+
+const fetchWithTimeout = (input: string, init: RequestInit, ms = 8000): Promise<Response> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+};
 
 /**
  * The public app address the OAuth flow returns to. The live GitHub Pages site
@@ -353,6 +404,21 @@ async function newSession(env: Env, userId: string): Promise<{ token: string; co
     .bind(hash, userId, now, now + SESSION_MAX_AGE * 1000, now)
     .run();
   return { token, cookie: sessionCookie(token, SESSION_MAX_AGE) };
+}
+
+/** A sign-in or account merge replaces the browser's old session token, so a copied cookie is retired. */
+async function rotateSession(
+  request: Request,
+  env: Env,
+  userId: string,
+): Promise<{ token: string; cookie: string }> {
+  const previous = cookieValue(request.headers.get('cookie'), SESSION_COOKIE);
+  if (isSessionToken(previous)) {
+    await env.DB!.prepare('DELETE FROM sessions WHERE token_hash = ?')
+      .bind(await hashCode(previous))
+      .run();
+  }
+  return newSession(env, userId);
 }
 
 const DB_MISSING = 'The account database is not configured on this deployment.';
@@ -713,6 +779,10 @@ async function handleAccount(
   const method = request.method;
 
   if (method === 'GET' && path === '/auth/google') {
+    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    if (!allow(`oauth-start:${ip}`, 30)) {
+      return html(429, '<h1>درخواست‌های ورود بیش از حد بود</h1><p>کمی بعد دوباره تلاش کنید.</p>', origin);
+    }
     const clientId = (env.GOOGLE_CLIENT_ID ?? '').trim();
     const clientSecret = (env.GOOGLE_CLIENT_SECRET ?? '').trim();
     const back = appBaseUrl(env, origin);
@@ -724,6 +794,8 @@ async function handleAccount(
       );
     }
     const state = randomToken(16);
+    const verifier = randomToken(32);
+    const challenge = await pkceChallenge(verifier);
     const next = oauthReturnUrl(env, origin, url.searchParams.get('next'));
     const target = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     target.searchParams.set('client_id', clientId);
@@ -731,19 +803,27 @@ async function handleAccount(
     target.searchParams.set('response_type', 'code');
     target.searchParams.set('scope', 'openid email profile');
     target.searchParams.set('state', state);
+    target.searchParams.set('code_challenge', challenge);
+    target.searchParams.set('code_challenge_method', 'S256');
     target.searchParams.set('prompt', 'select_account');
     return redirect(target.toString(), origin, [
       `${OAUTH_STATE_COOKIE}=${state}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
+      `${OAUTH_VERIFIER_COOKIE}=${verifier}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
       oauthNextCookie(next),
     ]);
   }
 
   if (method === 'GET' && path === '/auth/google/callback') {
+    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    if (!allow(`oauth-callback:${ip}`, 60)) {
+      return html(429, '<h1>درخواست‌های ورود بیش از حد بود</h1><p>کمی بعد دوباره تلاش کنید.</p>', origin);
+    }
     const clientId = (env.GOOGLE_CLIENT_ID ?? '').trim();
     const clientSecret = (env.GOOGLE_CLIENT_SECRET ?? '').trim();
     const state = url.searchParams.get('state') ?? '';
     const code = url.searchParams.get('code') ?? '';
     const expected = cookieValue(request.headers.get('cookie'), OAUTH_STATE_COOKIE);
+    const verifier = cookieValue(request.headers.get('cookie'), OAUTH_VERIFIER_COOKIE);
     let storedNext = cookieValue(request.headers.get('cookie'), OAUTH_NEXT_COOKIE) ?? '';
     try {
       storedNext = decodeURIComponent(storedNext);
@@ -758,10 +838,10 @@ async function handleAccount(
       origin,
     );
     }
-    if (!code || !expected || state !== expected) {
+    if (!code || !expected || !verifier || state !== expected) {
       return html(400, '<h1>پاسخ گوگل نامعتبر بود</h1><p>هیچ حسابی تغییر نکرد.</p>', origin);
     }
-    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+    const tokenResponse = await fetchWithTimeout('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -770,6 +850,7 @@ async function handleAccount(
         client_secret: clientSecret,
         redirect_uri: `${url.origin}/auth/google/callback`,
         grant_type: 'authorization_code',
+        code_verifier: verifier,
       }).toString(),
     });
     if (!tokenResponse.ok) {
@@ -780,7 +861,7 @@ async function handleAccount(
     if (!accessToken) {
       return html(502, '<h1>گوگل پاسخی بی‌نشان داد</h1>', origin);
     }
-    const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    const profileResponse = await fetchWithTimeout('https://openidconnect.googleapis.com/v1/userinfo', {
       headers: { authorization: `Bearer ${accessToken}` },
     });
     if (!profileResponse.ok) {
@@ -790,11 +871,21 @@ async function handleAccount(
       sub?: unknown;
       email?: unknown;
       name?: unknown;
+      email_verified?: unknown;
+      verified_email?: unknown;
     };
     const sub = typeof profile.sub === 'string' ? profile.sub : '';
     const email = typeof profile.email === 'string' ? profile.email : null;
     const name = typeof profile.name === 'string' ? profile.name : null;
+    const emailVerified = profile.email_verified === true || profile.verified_email === true;
     if (!sub) return html(502, '<h1>شناسهٔ گوگل نیامد</h1>', origin);
+    if (!email || !emailVerified) {
+      return html(
+        403,
+        '<h1>نشانی ایمیل گوگل تأیید نشده است</h1><p>برای پیوند حساب، نشانی ایمیل حساب گوگل باید تأییدشده باشد. هیچ حسابی تغییر نکرد.</p>',
+        origin,
+      );
+    }
 
     if (!env.DB) {
       return html(
@@ -810,6 +901,7 @@ async function handleAccount(
       .bind(sub)
       .first<{ id: string }>();
     const clearState = `${OAUTH_STATE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+    const clearVerifier = `${OAUTH_VERIFIER_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
     if (existing) {
       if (anonymous && anonymous.user.id !== existing.id) {
@@ -832,13 +924,20 @@ async function handleAccount(
             .prepare('DELETE FROM account_merges WHERE anonymous_id = ?')
             .bind(anonymous.user.id)
             .run();
+          await db.prepare('DELETE FROM account_merge_requests WHERE anonymous_id = ? OR target_id = ?')
+            .bind(anonymous.user.id, existing.id)
+            .run();
           await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(anonymous.user.id).run();
           await db.prepare('DELETE FROM users WHERE id = ?').bind(anonymous.user.id).run();
-          const session = await newSession(env, existing.id);
-          return redirect(returnUrl, origin, [clearState, clearOauthNextCookie, session.cookie]);
+          const session = await rotateSession(request, env, existing.id);
+          return redirect(returnUrl, origin, [clearState, clearVerifier, clearOauthNextCookie, session.cookie]);
         }
         // Two records with history exist: merge only after the visitor confirms.
         const mergeToken = randomToken();
+        await db
+          .prepare('DELETE FROM account_merge_requests WHERE expires_at < ?')
+          .bind(Date.now())
+          .run();
         await db
           .prepare(
             'INSERT INTO account_merge_requests (token_hash, anonymous_id, target_id, expires_at) VALUES (?, ?, ?, ?)',
@@ -856,13 +955,14 @@ async function handleAccount(
           origin,
           [
             clearState,
+            clearVerifier,
             oauthNextCookie(returnUrl),
             `rp_link=${mergeToken}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=600`,
           ],
         );
       }
-      const session = await newSession(env, existing.id);
-      return redirect(returnUrl, origin, [clearState, clearOauthNextCookie, session.cookie]);
+      const session = await rotateSession(request, env, existing.id);
+      return redirect(returnUrl, origin, [clearState, clearVerifier, clearOauthNextCookie, session.cookie]);
     }
 
     if (anonymous) {
@@ -871,8 +971,8 @@ async function handleAccount(
         .prepare('UPDATE users SET google_sub = ?, email = ?, name = ?, linked_at = ? WHERE id = ?')
         .bind(sub, email, name, Date.now(), anonymous.user.id)
         .run();
-      const session = await newSession(env, anonymous.user.id);
-      return redirect(returnUrl, origin, [clearState, clearOauthNextCookie, session.cookie]);
+      const session = await rotateSession(request, env, anonymous.user.id);
+      return redirect(returnUrl, origin, [clearState, clearVerifier, clearOauthNextCookie, session.cookie]);
     }
     const id = newAnonymousId();
     const now = Date.now();
@@ -880,11 +980,15 @@ async function handleAccount(
       .prepare('INSERT INTO users (id, google_sub, email, name, created_at, linked_at) VALUES (?, ?, ?, ?, ?, ?)')
       .bind(id, sub, email, name, now, now)
       .run();
-    const session = await newSession(env, id);
-    return redirect(returnUrl, origin, [clearState, clearOauthNextCookie, session.cookie]);
+    const session = await rotateSession(request, env, id);
+    return redirect(returnUrl, origin, [clearState, clearVerifier, clearOauthNextCookie, session.cookie]);
   }
 
   if (method === 'POST' && path === '/auth/google/merge') {
+    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    if (!allow(`oauth-merge:${ip}`, 30)) {
+      return html(429, '<h1>درخواست‌های ورود بیش از حد بود</h1>', origin);
+    }
     const token = cookieValue(request.headers.get('cookie'), 'rp_link');
     if (!token || !/^[a-f0-9]{64}$/.test(token)) {
       return html(400, '<h1>درخواست ادغام منقضی شده است</h1>', origin);
@@ -923,7 +1027,7 @@ async function handleAccount(
     await env.DB.prepare('DELETE FROM account_merge_requests WHERE token_hash = ?')
       .bind(tokenHash)
       .run();
-    const session = await newSession(env, user.id);
+    const session = await rotateSession(request, env, user.id);
     if (confirmed) {
       await env.DB.prepare('UPDATE conversations SET user_id = ? WHERE user_id = ?')
         .bind(user.id, anon.id)
@@ -1025,6 +1129,10 @@ async function handleAccount(
   const db = env.DB;
 
   if (path === '/auth/logout' && method === 'POST') {
+    const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+    if (!allow(`logout:${ip}`, 60)) {
+      return respond(429, { ok: false, problem: 'Too many sign-out requests. Try again in a minute.' }, origin);
+    }
     const token = cookieValue(request.headers.get('cookie'), SESSION_COOKIE);
     if (isSessionToken(token)) {
       await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await hashCode(token)).run();
@@ -1167,6 +1275,9 @@ async function handleAccount(
   }
 
   if (path === '/me/export' && method === 'GET') {
+    if (!allow(`export:${user.id}`, 20)) {
+      return respond(429, { kind: 'unavailable', problem: 'Too many export requests. Try again in a minute.' }, origin, cookies);
+    }
     const [profile, conversations, messages, caseRows, shares] = await Promise.all([
       db
         .prepare(
@@ -1220,6 +1331,9 @@ async function handleAccount(
   }
 
   if (path === '/me/account' && method === 'DELETE') {
+    if (!allow(`account-delete:${user.id}`, 10)) {
+      return respond(429, { kind: 'unavailable', problem: 'Too many account requests. Try again in a minute.' }, origin, cookies);
+    }
     const shareRows = await db
       .prepare('SELECT id FROM case_shares WHERE user_id = ?')
       .bind(user.id)
@@ -1278,6 +1392,9 @@ async function handleAccount(
   }
 
   if (path === '/me/conversations' && method === 'POST') {
+    if (!allow(`conv-create:${user.id}`, 60)) {
+      return respond(429, { kind: 'unavailable', problem: 'Too many new conversations. Try again in a minute.' }, origin, cookies);
+    }
     const body = await readJson(request);
     if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin, cookies);
     const room =
@@ -1312,6 +1429,9 @@ async function handleAccount(
 
   const conversationDeleteMatch = /^\/me\/conversations\/([A-Za-z0-9_-]+)(?:\/messages)?$/.exec(path);
   if (conversationDeleteMatch && method === 'DELETE') {
+    if (!allow(`conv-delete:${user.id}`, 60)) {
+      return respond(429, { kind: 'unavailable', problem: 'Too many deletion requests. Try again in a minute.' }, origin, cookies);
+    }
     const conversationId = conversationDeleteMatch[1];
     const owned = await db
       .prepare('SELECT id FROM conversations WHERE id = ? AND user_id = ?')
@@ -1364,6 +1484,9 @@ async function handleAccount(
   }
 
   if (path === '/me/case/summary' && method === 'POST') {
+    if (!allow(`summary:${user.id}`, 20)) {
+      return respond(429, { kind: 'unavailable', problem: 'Too many summary requests. Try again in a minute.' }, origin, cookies);
+    }
     const rows = await db
       .prepare(
         'SELECT id, conversation_id, room, sender, text, created_at FROM messages WHERE user_id = ? ORDER BY created_at DESC LIMIT 80',
@@ -1483,6 +1606,9 @@ async function handleAccount(
   }
 
   if (path === '/me/shares' && method === 'POST') {
+    if (!allow(`share-create:${user.id}`, 60)) {
+      return respond(429, { kind: 'unavailable', problem: 'Too many share requests. Try again in a minute.' }, origin, cookies);
+    }
     const body = await readJson(request);
     if (!body.ok) return respond(body.status, { kind: 'unavailable', problem: body.problem }, origin, cookies);
     // Explicit, informed consent is required: no share without it.
@@ -1563,6 +1689,14 @@ export default {
       return new Response(null, { status: 204, headers: cors(origin) });
     }
 
+    if (!originAllowed(request, url, origin)) {
+      return respond(
+        403,
+        { ok: false, kind: 'forbidden', problem: 'This request came from a different origin.' },
+        origin,
+      );
+    }
+
     if (request.method === 'GET' && url.pathname === '/health') {
       const payload: Record<string, unknown> = {
         ok: true,
@@ -1583,6 +1717,10 @@ export default {
       };
       const deep = url.searchParams.get('deep') === '1' || url.searchParams.get('check') === 'gateway';
       if (deep) {
+        const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+        if (!allow(`health-deep:${ip}`, 30)) {
+          return respond(429, { ok: false, problem: 'Too many checks from this address. Try again in a minute.' }, origin);
+        }
         if (gateway) {
           const [health, discovered] = await Promise.all([
             gatewayHealth(gateway, { timeoutMs: 4_000 }),
@@ -1610,6 +1748,10 @@ export default {
     }
 
     if (request.method === 'GET' && url.pathname === '/models') {
+      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+      if (!allow(`models:${ip}`, 60)) {
+        return respond(429, { ok: false, provider: 'petros', problem: 'Too many model requests. Try again in a minute.' }, origin);
+      }
       if (!gateway) {
         return respond(
           503,

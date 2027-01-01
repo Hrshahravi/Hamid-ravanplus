@@ -1,10 +1,11 @@
 /*
- * The one place the browser would talk to the clinic's booking service.
+ * The one place the browser talks to the clinic's booking service.
  *
- * Today there is no such service: the base URL is empty, so every request stays
- * in the visitor's own browser and says so. When the clinic has a host, only
- * this module changes — the request flow, the reference and the wording of the
- * receipt stay exactly as they are.
+ * The service is the Worker's `/api/requests` routes, configured by
+ * `VITE_BOOKING_API_URL`; without it (or without the clinic's contact key on
+ * the Worker) every request stays in the visitor's own browser and says so.
+ * When the clinic has a host, only this module changes — the request flow, the
+ * reference and the wording of the receipt stay exactly as they are.
  *
  * Two rules this module keeps, whatever the service does:
  *

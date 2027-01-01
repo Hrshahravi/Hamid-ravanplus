@@ -291,7 +291,7 @@ export const EXTRA_STRINGS: Record<LocaleCode, ExtraStrings> = {
       savedMsg: 'برای امروز ذخیره شد. ممنون که به خودتان سر زدید.',
       todayDone: 'چک‌این امروز انجام شده است',
       todayPending: 'امروز هنوز چک‌این نکرده‌اید',
-      streak: (n) => (n === 0 ? 'امروز یک رشته را شروع کنید' : `رشته ${n} روزه`),
+      streak: (n) => (n === 0 ? 'امروز اولین روز زنجیره‌ات را ثبت کن' : `${n} روز پیاپی`),
       historyHeading: '۷ روز اخیر',
       emptyHistory: 'هنوز چک‌اینی ثبت نشده است. اولین بار فقط ده ثانیه طول می‌کشد.',
       noEntryDay: 'بدون چک‌این',

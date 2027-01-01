@@ -125,7 +125,11 @@ This was independent of the AI gateway and did not block `/chat`. **Status 2026-
    (authorized redirect URI `https://ravanplus-chat.hrshahravi.workers.dev/auth/google/callback`,
    authorized JavaScript origin `https://hrshahravi.github.io`). The Worker deploy workflow copies
    them to Worker secrets automatically; until then the Google pill in the app explains that
-   sign-in is not switched on yet.
+   sign-in is not switched on yet. The Worker code side is complete: PKCE (S256), state cookie,
+   verified Google e-mail check, one-time hashed merge token, session rotation on sign-in and on
+   merge, `/auth/status` and `/auth/logout`; `docs/google-auth-setup.md` has the full setup.
+   Real end-to-end Google sign-in has **not** been executed against Google yet because the two
+   secrets are absent.
 
 ## 6. Current verified state
 
@@ -137,3 +141,5 @@ This was independent of the AI gateway and did not block `/chat`. **Status 2026-
   lip-sync and the latest verification report in `docs/noor-polish-and-google-login-report.md`.
   Physical-device spoken-audio/visual inspection is still tracked separately in
   `docs/noor-lipsync-test-plan.md`.
+- Final production audit (security, functional QA, Persian language, Google status and test
+  results) is recorded in `docs/production-readiness-audit.md`.
