@@ -1,0 +1,30 @@
+File: public/models/ravanplus-noor-hf.glb (2973788 bytes)
+Generator: glTF-Transform v4.5.1
+Geometry: 42594 triangles · 32024 vertices · 9 primitives · 9 meshes
+Rig: 9 skins · 468 joints · 0 animations
+Materials: 9 — (unnamed), (unnamed), (unnamed), (unnamed), (unnamed), (unnamed), (unnamed), (unnamed), (unnamed)
+Material extensions: (none)
+Textures: 10 (0 KTX2), largest 1024px, smallest 256px
+  - image/jpeg 1024×1024 (130092 bytes)
+  - image/png 512×512 (164824 bytes)
+  - image/png 256×256 (33392 bytes)
+  - image/png 256×256 (49476 bytes)
+  - image/jpeg 256×256 (23228 bytes)
+  - image/jpeg 256×256 (6656 bytes)
+  - image/png 1024×1024 (610224 bytes)
+  - image/jpeg 1024×1024 (254176 bytes)
+  - image/jpeg 1024×1024 (154656 bytes)
+  - image/jpeg 1024×1024 (165656 bytes)
+Morph targets: 34 named (170 slots) · ARKit 0/52 · Persian visemes 0/15
+Separate parts: eyes=false mouth=false hair=false lashes=false brows=false
+Gates: FAIL
+  [PASS] triangle budget (15k–80k) — 42594
+  [PASS] skeleton joints (≥20) — 468
+  [FAIL] largest texture ≥2048 — 1024
+  [FAIL] smallest texture ≥512 — 256
+  [PASS] KTX2 textures — 0 KTX2
+  [FAIL] separate eyes/cornea — false
+  [FAIL] separate teeth/gums/tongue — false
+  [FAIL] separate hair — false
+  [FAIL] ARKit 01–52 coverage — 0/52
+  [FAIL] Persian AA_VI_00–14 coverage — 0/15
