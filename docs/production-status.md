@@ -80,6 +80,7 @@ Owner runbook with exact steps: **`docs/owner-actions.md`**.
 | Voice compatibility | PASS for tests/UI — browser-only speech unchanged; voice tests pass; no physical-device test |
 | Real Persian female server voice | PASS (server-side, `a9c2d1d`) — `/tts/status` reports `configured:true, provider:"edge", voice:"fa-IR-DilaraNeural"`; `POST /tts` returns real MP3 (`audio/mpeg`, 24,480 bytes for the test sentence); `/health` reports `tts:true`. Not yet heard on a physical iPhone/Android device |
 | Persian TTS QA and iPhone Safari playback | PASS on iPhone Safari WebKit (`e4a211b`, `e077a5b`): real MP3 playback, decoded Web Audio analyser RMS 0.149/0.164 (lip-sync source), instant stop/no replay, app read-aloud state verified; Voice QA Chromium suite PASS; Android Chrome real-device listening/lip-sync still manual (`docs/noor-persian-tts-qa-report.md`) |
+| Persian TTS QA commits | `2dd5a1f`, `200ec18`, `e077a5b`, `e4a211b`, `73a3014`; Worker redeployed at `73a3014`, Pages at `e4a211b` |
 | Playwright E2E | Running/pending on `0af1693`; earlier round ran at `b17096d`; persistence locator ambiguity fixed in `f608867` |
 | Visual regression shots | Running/pending on `0af1693`; passed at `79f2ea6` (job `163863427721`, 10m43s) |
 | Live conversation / clinical audit / model evaluation workflows | Code migrated to Petros; long live workflows not run here |

@@ -71,8 +71,8 @@ Related report: `docs/noor-persian-tts-report.md`
   - keeps the Persian half-space (ZWNJ) because it is part of the spelling and pronunciation.
   - The displayed answer text is unchanged; only speech input is cleaned.
 - **Server-side sanitising (`server/edgeTts.ts`)** mirrors the Arabic-letter/digit, emoji and
-  ellipsis normalisation for direct `/tts` callers and keeps existing XML/control/surrogate
-  safety.
+  ellipsis normalisation for Persian and keeps English digits untouched for English speech
+  (`73a3014`), while keeping existing XML/control/surrogate safety.
 - **Numbers:** `۱۴۰۳` was synthesised as 2.71 s and `۱۴۰۳ تومان` as 3.00 s, compared with
   2.38 s / 2.66 s for `هزار و چهارصد و سه` / `هزار و چهارصد و سه تومان` — the neural voice reads
   Persian digits as a multi-word number, not digit-by-digit. Exact by-ear confirmation remains
@@ -169,4 +169,5 @@ Mobile/15E148 Safari/604.1` (the app's in-app Safari/WebKit browser on the user'
   `configured:true, provider:"edge", voice:"fa-IR-DilaraNeural"`)
 - Commits: `2dd5a1f` (hardening/prefetch/retry/normalization), `200ec18` (e2e status stubs +
   Voice QA workflow), `e077a5b` (Web Audio decoded playback + real iOS lip sync),
-  `e4a211b` (localized welcome speech + server-voice e2e ordering).
+  `e4a211b` (localized welcome speech + server-voice e2e ordering), `73a3014` (language-aware
+  Edge text sanitising for English digits).
