@@ -1,0 +1,4 @@
+iphone-390: overflow=0 dir=rtl lang=fa-IR font=Vazirmatn, "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif broken=[]
+iphone-430: overflow=0 dir=rtl lang=fa-IR font=Vazirmatn, "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif broken=[]
+tablet-768: overflow=0 dir=rtl lang=fa-IR font=Vazirmatn, "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif broken=[]
+desktop-1440: overflow=0 dir=rtl lang=fa-IR font=Vazirmatn, "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif broken=[]

@@ -1,0 +1,18 @@
+canvases: 1
+visit child-adolescent: true
+visit clinical-psychology: true
+visit individual-therapy: true
+visit couples-family: true
+visit sex-therapy: true
+visit anxiety-stress: true
+visit trauma-grief: true
+visit addiction: true
+visit child-adolescent: true
+visit child-adolescent: true
+visit clinical-psychology: true
+visit individual-therapy: true
+visit couples-family: true
+visit sex-therapy: true
+visit anxiety-stress: true
+visit trauma-grief: true
+visit addiction: true
