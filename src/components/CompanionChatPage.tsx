@@ -136,7 +136,11 @@ export function CompanionChatPage({
     return null;
   }, [visible]);
   const lastAnswerId = lastAnswer?.id ?? null;
-  const lastAnswerText = lastAnswer?.text ?? '';
+  const lastAnswerText = lastAnswer
+    ? lastAnswer.id === 'msg-welcome' && fa
+      ? WELCOME_FA
+      : lastAnswer.text
+    : '';
 
   const title = roomDef
     ? fa

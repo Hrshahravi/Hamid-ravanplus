@@ -668,8 +668,9 @@ test('the server voice plays the answer audio, never falls back to browser speec
 
   await page.goto('/#/chat');
   await expect(page.getByTestId('voice-picker-server')).toBeVisible();
-  await page.getByTestId('voice-output').click();
   await sendMessage(page, 'سلام');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
+  await page.getByTestId('voice-output').click();
   await expect(page.getByTestId('doctor-hologram-state')).toHaveText('در حال خواندن پاسخ', { timeout: 10_000 });
   expect(requests.length).toBeGreaterThan(0);
   // The spoken text is cleaned before synthesis: markdown stars are not read.
@@ -706,8 +707,9 @@ test('read-aloud stops at once when turned off and does not replay the answer la
 
   await page.goto('/#/chat');
   await expect(page.getByTestId('voice-picker-server')).toBeVisible();
-  await page.getByTestId('voice-output').click();
   await sendMessage(page, 'سلام');
+  await expect(page.getByTestId('companion-source')).toHaveText('پاسخ از مدل');
+  await page.getByTestId('voice-output').click();
   await expect(page.getByTestId('doctor-hologram-state')).toHaveText('در حال خواندن پاسخ', { timeout: 10_000 });
   await page.getByTestId('voice-output').click();
   await expect(page.getByTestId('doctor-hologram-state')).toHaveText('آماده — منتظر پیام شما', { timeout: 5_000 });
