@@ -11,11 +11,11 @@ import type { QualityProfile } from '../quality';
  * 0.9.0 (scripts/humanforge-page.mjs, built by the noor-humanforge-build
  * workflow) into models/ravanplus-noor-hf.glb:
  *
- * - ~26.8k triangles, separate eyes, teeth, tongue, brows, lashes and hair;
- * - MakeHuman/Mixamo-style skeleton and ARKit-named facial blendshapes
- *   (eyeBlink, jawOpen, mouthFunnel/Pucker/Press/Stretch...); the app maps
- *   the Persian vowel visemes onto those standard shapes for lip-sync;
- * - PBR skin, hair and clothing textures.
+ * - ~42.6k triangles, separate eyes, teeth, tongue, brows, lashes and hair;
+ * - Mixamo skeleton and 34 ARKit-named facial blendshapes (eyeBlink,
+ *   jawOpen, mouthFunnel/Pucker/Press/Stretch...); the app maps the Persian
+ *   vowel visemes onto those standard shapes for lip-sync;
+ * - PBR skin, hair and clothing textures, 2.97 MB GLB with 1024/512 maps.
  *
  * The previous Microsoft Rocketbox Business_Female_01 (MIT, 4.8k game-res,
  * 52 ARKit + 5 Persian visemes, models/ravanplus-noor-lite.glb and
