@@ -601,28 +601,76 @@ export function installPsychologistTargets(root: THREE.Object3D): void {
  */
 export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void {
   root.updateMatrixWorld(true);
-  const worldZ = new THREE.Vector3(0, 0, 1);
-  const parentWorld = new THREE.Quaternion();
-  const worldPosition = new THREE.Vector3();
-  /*
-   * HumanForge's T-pose is lowered around the world Z axis (the character
-   * faces +Z, so the arms swing in the vertical XY plane). Rotating the bone
-   * around its own local axis depended on MakeHuman's bone roll and swung the
-   * arms in front of the body; converting world Z into the parent's frame
-   * lowers them cleanly at the sides whatever the roll.
-   */
-  const lowerArm = (bone: THREE.Bone, radians: number) => {
-    const parent = bone.parent;
-    if (!parent) return;
-    parent.getWorldQuaternion(parentWorld);
-    const axis = worldZ.clone().applyQuaternion(parentWorld.invert()).normalize();
-    bone.getWorldPosition(worldPosition);
-    const side = worldPosition.x >= 0 ? -1 : 1;
-    bone.quaternion.premultiply(
-      new THREE.Quaternion().setFromAxisAngle(axis, side * radians),
-    );
-    bone.updateMatrixWorld(true);
+  const bones: THREE.Bone[] = [];
+  root.traverse((node) => {
+    if ((node as THREE.Bone).isBone) bones.push(node as THREE.Bone);
+  });
+  const findBone = (...suffixes: string[]): THREE.Bone | null => {
+    for (const bone of bones) {
+      const name = bone.name.toLowerCase().replace(/[\s_-]/g, '');
+      if (suffixes.some((suffix) => name.endsWith(suffix))) return bone;
+    }
+    return null;
   };
+  /*
+   * HumanForge/Mixamo rest pose is a T-pose with the forearms and hands in
+   * the skeleton's own orientation. Rotating a single local Euler angle
+   * depends on bone roll and curled the arms in front of the body, so for
+   * this rig the upper arm and the forearm are aimed directly at their
+   * natural hanging directions in world space (arms beside the body, elbows
+   * nearly straight and hands a little forward).
+   */
+  if (bones.some((bone) => bone.name.toLowerCase().startsWith('mixamorig'))) {
+    const rotateAroundWorld = (bone: THREE.Bone, worldDelta: THREE.Quaternion): void => {
+      const parent = bone.parent;
+      if (!parent) return;
+      const parentWorld = new THREE.Quaternion();
+      parent.getWorldQuaternion(parentWorld);
+      const localDelta = parentWorld
+        .clone()
+        .invert()
+        .multiply(worldDelta)
+        .multiply(parentWorld);
+      bone.quaternion.premultiply(localDelta);
+      bone.updateMatrixWorld(true);
+    };
+    const aim = (
+      bone: THREE.Bone | null,
+      child: THREE.Bone | null,
+      target: THREE.Vector3,
+    ): void => {
+      if (!bone || !child) return;
+      root.updateMatrixWorld(true);
+      const origin = bone.getWorldPosition(new THREE.Vector3());
+      const end = child.getWorldPosition(new THREE.Vector3());
+      const current = end.sub(origin);
+      if (current.lengthSq() < 1e-8) return;
+      current.normalize();
+      const delta = new THREE.Quaternion().setFromUnitVectors(
+        current,
+        target.clone().normalize(),
+      );
+      rotateAroundWorld(bone, delta);
+      root.updateMatrixWorld(true);
+    };
+    for (const side of ['left', 'right'] as const) {
+      const upper = findBone(
+        side === 'left' ? 'leftarm' : 'rightarm',
+        side === 'left' ? 'upperarml' : 'upperarmr',
+      );
+      const forearm = findBone(
+        side === 'left' ? 'leftforearm' : 'rightforearm',
+        side === 'left' ? 'lowerarml' : 'lowerarmr',
+      );
+      const hand = findBone(side === 'left' ? 'lefthand' : 'righthand');
+      if (!upper || !forearm || !hand) continue;
+      const shoulder = upper.getWorldPosition(new THREE.Vector3());
+      const sign = shoulder.x >= 0 ? 1 : -1;
+      aim(upper, forearm, new THREE.Vector3(sign * 0.34, -0.94, 0.03));
+      aim(forearm, hand, new THREE.Vector3(sign * 0.07, -0.96, 0.26));
+    }
+    return;
+  }
   root.traverse((node) => {
     const bone = node as THREE.Bone;
     if (!bone.isBone) return;
@@ -665,15 +713,6 @@ export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void
         bone.rotation.y -= amount * 0.38;
         bone.rotation.z -= amount * 0.28;
       }
-      return;
-    }
-    if (raw.startsWith('mixamorig')) {
-      /*
-       * HumanForge's rest pose is a T-pose: lower each upper arm about the
-       * world Z axis by ~60 degrees, leaving a natural slight A-pose at the
-       * sides instead of arms held straight out.
-       */
-      if (leftArm || rightArm) lowerArm(bone, 1.05);
       return;
     }
     if (leftArm) bone.rotation.z += amount;
