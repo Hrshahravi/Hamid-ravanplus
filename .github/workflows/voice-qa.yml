@@ -1,0 +1,67 @@
+name: Voice QA
+
+# Fast, targeted browser check for the Persian server voice path: configuration
+# notice, real audio playback in Chromium, browser-voice fallback notice, and
+# the stop/no-replay behaviour. The full E2E suite still runs separately.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/voice/**'
+      - 'src/api/ttsClient.ts'
+      - 'src/api/ttsClient.test.ts'
+      - 'src/components/CompanionChatPage.tsx'
+      - 'src/components/ConsultationPage.tsx'
+      - 'server/tts.ts'
+      - 'server/edgeTts.ts'
+      - 'worker/index.ts'
+      - 'worker/tts.test.ts'
+      - 'server/tts.test.ts'
+      - 'server/edgeTts.test.ts'
+      - 'e2e/chat.spec.ts'
+      - '.github/workflows/voice-qa.yml'
+
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Build the site with the chat API address
+        env:
+          VITE_CHAT_API_URL: https://ravanplus-chat.hrshahravi.workers.dev/chat
+        run: npm run build
+      - name: Serve the production build
+        run: |
+          npx vite preview --port 4173 --strictPort --host 127.0.0.1 > preview.log 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "preview server did not start" >&2
+          cat preview.log >&2
+          exit 1
+      - name: Run the voice browser tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npx playwright test e2e/chat.spec.ts --grep "configured server voice|server voice plays|read-aloud stops|no Persian voice" 2>&1 | tee voice-output.log
+      - name: Upload the Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voice-qa-report
+          path: playwright-report
+          retention-days: 7
+      - name: Show every failure
+        if: failure()
+        shell: bash
+        run: |
+          grep -n -A 25 "^  [0-9]*) \[chromium\]" voice-output.log | head -160 || true

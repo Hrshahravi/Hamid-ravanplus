@@ -381,6 +381,14 @@ test('an origin-only chat address is still sent to the Worker /chat endpoint', a
       });
       return;
     }
+    if (path === '/tts/status' && request.method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"ok":true,"configured":false,"provider":null}',
+      });
+      return;
+    }
     urls.push(url);
     await route.fulfill({ status: 200, contentType: 'application/json', body: answer('پاسخ آزمایشی مدل') });
   });
