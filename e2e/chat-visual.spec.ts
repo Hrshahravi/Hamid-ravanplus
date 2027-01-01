@@ -27,12 +27,17 @@ const RENDER_SHOTS = Boolean(process.env.VISUAL_REVIEW);
 test.use({ storageState: { cookies: [], origins: [] }, deviceScaleFactor: 2 });
 
 async function waitForHighQuality(page: Page): Promise<void> {
-  // Let the progressive HD maps arrive and the stage swap to them before the
-  // acceptance picture is taken (lite is what a slow connection would keep).
+  // Let the model settle (the CC0 humanforge Noor is a single rig; the older
+  // Rocketbox fallback progresses to its HD maps) before the picture is taken.
   await page
-    .waitForFunction(() => (window as unknown as { __RAVANPLUS_NOOR__?: { level?: string } }).__RAVANPLUS_NOOR__?.level === 'hd', undefined, {
-      timeout: 20_000,
-    })
+    .waitForFunction(
+      () => {
+        const level = (window as unknown as { __RAVANPLUS_NOOR__?: { level?: string } }).__RAVANPLUS_NOOR__?.level;
+        return level === 'hf' || level === 'hd';
+      },
+      undefined,
+      { timeout: 20_000 },
+    )
     .catch(() => undefined);
 }
 

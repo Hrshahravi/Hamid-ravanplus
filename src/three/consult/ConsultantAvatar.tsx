@@ -148,6 +148,10 @@ function HumanFigure({
   const jawOpen = useRef<FaceControl[]>([]);
   const mouthFunnel = useRef<FaceControl[]>([]);
   const mouthPucker = useRef<FaceControl[]>([]);
+  const mouthClose = useRef<FaceControl[]>([]);
+  const mouthLowerDown = useRef<FaceControl[]>([]);
+  const mouthUpperUp = useRef<FaceControl[]>([]);
+  const mouthStretch = useRef<FaceControl[]>([]);
   const [asset, setAsset] = useState<PsychologistAsset | null>(null);
   const blinkClock = useRef({ t: -1, next: 2.2, double: false });
   const armLeft = useRef<THREE.Bone | null>(null);
@@ -324,7 +328,7 @@ function HumanFigure({
               browDown.current.push(control);
             } else if (/browouterup/.test(name)) {
               browOuterUp.current.push(control);
-            } else if (/cheeksquint/.test(name)) {
+            } else if (/cheeksquint/.test(name) || /eyesquint/.test(name)) {
               cheekSquint.current.push(control);
             } else if (/eyewide/.test(name)) {
               eyeWide.current.push(control);
@@ -334,6 +338,14 @@ function HumanFigure({
               mouthFunnel.current.push(control);
             } else if (/mouthpucker/.test(name)) {
               mouthPucker.current.push(control);
+            } else if (/mouthclose/.test(name)) {
+              mouthClose.current.push(control);
+            } else if (/mouthlowerdown/.test(name)) {
+              mouthLowerDown.current.push(control);
+            } else if (/mouthupperup/.test(name)) {
+              mouthUpperUp.current.push(control);
+            } else if (/mouthstretch/.test(name)) {
+              mouthStretch.current.push(control);
             } else if (/jawopen/.test(name)) {
               jawOpen.current.push(control);
             } else if (/mouth.?open|mouth_a/i.test(name)) {
@@ -386,6 +398,10 @@ function HumanFigure({
       jawOpen.current = [];
       mouthFunnel.current = [];
       mouthPucker.current = [];
+      mouthClose.current = [];
+      mouthLowerDown.current = [];
+      mouthUpperUp.current = [];
+      mouthStretch.current = [];
       faceNow.current = expressionTargets('neutral');
     },
     [figure],
@@ -560,6 +576,23 @@ function HumanFigure({
     easeFace(eyeWide.current, face.eyeWide, expressionEase);
     easeFace(mouthPress.current, face.mouthPress, expressionEase);
 
+    // A model without the Persian viseme shapes (the ARKit-only Noor) speaks
+    // through the standard jaw, funnel, pucker, stretch and lip shapes.
+    const arkitSpeech = !hasVisemeShapes && jawOpen.current.length > 0;
+    const arkitOpen =
+      state === 'speaking'
+        ? viseme === 'aa'
+          ? 0.42
+          : viseme === 'O'
+            ? 0.28
+            : viseme === 'E'
+              ? 0.16
+              : viseme === 'U'
+                ? 0.16
+                : viseme === 'I'
+                  ? 0.09
+                  : 0.05 + 0.07 * Math.abs(Math.sin(time * 6.8))
+        : 0;
     // A small jaw opening under the viseme shapes gives the speech its depth.
     const jawAmount =
       viseme === 'aa'
@@ -573,17 +606,38 @@ function HumanFigure({
               : viseme === 'I'
                 ? 0.04
                 : 0;
-    easeFace(jawOpen.current, state === 'speaking' ? jawAmount : 0, shapeEase);
-    easeFace(
-      mouthFunnel.current,
-      state === 'speaking' && (viseme === 'O' || viseme === 'U') ? 0.12 : 0,
-      shapeEase,
-    );
-    easeFace(
-      mouthPucker.current,
-      state === 'speaking' && (viseme === 'U' || viseme === 'O') ? 0.08 : 0,
-      shapeEase,
-    );
+    easeFace(jawOpen.current, arkitSpeech ? arkitOpen : state === 'speaking' ? jawAmount : 0, shapeEase);
+    const funnelTarget = arkitSpeech
+      ? state === 'speaking'
+        ? viseme === 'O'
+          ? 0.46
+          : viseme === 'U'
+            ? 0.26
+            : 0
+        : 0
+      : state === 'speaking' && (viseme === 'O' || viseme === 'U')
+        ? 0.12
+        : 0;
+    easeFace(mouthFunnel.current, funnelTarget, shapeEase);
+    const puckerTarget = arkitSpeech
+      ? state === 'speaking'
+        ? viseme === 'U'
+          ? 0.36
+          : viseme === 'O'
+            ? 0.08
+            : 0
+        : 0
+      : state === 'speaking' && (viseme === 'U' || viseme === 'O')
+        ? 0.08
+        : 0;
+    easeFace(mouthPucker.current, puckerTarget, shapeEase);
+    if (arkitSpeech) {
+      const speaking = state === 'speaking';
+      easeFace(mouthStretch.current, speaking && (viseme === 'E' || viseme === 'I') ? 0.2 : 0, shapeEase);
+      easeFace(mouthLowerDown.current, speaking && viseme === 'aa' ? 0.22 : 0, shapeEase);
+      easeFace(mouthUpperUp.current, speaking && (viseme === 'aa' || viseme === 'E') ? 0.08 : 0, shapeEase);
+      easeFace(mouthClose.current, 0, shapeEase);
+    }
     if (jaw.current) {
       const jawOpenBone =
         state === 'speaking' && (viseme === 'aa' || viseme === 'O' || viseme === 'U')

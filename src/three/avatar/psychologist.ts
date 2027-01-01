@@ -7,31 +7,29 @@ import type { QualityProfile } from '../quality';
 /*
  * One RavanPlus psychologist: Noor.
  *
- * Primary character: Microsoft Rocketbox Business_Female_01 (MIT licence),
- * built by scripts/buildPremiumAvatar.py from
- * Assets/Avatars/Professions/Business_Female_01/Export/
- * Business_Female_01_facial.fbx and its 2048 textures:
+ * Primary character: a CC0 MakeHuman/MPFB adult woman exported by HumanForge
+ * 0.9.0 (scripts/humanforge-page.mjs, built by the noor-humanforge-build
+ * workflow) into models/ravanplus-noor-hf.glb:
  *
- * - 80-bone full skeleton, including fingers and the facial bones;
- * - 52 ARKit facial blendshapes (AK_01..AK_52) and five Persian visemes
- *   (AA_VI_10_aa, AA_VI_11_E, AA_VI_12_I, AA_VI_13_O, AA_VI_14_U);
- * - PBR skin/head materials with normal maps and a cut-out opacity material
- *   for the hair and eyelashes;
- * - Meshopt geometry compression and KTX2/Basis texture compression.
+ * - ~26.8k triangles, separate eyes, teeth, tongue, brows, lashes and hair;
+ * - MakeHuman/Mixamo-style skeleton and ARKit-named facial blendshapes
+ *   (eyeBlink, jawOpen, mouthFunnel/Pucker/Press/Stretch...); the app maps
+ *   the Persian vowel visemes onto those standard shapes for lip-sync;
+ * - PBR skin, hair and clothing textures.
  *
- * The lite LOD loads first (1024 texture maps, under the 15 MB budget) and the
- * HD maps follow progressively on balanced/high devices. The previous CC0
- * Grab3D woman (ravanplus-clinician.glb) stays as the fallback; only its
- * fallback path uses the runtime head-vertex mouth/smile/blink targets. No
- * procedural vertex deformation is used on the premium facial rig.
+ * The previous Microsoft Rocketbox Business_Female_01 (MIT, 4.8k game-res,
+ * 52 ARKit + 5 Persian visemes, models/ravanplus-noor-lite.glb and
+ * models/ravanplus-noor-hd.glb) stays as the first fallback, and the CC0
+ * Grab3D woman (ravanplus-clinician.glb) as the last one.
  */
 
+export const PSYCHOLOGIST_HF_MODEL = 'models/ravanplus-noor-hf.glb';
 export const PSYCHOLOGIST_FALLBACK_MODEL = 'models/ravanplus-clinician.glb';
 export const PSYCHOLOGIST_LITE_MODEL = 'models/ravanplus-noor-lite.glb';
 export const PSYCHOLOGIST_HD_MODEL = 'models/ravanplus-noor-hd.glb';
-export const PSYCHOLOGIST_MODEL = PSYCHOLOGIST_LITE_MODEL;
+export const PSYCHOLOGIST_MODEL = PSYCHOLOGIST_HF_MODEL;
 
-export type PsychologistLevel = 'lite' | 'hd' | 'fallback';
+export type PsychologistLevel = 'hf' | 'lite' | 'hd' | 'fallback';
 
 /** The three facial targets built only for the fallback GLB. */
 export const PSYCHOLOGIST_TARGETS = ['mouthOpen', 'smile', 'blink'] as const;
@@ -41,6 +39,8 @@ export interface PsychologistAsset {
   level: PsychologistLevel;
 }
 
+let hfRequest: Promise<PsychologistAsset | null> | null = null;
+let hfAsset: PsychologistAsset | null = null;
 let liteRequest: Promise<PsychologistAsset | null> | null = null;
 let hdRequest: Promise<PsychologistAsset | null> | null = null;
 let fallbackRequest: Promise<PsychologistAsset | null> | null = null;
@@ -63,7 +63,7 @@ function createLoader(renderer?: THREE.WebGLRenderer): GLTFLoader {
 
 /** Only the facial shapes Noor actually drives are kept in the runtime rig. */
 function keepMorphTarget(name: string): boolean {
-  return /blink|smile|vi[._]?1[0-4]|eyelook|brow(innerup|down|outerup)|cheeksquint|eyewide|mouthpress|jawopen|mouthfunnel|mouthpucker/i.test(
+  return /blink|eye.?close|smile|vi[._]?1[0-4]|eyelook|brow(innerup|down|outerup|up)|cheek.?squint|eyesquint|eyewide|mouth(close|press|funnel|pucker|lowerdown|upperup|stretch|frown|dimple)|jawopen/i.test(
     name,
   );
 }
@@ -174,6 +174,52 @@ function tunePremiumMaterials(root: THREE.Object3D): void {
   });
 }
 
+/**
+ * The HumanForge GLB already carries MeshStandardMaterials. The skin gets a
+ * soft matte finish, the eyes their wet highlight, the hair an alpha-cut card
+ * material that sorts cleanly on phones, and the wool suit a matte finish.
+ */
+function tuneHumanForgeMaterials(root: THREE.Object3D): void {
+  const hairNames = /hair|brow|lash/i;
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const part = `${mesh.name ?? ''} ${Array.isArray(mesh.material) ? '' : mesh.material?.name ?? ''}`;
+    const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of list) {
+      const standard = material as THREE.MeshStandardMaterial;
+      if (!standard) continue;
+      const lower = `${part} ${material.name ?? ''}`.toLowerCase();
+      if (/body|skin/.test(mesh.name?.toLowerCase() ?? '')) {
+        standard.roughness = 0.62;
+        standard.metalness = 0;
+        standard.envMapIntensity = 0.85;
+        if (standard.normalScale) standard.normalScale.set(1.1, 1.1);
+      } else if (/eye/.test(lower)) {
+        standard.roughness = 0.12;
+        standard.metalness = 0;
+        standard.envMapIntensity = 1.25;
+      } else if (hairNames.test(lower)) {
+        standard.roughness = 0.78;
+        standard.metalness = 0;
+        standard.envMapIntensity = 0.45;
+        standard.alphaTest = 0.36;
+        standard.transparent = false;
+        standard.depthWrite = true;
+        standard.side = THREE.DoubleSide;
+      } else if (/teeth|tongue/.test(lower)) {
+        standard.roughness = 0.34;
+        standard.envMapIntensity = 0.9;
+      } else if (/clothes|suit|shoe/.test(lower)) {
+        standard.roughness = 0.84;
+        standard.metalness = 0;
+        standard.envMapIntensity = 0.7;
+      }
+      standard.needsUpdate = true;
+    }
+  });
+}
+
 function loadFile(
   file: string,
   renderer: THREE.WebGLRenderer | undefined,
@@ -191,11 +237,12 @@ function loadFile(
             // The fallback rig still renders without its runtime mouth targets.
           }
         } else {
+          if (level === 'hf') tuneHumanForgeMaterials(gltf.scene);
           gltf.scene.traverse((node) => {
             const mesh = node as THREE.Mesh;
             if (mesh.isMesh) pruneMorphTargets(mesh);
           });
-          tunePremiumMaterials(gltf.scene);
+          if (level !== 'hf') tunePremiumMaterials(gltf.scene);
         }
         resolve({ scene: gltf.scene, level });
       },
@@ -206,13 +253,31 @@ function loadFile(
 }
 
 /**
- * Loads the lite Noor first and starts the HD maps in the background on
- * balanced/high devices. The previous production avatar is loaded only when
- * the premium GLB cannot be read at all.
+ * Loads the CC0 HumanForge Noor first; if that GLB is missing or unreadable,
+ * falls back to the Rocketbox lite rig (which then progresses to HD) and,
+ * last, the previous production avatar. A slow connection never gets a blank
+ * stage.
  */
 export function loadPsychologistAsset(
   renderer?: THREE.WebGLRenderer,
   quality: QualityProfile = 'balanced',
+): Promise<PsychologistAsset | null> {
+  if (hfAsset) return Promise.resolve(hfAsset);
+  if (!hfRequest) {
+    hfRequest = loadFile(PSYCHOLOGIST_HF_MODEL, renderer, 'hf').then((asset) => {
+      if (asset) {
+        hfAsset = asset;
+        return asset;
+      }
+      return loadRocketboxAsset(renderer, quality);
+    });
+  }
+  return hfRequest;
+}
+
+function loadRocketboxAsset(
+  renderer: THREE.WebGLRenderer | undefined,
+  quality: QualityProfile,
 ): Promise<PsychologistAsset | null> {
   if (hdAsset) return Promise.resolve(hdAsset);
   if (!liteRequest) {
@@ -304,6 +369,10 @@ export function releasePsychologistAsset(asset: PsychologistAsset): void {
   for (const material of materials) material.dispose();
   for (const texture of textures) texture.dispose();
   for (const geometry of geometries) geometry.dispose();
+  if (asset === hfAsset) {
+    hfAsset = null;
+    hfRequest = null;
+  }
   if (asset === liteAsset) {
     liteAsset = null;
     liteRequest = null;
@@ -502,7 +571,12 @@ export function installPsychologistTargets(root: THREE.Object3D): void {
     if (!mesh.isMesh) return;
     const count = mesh.geometry.morphAttributes.position?.length ?? 0;
     if (count === 0) return;
-    if (count === PSYCHOLOGIST_TARGETS.length) {
+    const dictionary = mesh.morphTargetDictionary ?? {};
+    const fallbackNames =
+      count === PSYCHOLOGIST_TARGETS.length &&
+      PSYCHOLOGIST_TARGETS.every((name) => name in dictionary) &&
+      Object.keys(dictionary).every((name) => (PSYCHOLOGIST_TARGETS as readonly string[]).includes(name));
+    if (fallbackNames) {
       mesh.morphTargetDictionary = { mouthOpen: 0, smile: 1, blink: 2 };
       mesh.morphTargetInfluences = new Array<number>(count).fill(0);
       return;
@@ -535,19 +609,25 @@ export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void
     const leftArm =
       name.endsWith('leftarm') ||
       name.endsWith('lupperarm') ||
-      name.endsWith('leftupperarm');
+      name.endsWith('leftupperarm') ||
+      name.endsWith('upperarml') ||
+      name.endsWith('mixamorigleftarm');
     const rightArm =
       name.endsWith('rightarm') ||
       name.endsWith('rupperarm') ||
-      name.endsWith('rightupperarm');
+      name.endsWith('rightupperarm') ||
+      name.endsWith('upperarmr') ||
+      name.endsWith('mixamorigrightarm');
     const leftFore =
       name.endsWith('leftforearm') ||
       name.endsWith('lforearm') ||
-      name.endsWith('leftforearm');
+      name.endsWith('lowerarml') ||
+      name.endsWith('mixamorigleftforearm');
     const rightFore =
       name.endsWith('rightforearm') ||
       name.endsWith('rforearm') ||
-      name.endsWith('rightforearm');
+      name.endsWith('lowerarmr') ||
+      name.endsWith('mixamorigrightforearm');
     if (rocketbox) {
       // Rocketbox: the upper arm's local Y is the front-back axis. Rotating
       // around it by about 40 degrees brings the A-pose arm down naturally.
@@ -575,18 +655,18 @@ export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void
 export function psychologistBone(root: THREE.Object3D, name: string): THREE.Bone | null {
   const wanted = name.toLowerCase().replace(/[\s_-]/g, '');
   const suffixGroups: Record<string, string[]> = {
-    leftarm: ['leftarm', 'lupperarm'],
-    rightarm: ['rightarm', 'rupperarm'],
-    leftforearm: ['leftforearm', 'lforearm'],
-    rightforearm: ['rightforearm', 'rforearm'],
+    leftarm: ['leftarm', 'lupperarm', 'upperarml', 'mixamorigleftarm'],
+    rightarm: ['rightarm', 'rupperarm', 'upperarmr', 'mixamorigrightarm'],
+    leftforearm: ['leftforearm', 'lforearm', 'lowerarml', 'mixamorigleftforearm'],
+    rightforearm: ['rightforearm', 'rforearm', 'lowerarmr', 'mixamorigrightforearm'],
     head: ['head'],
     hips: ['hips', 'pelvis'],
-    leftthigh: ['leftupleg', 'lthigh'],
-    rightthigh: ['rightupleg', 'rthigh'],
-    leftshin: ['leftleg', 'lcalf'],
-    rightshin: ['rightleg', 'rcalf'],
-    leftfoot: ['leftfoot', 'lfoot'],
-    rightfoot: ['rightfoot', 'rfoot'],
+    leftthigh: ['leftupleg', 'lthigh', 'thighl', 'upperlegl'],
+    rightthigh: ['rightupleg', 'rthigh', 'thighr', 'upperlegr'],
+    leftshin: ['leftleg', 'lcalf', 'calfl', 'lowerlegl'],
+    rightshin: ['rightleg', 'rcalf', 'calfr', 'lowerlegr'],
+    leftfoot: ['leftfoot', 'lfoot', 'footl'],
+    rightfoot: ['rightfoot', 'rfoot', 'footr'],
   };
   const aliases = suffixGroups[wanted] ?? [wanted];
   let found: THREE.Bone | null = null;
