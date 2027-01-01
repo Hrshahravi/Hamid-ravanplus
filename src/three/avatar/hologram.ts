@@ -124,7 +124,7 @@ varying vec3 vHoloNormal;`,
   float sweep = smoothstep(0.72, 1.0, sin(vHoloWorld.y * 7.0 - uTime * 1.35) * 0.5 + 0.5);
   float glitch = smoothstep(0.92, 1.0, sin(vHoloWorld.y * 43.0 + uTime * 2.2) * 0.5 + 0.5);
   float grid = smoothstep(0.93, 1.0, abs(sin(vHoloWorld.x * 70.0)));
-  float shade = mix(0.74, 1.12, clamp(detail * 1.85, 0.0, 1.0));
+  float shade = mix(0.84, 1.08, clamp(detail * 1.7, 0.0, 1.0));
   vec3 col = mix(uDeep, uEdge, clamp(key * 0.55 + rim * 0.85, 0.0, 1.0));
   col = mix(col, uCore, clamp(rim * 0.7 + sweep * 0.18 + glitch * 0.08, 0.0, 1.0));
   col *= shade * scan * fine * mix(1.0, 0.87, grid);
