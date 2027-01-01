@@ -348,20 +348,22 @@ function escapeAttribute(text: string): string {
   return escapeXml(text).replace(/'/g, '&apos;').replace(/"/g, '&quot;');
 }
 
-/** Removes characters that are not valid in XML, emoji, and Arabic letter/digit variants. */
-export function sanitizeEdgeText(text: string): string {
-  return text
+/** Removes characters that are not valid in XML, emoji, and Persian letter/digit variants. */
+export function sanitizeEdgeText(text: string, lang: EdgeLang = 'fa'): string {
+  let value = text
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, ' ')
     .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, ' ')
     .replace(/(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '$1 ')
     .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')
-    .replace(/ي/g, 'ی')
-    .replace(/ك/g, 'ک')
-    .replace(/[\u0660-\u0669]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0x0660 + 0x06f0))
-    .replace(/[0-9]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 48 + 0x06f0))
-    .replace(/\.{3,}/g, '…')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/\.{3,}/g, '…');
+  if (lang === 'fa') {
+    value = value
+      .replace(/ي/g, 'ی')
+      .replace(/ك/g, 'ک')
+      .replace(/[\u0660-\u0669]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0x0660 + 0x06f0))
+      .replace(/[0-9]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 48 + 0x06f0));
+  }
+  return value.replace(/\s+/g, ' ').trim();
 }
 
 export function edgeSsml(voice: string, text: string, lang: EdgeLang): string {
@@ -415,7 +417,7 @@ async function messageBytes(data: unknown): Promise<Uint8Array | null> {
  * throws; every failure is a typed result with a plain reason.
  */
 export async function synthesizeEdgeSpeech(request: EdgeSpeechRequest): Promise<EdgeSpeechResult> {
-  const text = sanitizeEdgeText(request.text);
+  const text = sanitizeEdgeText(request.text, request.lang);
   if (!text) return { ok: false, kind: 'empty', problem: 'There is no text to speak.' };
   if (request.signal?.aborted) {
     return { ok: false, kind: 'cancelled', problem: 'The speech request was cancelled.' };

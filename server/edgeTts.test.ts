@@ -106,6 +106,7 @@ test('the Edge request carries the protocol headers and SSML for the Persian voi
   assert.equal(sanitizeEdgeText('  سلام\u0000\u0007  دنیا  '), 'سلام دنیا');
   assert.equal(sanitizeEdgeText('كلمه‌ی عربي 1403'), 'کلمه‌ی عربی ۱۴۰۳');
   assert.equal(sanitizeEdgeText('سلام 😊...'), 'سلام …');
+  assert.equal(sanitizeEdgeText('5 minutes', 'en'), '5 minutes');
 });
 
 test('an Edge synthesis returns the joined MP3 audio frames when turn.end arrives', async () => {
