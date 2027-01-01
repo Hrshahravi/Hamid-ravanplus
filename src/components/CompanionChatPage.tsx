@@ -694,7 +694,8 @@ export function CompanionChatPage({
                     )}
                   </div>
                   <span className="mt-1 font-mono text-[10px] text-slate-500">
-                    {msg.sender === 'user' ? t.you : t.companion} · {msg.timestamp}
+                    {msg.sender === 'user' ? t.you : t.companion} ·{' '}
+                    {msg.id === 'msg-welcome' ? (fa ? '۰۹:۰۰' : '09:00') : msg.timestamp}
                   </span>
                 </div>
               );

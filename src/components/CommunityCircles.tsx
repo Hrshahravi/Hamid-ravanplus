@@ -408,7 +408,7 @@ export function CommunityCircles({
       <GlassNavigation className="flex flex-wrap gap-2">
         <div
           role="tablist"
-          aria-label="Social community sections"
+          aria-label={lang === 'fa' ? 'بخش‌های شبکۀ همدلی' : 'Social community sections'}
           className="flex flex-wrap items-center gap-2"
         >
           {subTabs.map(({ id, label, Icon }) => {

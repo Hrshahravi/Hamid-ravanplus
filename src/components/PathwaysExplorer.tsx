@@ -146,7 +146,7 @@ export function PathwaysExplorer({
 
         <div
           role="group"
-          aria-label="Category filters"
+          aria-label={lang === 'fa' ? 'دسته‌بندی مسیرها' : 'Category filters'}
           className="mt-4 flex flex-wrap gap-2 border-t border-white/10 pt-4"
         >
           {CATEGORY_TABS.map(({ id, Icon }) => {
