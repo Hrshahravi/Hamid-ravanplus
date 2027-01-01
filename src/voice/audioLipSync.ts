@@ -318,3 +318,53 @@ export class AudioMouthAnalyser {
     }
   }
 }
+
+/**
+ * A Web Audio mouth fed by decoded audio buffers (AudioBufferSourceNode).
+ *
+ * On iOS Safari, an analyser fed through createMediaElementSource on an
+ * HTMLAudioElement can return silence while the clip plays, which would leave
+ * the lips still. A decoded AudioBuffer whose source connects to this analyser
+ * gives real PCM on both iOS Safari and Chromium; the analyser passes the
+ * sound on to the destination.
+ */
+export class WebAudioMouth {
+  private readonly driver: AudioMouthDriver;
+  private readonly analyser: AnalyserNode;
+  private readonly buffer: Float32Array<ArrayBuffer>;
+  private lastTime = 0;
+
+  constructor(context: AudioContext, driver?: AudioMouthDriver) {
+    this.driver = driver ?? new AudioMouthDriver();
+    this.analyser = context.createAnalyser();
+    this.analyser.fftSize = 1024;
+    this.analyser.smoothingTimeConstant = 0.2;
+    this.analyser.connect(context.destination);
+    this.buffer = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4));
+  }
+
+  /** Connect an AudioBufferSourceNode here; its sound reaches the speakers. */
+  get input(): AnalyserNode {
+    return this.analyser;
+  }
+
+  sample(nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now()): MouthPose {
+    const deltaSeconds = this.lastTime ? (nowMs - this.lastTime) / 1000 : 0.016;
+    this.lastTime = nowMs;
+    this.analyser.getFloatTimeDomainData(this.buffer);
+    return this.driver.process(this.buffer, deltaSeconds);
+  }
+
+  stop(): MouthPose {
+    this.lastTime = 0;
+    return this.driver.stop();
+  }
+
+  dispose(): void {
+    try {
+      this.analyser.disconnect();
+    } catch {
+      // Already closed.
+    }
+  }
+}

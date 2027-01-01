@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LocaleCode } from '../types/mindsync';
 import { speechLocale, voiceProblem, missingVoiceNote, ttsFailureNote, chosenVoice, voicesFor, rankVoicesFor, readVoiceChoice, writeVoiceChoice, splitForSpeech, speechTextForTts, pauseAfterChunk } from './persianVoice';
 import { visemeAtTime, visemeForBoundary, type AvatarViseme } from './avatarVisemes';
-import { AudioMouthAnalyser, poseToViseme, SpeechActivityTracker } from './audioLipSync';
+import { AudioMouthAnalyser, WebAudioMouth, poseToViseme, SpeechActivityTracker } from './audioLipSync';
 import { fetchTtsStatus, synthesizeServerSpeech, type ServerTtsOutcome } from '../api/ttsClient';
 
 /*
@@ -165,12 +165,14 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioUnlockedRef = useRef(false);
   const mouthRef = useRef<AudioMouthAnalyser | null>(null);
+  const webMouthRef = useRef<WebAudioMouth | null>(null);
+  const webSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const mouthTimer = useRef<number | null>(null);
   const ttsAbort = useRef<AbortController | null>(null);
   const prefetchRef = useRef<{
     index: number;
     controller: AbortController;
-    promise: Promise<ServerTtsOutcome>;
+    promise: Promise<{ outcome: ServerTtsOutcome; buffer: AudioBuffer | null }>;
   } | null>(null);
   const chunkTimer = useRef<number | null>(null);
   const lastVisemeRef = useRef<AvatarViseme>('rest');
@@ -249,12 +251,71 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
     [ensureAudioContext],
   );
 
+  /** One real-PCM mouth for decoded audio buffers, reused across sentences. */
+  const ensureWebMouth = useCallback(
+    (context: AudioContext): WebAudioMouth | null => {
+      if (webMouthRef.current) return webMouthRef.current;
+      try {
+        webMouthRef.current = new WebAudioMouth(context);
+        return webMouthRef.current;
+      } catch {
+        webMouthRef.current = null;
+        return null;
+      }
+    },
+    [],
+  );
+
+  /** Decodes one MP3 chunk to PCM for low-latency playback and real lip sync. */
+  const decodeChunk = useCallback(
+    async (blob: Blob): Promise<AudioBuffer | null> => {
+      const context = ensureAudioContext();
+      if (!context || typeof context.decodeAudioData !== 'function') return null;
+      try {
+        const bytes = await blob.arrayBuffer();
+        return await context.decodeAudioData(bytes);
+      } catch {
+        return null;
+      }
+    },
+    [ensureAudioContext],
+  );
+
+  /** Stops the current Web Audio source immediately (instant interruption). */
+  const stopWebSource = useCallback(() => {
+    const source = webSourceRef.current;
+    webSourceRef.current = null;
+    if (source) {
+      try {
+        source.onended = null;
+      } catch {
+        // ignore
+      }
+      try {
+        source.stop();
+      } catch {
+        // already stopped
+      }
+      try {
+        source.disconnect();
+      } catch {
+        // already disconnected
+      }
+    }
+    try {
+      webMouthRef.current?.stop();
+    } catch {
+      // already stopped
+    }
+  }, []);
+
   /** Stops the current clip and releases its URL, keeping the shared player for the next piece. */
   const releaseAudioSource = useCallback(() => {
     if (mouthTimer.current !== null) {
       window.clearInterval(mouthTimer.current);
       mouthTimer.current = null;
     }
+    stopWebSource();
     try {
       mouthRef.current?.stop();
     } catch {
@@ -291,7 +352,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
         // ignore
       }
     }
-  }, []);
+  }, [stopWebSource]);
 
   /** Releases the player, analyser and any prefetched audio request. */
   const releaseServerAudio = useCallback(() => {
@@ -310,6 +371,15 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
   /** Frees the persistent audio resources when the page closes. */
   const disposeServerAudio = useCallback(() => {
     releaseServerAudio();
+    const webMouth = webMouthRef.current;
+    webMouthRef.current = null;
+    if (webMouth) {
+      try {
+        webMouth.dispose();
+      } catch {
+        // already closed
+      }
+    }
     const mouth = mouthRef.current;
     mouthRef.current = null;
     if (mouth) {
@@ -672,6 +742,19 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
           setTtsProblem(ttsFailureNote(lang, 'playback'));
           finishSpeech(false);
         };
+        const createJob = (index: number) => {
+          const controller = new AbortController();
+          return {
+            index,
+            controller,
+            promise: synthesizeServerSpeech(chunks[index], lang, { signal: controller.signal }).then(
+              async (outcome) => ({
+                outcome,
+                buffer: outcome.ok ? await decodeChunk(outcome.audio) : null,
+              }),
+            ),
+          };
+        };
         const takeJob = (index: number) => {
           const existing = prefetchRef.current;
           if (existing && existing.index === index) {
@@ -686,12 +769,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               // ignore
             }
           }
-          const controller = new AbortController();
-          return {
-            index,
-            controller,
-            promise: synthesizeServerSpeech(chunks[index], lang, { signal: controller.signal }),
-          };
+          return createJob(index);
         };
         const prefetchNext = (fromIndex: number) => {
           const next = fromIndex + 1;
@@ -706,12 +784,209 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               // ignore
             }
           }
-          const controller = new AbortController();
-          prefetchRef.current = {
-            index: next,
-            controller,
-            promise: synthesizeServerSpeech(chunks[next], lang, { signal: controller.signal }),
+          prefetchRef.current = createJob(next);
+        };
+
+        const playBuffer = (buffer: AudioBuffer, piece: string, index: number): boolean => {
+          const context = ensureAudioContext();
+          if (!context) return false;
+          const mouth = ensureWebMouth(context);
+          if (!mouth) return false;
+          if (context.state === 'suspended') {
+            void context.resume().catch(() => undefined);
+          }
+          let source: AudioBufferSourceNode;
+          try {
+            source = context.createBufferSource();
+            source.buffer = buffer;
+            source.connect(mouth.input);
+          } catch {
+            return false;
+          }
+          const stopMouth = () => {
+            if (mouthTimer.current !== null) {
+              window.clearInterval(mouthTimer.current);
+              mouthTimer.current = null;
+            }
+            try {
+              mouth.stop();
+            } catch {
+              // ignore
+            }
           };
+          stopMouth();
+          webSourceRef.current = source;
+          const startMouth = () => {
+            if (mouthTimer.current !== null) return;
+            mouthTimer.current = window.setInterval(() => {
+              if (speechToken.current !== token || webSourceRef.current !== source) {
+                stopMouth();
+                return;
+              }
+              try {
+                // Real PCM amplitude drives the mouth on every browser, including iOS Safari.
+                setMouth(poseToViseme(mouth.sample()));
+              } catch {
+                setMouth('rest');
+              }
+            }, 50);
+          };
+          source.onended = () => {
+            if (webSourceRef.current === source) webSourceRef.current = null;
+            try {
+              source.disconnect();
+            } catch {
+              // ignore
+            }
+            if (speechToken.current !== token) return;
+            stopMouth();
+            setMouth('rest');
+            if (index + 1 < chunks.length) {
+              chunkTimer.current = window.setTimeout(() => {
+                chunkTimer.current = null;
+                if (speechToken.current === token) playChunk(index + 1);
+              }, pauseAfterChunk(piece));
+              return;
+            }
+            finishSpeech(true);
+          };
+          try {
+            source.start();
+          } catch {
+            if (webSourceRef.current === source) webSourceRef.current = null;
+            try {
+              source.disconnect();
+            } catch {
+              // ignore
+            }
+            return false;
+          }
+          setSpeaking(true);
+          setProblem(null);
+          setTtsProblem(null);
+          startMouth();
+          prefetchNext(index);
+          return true;
+        };
+
+        const playElement = (blob: Blob, piece: string, index: number) => {
+          const audio = ensureAudioElement();
+          if (!audio) {
+            playbackFallback(index);
+            return;
+          }
+          let url = '';
+          try {
+            url = URL.createObjectURL(blob);
+          } catch {
+            playbackFallback(index);
+            return;
+          }
+          audioUrlRef.current = url;
+          const analyser = ensureMouthAnalyser(audio);
+          const stopMouth = () => {
+            if (mouthTimer.current !== null) {
+              window.clearInterval(mouthTimer.current);
+              mouthTimer.current = null;
+            }
+            try {
+              analyser?.stop();
+            } catch {
+              // ignore
+            }
+          };
+          const startMouth = () => {
+            if (mouthTimer.current !== null) return;
+            const startedAt = Date.now();
+            const estimated = Math.max(0.8, piece.length * 0.092);
+            mouthTimer.current = window.setInterval(() => {
+              if (speechToken.current !== token) {
+                stopMouth();
+                return;
+              }
+              if (audio.paused || audio.ended) {
+                setMouth('rest');
+                return;
+              }
+              if (analyser) {
+                try {
+                  setMouth(poseToViseme(analyser.sample()));
+                } catch {
+                  setMouth('rest');
+                }
+                return;
+              }
+              const duration =
+                Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : estimated;
+              const ratio = Math.min(1, Math.max(0, audio.currentTime / Math.max(0.05, duration)));
+              const elapsed = ratio * estimated || (Date.now() - startedAt) / 1000;
+              setMouth(visemeAtTime(piece, elapsed));
+            }, 50);
+          };
+          const detachClip = () => {
+            try {
+              audio.onplaying = null;
+              audio.onended = null;
+              audio.onerror = null;
+              audio.pause();
+              audio.removeAttribute('src');
+              audio.load();
+            } catch {
+              // ignore
+            }
+            if (audioUrlRef.current === url) {
+              audioUrlRef.current = null;
+              try {
+                URL.revokeObjectURL(url);
+              } catch {
+                // ignore
+              }
+            }
+          };
+          const fallback = () => {
+            stopMouth();
+            setMouth('rest');
+            playbackFallback(index);
+          };
+          audio.onplaying = () => {
+            if (speechToken.current !== token) return;
+            setSpeaking(true);
+            setProblem(null);
+            setTtsProblem(null);
+            startMouth();
+            prefetchNext(index);
+          };
+          audio.onended = () => {
+            if (speechToken.current !== token) return;
+            stopMouth();
+            setMouth('rest');
+            detachClip();
+            if (index + 1 < chunks.length) {
+              chunkTimer.current = window.setTimeout(() => {
+                chunkTimer.current = null;
+                if (speechToken.current === token) playChunk(index + 1);
+              }, pauseAfterChunk(piece));
+              return;
+            }
+            finishSpeech(true);
+          };
+          audio.onerror = () => {
+            if (speechToken.current !== token) return;
+            fallback();
+          };
+          try {
+            audio.src = url;
+            audio.load();
+            const played = audio.play();
+            if (played && typeof played.then === 'function') {
+              void played.catch(() => {
+                if (speechToken.current !== token) return;
+                fallback();
+              });
+            }
+          } catch {
+            fallback();
+          }
         };
 
         const playChunk = (index: number) => {
@@ -723,7 +998,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
           }
           const job = takeJob(index);
           ttsAbort.current = job.controller;
-          void job.promise.then((result) => {
+          void job.promise.then(({ outcome: result, buffer }) => {
             if (speechToken.current !== token) return;
             if (ttsAbort.current === job.controller) ttsAbort.current = null;
             if (!result.ok) {
@@ -746,124 +1021,8 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
               finishSpeech(false);
               return;
             }
-            const audio = ensureAudioElement();
-            if (!audio) {
-              playbackFallback(index);
-              return;
-            }
-            let url = '';
-            try {
-              url = URL.createObjectURL(result.audio);
-            } catch {
-              playbackFallback(index);
-              return;
-            }
-            audioUrlRef.current = url;
-            const analyser = ensureMouthAnalyser(audio);
-            const stopMouth = () => {
-              if (mouthTimer.current !== null) {
-                window.clearInterval(mouthTimer.current);
-                mouthTimer.current = null;
-              }
-              try {
-                analyser?.stop();
-              } catch {
-                // ignore
-              }
-            };
-            const startMouth = () => {
-              if (mouthTimer.current !== null) return;
-              const startedAt = Date.now();
-              const estimated = Math.max(0.8, piece.length * 0.092);
-              mouthTimer.current = window.setInterval(() => {
-                if (speechToken.current !== token) {
-                  stopMouth();
-                  return;
-                }
-                if (audio.paused || audio.ended) {
-                  setMouth('rest');
-                  return;
-                }
-                if (analyser) {
-                  try {
-                    // Real audio amplitude drives the mouth when Web Audio is available.
-                    setMouth(poseToViseme(analyser.sample()));
-                  } catch {
-                    setMouth('rest');
-                  }
-                  return;
-                }
-                const duration =
-                  Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : estimated;
-                const ratio = Math.min(1, Math.max(0, audio.currentTime / Math.max(0.05, duration)));
-                const elapsed = ratio * estimated || (Date.now() - startedAt) / 1000;
-                setMouth(visemeAtTime(piece, elapsed));
-              }, 50);
-            };
-            const detachClip = () => {
-              try {
-                audio.onplaying = null;
-                audio.onended = null;
-                audio.onerror = null;
-                audio.pause();
-                audio.removeAttribute('src');
-                audio.load();
-              } catch {
-                // ignore
-              }
-              if (audioUrlRef.current === url) {
-                audioUrlRef.current = null;
-                try {
-                  URL.revokeObjectURL(url);
-                } catch {
-                  // ignore
-                }
-              }
-            };
-            const fallback = () => {
-              stopMouth();
-              setMouth('rest');
-              playbackFallback(index);
-            };
-            audio.onplaying = () => {
-              if (speechToken.current !== token) return;
-              setSpeaking(true);
-              setProblem(null);
-              setTtsProblem(null);
-              startMouth();
-              prefetchNext(index);
-            };
-            audio.onended = () => {
-              if (speechToken.current !== token) return;
-              stopMouth();
-              setMouth('rest');
-              detachClip();
-              if (index + 1 < chunks.length) {
-                chunkTimer.current = window.setTimeout(() => {
-                  chunkTimer.current = null;
-                  if (speechToken.current === token) playChunk(index + 1);
-                }, pauseAfterChunk(piece));
-                return;
-              }
-              finishSpeech(true);
-            };
-            audio.onerror = () => {
-              if (speechToken.current !== token) return;
-              fallback();
-            };
-            try {
-              audio.src = url;
-              audio.load();
-              const played = audio.play();
-              if (played && typeof played.then === 'function') {
-                void played.catch(() => {
-                  if (speechToken.current !== token) return;
-                  fallback();
-                });
-              }
-            } catch {
-              fallback();
-            }
+            if (buffer && playBuffer(buffer, piece, index)) return;
+            playElement(result.audio, piece, index);
           });
         };
         playChunk(startIndex);
@@ -872,7 +1031,7 @@ export function useSpeechVoice(lang: LocaleCode): SpeechVoiceApi {
       if (serverTtsRef.current) startServer(0);
       else startBrowser(0);
     },
-    [lang, locale, primeVoice, setMouth, forceRest, clearVisemeTimer, clearChunkTimer, releaseServerAudio, ensureAudioElement, ensureMouthAnalyser],
+    [lang, locale, primeVoice, setMouth, forceRest, clearVisemeTimer, clearChunkTimer, releaseServerAudio, ensureAudioElement, ensureMouthAnalyser, ensureWebMouth, ensureAudioContext, decodeChunk],
   );
 
   const chooseVoice = useCallback(
