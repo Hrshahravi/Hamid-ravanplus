@@ -600,6 +600,29 @@ export function installPsychologistTargets(root: THREE.Object3D): void {
  * offset added to the rest rotation, so the rig's own proportions are kept.
  */
 export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void {
+  root.updateMatrixWorld(true);
+  const worldZ = new THREE.Vector3(0, 0, 1);
+  const parentWorld = new THREE.Quaternion();
+  const worldPosition = new THREE.Vector3();
+  /*
+   * HumanForge's T-pose is lowered around the world Z axis (the character
+   * faces +Z, so the arms swing in the vertical XY plane). Rotating the bone
+   * around its own local axis depended on MakeHuman's bone roll and swung the
+   * arms in front of the body; converting world Z into the parent's frame
+   * lowers them cleanly at the sides whatever the roll.
+   */
+  const lowerArm = (bone: THREE.Bone, radians: number) => {
+    const parent = bone.parent;
+    if (!parent) return;
+    parent.getWorldQuaternion(parentWorld);
+    const axis = worldZ.clone().applyQuaternion(parentWorld.invert()).normalize();
+    bone.getWorldPosition(worldPosition);
+    const side = worldPosition.x >= 0 ? -1 : 1;
+    bone.quaternion.premultiply(
+      new THREE.Quaternion().setFromAxisAngle(axis, side * radians),
+    );
+    bone.updateMatrixWorld(true);
+  };
   root.traverse((node) => {
     const bone = node as THREE.Bone;
     if (!bone.isBone) return;
@@ -646,12 +669,11 @@ export function relaxPsychologistArms(root: THREE.Object3D, amount = 0.42): void
     }
     if (raw.startsWith('mixamorig')) {
       /*
-       * HumanForge builds every bone with +Y down the limb, so the local Z axis
-       * stays forward and the arm lowers in the vertical plane. Its rest pose
-       * is a T-pose: negative Z lowers the left arm and positive the right.
+       * HumanForge's rest pose is a T-pose: lower each upper arm about the
+       * world Z axis by ~60 degrees, leaving a natural slight A-pose at the
+       * sides instead of arms held straight out.
        */
-      if (leftArm) bone.rotation.z -= 1.15;
-      else if (rightArm) bone.rotation.z += 1.15;
+      if (leftArm || rightArm) lowerArm(bone, 1.05);
       return;
     }
     if (leftArm) bone.rotation.z += amount;
